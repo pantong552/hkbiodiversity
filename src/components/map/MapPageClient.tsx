@@ -30,7 +30,7 @@ import proj4 from 'proj4';
 import { AnimatePresence, motion, useSpring, useTransform } from 'framer-motion';
 import CustomDropdown from '@/components/ui/CustomDropdown';
 import useOfflineRouting from '@/hooks/useOfflineRouting';
-import { Check, ChevronDown, ChevronLeft, ChevronUp, Eye, EyeOff, Info, Layers, LoaderCircle, Map as MapIcon, Mountain, Plus, RefreshCw, Route as RouteIcon, Search, Download, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, ChevronUp, CircleAlert, Eye, EyeOff, Info, Layers, LoaderCircle, Map as MapIcon, Mountain, Plus, RefreshCw, Route as RouteIcon, Search, Download, Trash2, X } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { BASEMAPS } from '@/constants/basemaps';
 import { HABITAT_MIN_ZOOM, HABITAT_TYPES, type HabitatTypeId } from '@/constants/habitats';
@@ -702,12 +702,12 @@ function ZoomRequirementNotice({
           if (event.key === 'Escape') setIsOpen(false);
         }}
         className={`inline-flex shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-          icon === 'info'
-            ? 'h-5 w-5'
-            : 'h-4 w-4 border border-slate-400 text-[11px] font-bold leading-none'
+          icon === 'info' ? 'h-5 w-5' : 'h-4 w-4'
         }`}
       >
-        {icon === 'info' ? <Info aria-hidden="true" className="h-3.5 w-3.5" /> : '!'}
+        {icon === 'info'
+          ? <Info aria-hidden="true" className="h-3.5 w-3.5" />
+          : <CircleAlert aria-hidden="true" className="h-4 w-4" />}
       </button>
       {isTooltipVisible && position && createPortal(
         <span
@@ -2165,6 +2165,7 @@ export default function MapPageClient() {
     const activeController = protectedAreaRequestControllersRef.current[layer.id];
     if (
       activeController
+      && !activeController.signal.aborted
       && protectedAreaRequestKeysRef.current[layer.id] === requestKey
     ) return;
     activeController?.abort();
