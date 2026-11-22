@@ -53,12 +53,78 @@ const ROUTE_DIRECTION_IMAGE_ID = 'route-direction-arrow';
 const habitatFeatureKeyCache = new WeakMap<object, string>();
 const PROTECTED_AREA_SIMPLIFICATION_TOLERANCE_METERS = 5;
 const PROTECTED_AREA_SIMPLIFICATION_MAX_AREA_CHANGE = 0.05;
+const PROTECTED_AREA_MIN_QUERY_TOLERANCE_METERS = 2;
+const PROTECTED_AREA_MAX_QUERY_TOLERANCE_METERS = 250;
+const PROTECTED_AREA_FULL_LAYER_MAX_ZOOM = 9.5;
+const PROTECTED_AREA_FULL_LAYER_TOLERANCE_METERS = 100;
+const PROTECTED_AREA_VIEW_CACHE_SIZE = 4;
 const PROTECTED_AREA_CORNER_RADIUS_METERS = 60;
 const PROTECTED_AREA_CORNER_MAX_EDGE_RATIO = 0.35;
 const PROTECTED_AREA_CORNER_MIN_TURN_RADIANS = Math.PI / 18;
 const PROTECTED_AREA_CORNER_CURVE_SEGMENTS = 6;
 type ProtectedAreaGeometry = Polygon | MultiPolygon;
 type ProtectedAreaCollection = FeatureCollection<ProtectedAreaGeometry>;
+type ProtectedAreaMapQuery = {
+  scope: 'all' | 'view';
+  bbox: [number, number, number, number] | null;
+  toleranceMeters: number;
+  key: string;
+};
+
+function getProtectedAreaMapQuery(map: MapLibreMap): ProtectedAreaMapQuery | null {
+  const zoom = map.getZoom();
+  if (zoom <= PROTECTED_AREA_FULL_LAYER_MAX_ZOOM) {
+    return {
+      scope: 'all',
+      bbox: null,
+      toleranceMeters: PROTECTED_AREA_FULL_LAYER_TOLERANCE_METERS,
+      key: 'all',
+    };
+  }
+
+  const bounds = map.getBounds();
+  const west = Math.max(-180, bounds.getWest());
+  const south = Math.max(-90, bounds.getSouth());
+  const east = Math.min(180, bounds.getEast());
+  const north = Math.min(90, bounds.getNorth());
+  if (west >= east || south >= north) return null;
+
+  const latitude = map.getCenter().lat * Math.PI / 180;
+  const metersPerPixel = 78271.51696402048 * Math.cos(latitude) / (2 ** zoom);
+  const toleranceMeters = Math.max(
+    PROTECTED_AREA_MIN_QUERY_TOLERANCE_METERS,
+    Math.min(PROTECTED_AREA_MAX_QUERY_TOLERANCE_METERS, Math.round(metersPerPixel)),
+  );
+  const tileZoom = Math.floor(zoom);
+  const tileCount = 2 ** tileZoom;
+  const longitudeToTileX = (longitude: number) => ((longitude + 180) / 360) * tileCount;
+  const latitudeToTileY = (value: number) => {
+    const clampedLatitude = Math.max(-85.05112878, Math.min(85.05112878, value));
+    const radians = clampedLatitude * Math.PI / 180;
+    return ((1 - Math.asinh(Math.tan(radians)) / Math.PI) / 2) * tileCount;
+  };
+  const minTileX = Math.floor(longitudeToTileX(west));
+  const maxTileX = Math.ceil(longitudeToTileX(east)) - 1;
+  const minTileY = Math.floor(latitudeToTileY(north));
+  const maxTileY = Math.ceil(latitudeToTileY(south)) - 1;
+  const tileXToLongitude = (x: number) => (x / tileCount) * 360 - 180;
+  const tileYToLatitude = (y: number) => (
+    Math.atan(Math.sinh(Math.PI * (1 - 2 * y / tileCount))) * 180 / Math.PI
+  );
+  const bbox: [number, number, number, number] = [
+    tileXToLongitude(minTileX),
+    tileYToLatitude(maxTileY + 1),
+    tileXToLongitude(maxTileX + 1),
+    tileYToLatitude(minTileY),
+  ];
+
+  return {
+    scope: 'view',
+    bbox,
+    toleranceMeters,
+    key: `${tileZoom}:${minTileX}:${minTileY}:${maxTileX}:${maxTileY}:${toleranceMeters}`,
+  };
+}
 
 function projectToHk1980(longitude: number, latitude: number) {
   const [easting, northing] = proj4(WGS84_PROJECTION, HK1980_PROJECTION, [longitude, latitude]);
@@ -2020,11 +2086,27 @@ export default function MapPageClient() {
   const [protectedAreaSelection, setProtectedAreaSelection] = useState<Set<ProtectedAreaLayerId>>(
     () => new Set(),
   );
+  const protectedAreaSelectionRef = useRef(protectedAreaSelection);
+  const previousProtectedAreaSelectionRef = useRef(new Set<ProtectedAreaLayerId>());
   const [protectedAreaData, setProtectedAreaData] = useState<
     Partial<Record<ProtectedAreaLayerId, FeatureCollection>>
   >({});
   const protectedAreaDataRef = useRef(protectedAreaData);
-  const protectedAreaRequestsRef = useRef<Partial<Record<ProtectedAreaLayerId, Promise<void>>>>({});
+  const protectedAreaFullDataRef = useRef<
+    Partial<Record<ProtectedAreaLayerId, FeatureCollection>>
+  >({});
+  const protectedAreaViewCacheRef = useRef<
+    Partial<Record<ProtectedAreaLayerId, {
+      entries: Record<string, FeatureCollection>;
+      keys: string[];
+    }>>
+  >({});
+  const protectedAreaRequestControllersRef = useRef<
+    Partial<Record<ProtectedAreaLayerId, AbortController>>
+  >({});
+  const protectedAreaRequestKeysRef = useRef<
+    Partial<Record<ProtectedAreaLayerId, string>>
+  >({});
   const [protectedAreaHover, setProtectedAreaHover] = useState<{
     layerId: ProtectedAreaLayerId;
     name: string;
@@ -2072,14 +2154,43 @@ export default function MapPageClient() {
   const [isHabitatZoomedIn, setIsHabitatZoomedIn] = useState(
     INITIAL_VIEW_STATE.zoom >= HABITAT_MIN_ZOOM,
   );
+  const [mapReady, setMapReady] = useState(false);
   const isLotZoomedIn = mapZoom >= LOT_LAYER_MIN_ZOOM;
   const isGlaZoomedIn = mapZoom >= GLA_LAYER_MIN_ZOOM;
-  const loadProtectedArea = useCallback((layer: (typeof PROTECTED_AREA_LAYERS)[number]) => {
-    if (protectedAreaDataRef.current[layer.id]) return;
+  const loadProtectedArea = useCallback((
+    layer: (typeof PROTECTED_AREA_LAYERS)[number],
+    query: ProtectedAreaMapQuery,
+  ) => {
+    const requestKey = `${query.scope}:${query.key}`;
+    const activeController = protectedAreaRequestControllersRef.current[layer.id];
+    if (
+      activeController
+      && protectedAreaRequestKeysRef.current[layer.id] === requestKey
+    ) return;
+    activeController?.abort();
 
-    const existingRequest = protectedAreaRequestsRef.current[layer.id];
-    if (existingRequest) return;
+    const updateLayerData = (collection: FeatureCollection) => {
+      const nextData = { ...protectedAreaDataRef.current, [layer.id]: collection };
+      protectedAreaDataRef.current = nextData;
+      setProtectedAreaData(nextData);
+    };
+    const fullData = protectedAreaFullDataRef.current[layer.id];
+    if (query.scope === 'all' && fullData) {
+      updateLayerData(fullData);
+      return;
+    }
 
+    const cachedView = protectedAreaViewCacheRef.current[layer.id];
+    const cachedData = query.scope === 'view' ? cachedView?.entries[query.key] : undefined;
+    if (cachedData && cachedView) {
+      cachedView.keys = [...cachedView.keys.filter((key) => key !== query.key), query.key];
+      updateLayerData(cachedData);
+      return;
+    }
+
+    const controller = new AbortController();
+    protectedAreaRequestControllersRef.current[layer.id] = controller;
+    protectedAreaRequestKeysRef.current[layer.id] = requestKey;
     setProtectedAreaErrors((current) => {
       const next = { ...current };
       delete next[layer.id];
@@ -2087,9 +2198,17 @@ export default function MapPageClient() {
     });
     setProtectedAreaLoading((current) => new Set(current).add(layer.id));
 
-    const request = (async () => {
+    void (async () => {
       try {
-        const response = await fetch(`/api/map/protected-areas?layer=${encodeURIComponent(layer.id)}`);
+        const params = new URLSearchParams({
+          layer: layer.id,
+          scope: query.scope,
+          tolerance: String(query.toleranceMeters),
+        });
+        if (query.bbox) params.set('bbox', query.bbox.join(','));
+        const response = await fetch(`/api/map/protected-areas?${params}`, {
+          signal: controller.signal,
+        });
         if (!response.ok) {
           throw new Error(`Protected-area GeoJSON request failed (${response.status})`);
         }
@@ -2100,27 +2219,107 @@ export default function MapPageClient() {
 
         const simplifiedCollection = simplifyProtectedAreaCollection(collection);
         const smoothedCollection = smoothProtectedAreaCollection(simplifiedCollection);
-        const nextData = { ...protectedAreaDataRef.current, [layer.id]: smoothedCollection };
-        protectedAreaDataRef.current = nextData;
-        setProtectedAreaData(nextData);
+        if (
+          controller.signal.aborted
+          || protectedAreaRequestControllersRef.current[layer.id] !== controller
+        ) return;
+
+        if (query.scope === 'all') {
+          protectedAreaFullDataRef.current[layer.id] = smoothedCollection;
+        } else {
+          const cache = protectedAreaViewCacheRef.current[layer.id] ?? {
+            entries: {},
+            keys: [],
+          };
+          cache.entries[query.key] = smoothedCollection;
+          cache.keys = [...cache.keys.filter((key) => key !== query.key), query.key];
+          while (cache.keys.length > PROTECTED_AREA_VIEW_CACHE_SIZE) {
+            const oldestKey = cache.keys.shift();
+            if (oldestKey) delete cache.entries[oldestKey];
+          }
+          protectedAreaViewCacheRef.current[layer.id] = cache;
+        }
+        updateLayerData(smoothedCollection);
       } catch (error) {
-        console.error(`Failed to load ${layer.id} protected-area features:`, error);
-        setProtectedAreaErrors((current) => ({ ...current, [layer.id]: true }));
+        if (!controller.signal.aborted) {
+          console.error(`Failed to load ${layer.id} protected-area features:`, error);
+          setProtectedAreaErrors((current) => ({ ...current, [layer.id]: true }));
+        }
       } finally {
-        delete protectedAreaRequestsRef.current[layer.id];
-        setProtectedAreaLoading((current) => {
-          const next = new Set(current);
-          next.delete(layer.id);
-          return next;
-        });
+        if (protectedAreaRequestControllersRef.current[layer.id] === controller) {
+          delete protectedAreaRequestControllersRef.current[layer.id];
+          delete protectedAreaRequestKeysRef.current[layer.id];
+          setProtectedAreaLoading((current) => {
+            const next = new Set(current);
+            next.delete(layer.id);
+            return next;
+          });
+        }
       }
     })();
-
-    protectedAreaRequestsRef.current[layer.id] = request;
   }, []);
+  useEffect(() => {
+    protectedAreaSelectionRef.current = protectedAreaSelection;
+  }, [protectedAreaSelection]);
+
+  useEffect(() => {
+    const map = mapReady ? mapRef.current?.getMap() : null;
+    if (!map) return;
+
+    const requestControllers = protectedAreaRequestControllersRef.current;
+    let moveEndTimeout: number | null = null;
+    const updateProtectedAreas = () => {
+      const query = getProtectedAreaMapQuery(map);
+      if (!query) return;
+
+      for (const layer of PROTECTED_AREA_LAYERS) {
+        if (protectedAreaSelectionRef.current.has(layer.id)) {
+          loadProtectedArea(layer, query);
+        }
+      }
+    };
+    const scheduleProtectedAreaUpdate = () => {
+      if (moveEndTimeout !== null) window.clearTimeout(moveEndTimeout);
+      moveEndTimeout = window.setTimeout(() => {
+        moveEndTimeout = null;
+        updateProtectedAreas();
+      }, 200);
+    };
+
+    updateProtectedAreas();
+    map.on('moveend', scheduleProtectedAreaUpdate);
+    return () => {
+      map.off('moveend', scheduleProtectedAreaUpdate);
+      if (moveEndTimeout !== null) window.clearTimeout(moveEndTimeout);
+      for (const layer of PROTECTED_AREA_LAYERS) {
+        requestControllers[layer.id]?.abort();
+      }
+    };
+  }, [loadProtectedArea, mapReady]);
+
+  useEffect(() => {
+    const previousSelection = previousProtectedAreaSelectionRef.current;
+    const newlySelectedLayers = PROTECTED_AREA_LAYERS.filter(({ id }) => (
+      protectedAreaSelection.has(id) && !previousSelection.has(id)
+    ));
+    previousProtectedAreaSelectionRef.current = protectedAreaSelection;
+
+    for (const layer of PROTECTED_AREA_LAYERS) {
+      if (!protectedAreaSelection.has(layer.id)) {
+        protectedAreaRequestControllersRef.current[layer.id]?.abort();
+      }
+    }
+
+    const map = mapReady ? mapRef.current?.getMap() : null;
+    const query = map ? getProtectedAreaMapQuery(map) : null;
+    if (!query) return;
+
+    for (const layer of newlySelectedLayers) {
+      loadProtectedArea(layer, query);
+    }
+  }, [loadProtectedArea, mapReady, protectedAreaSelection]);
   const [demSourceId, setDemSourceId] = useState<DemSourceId>('mapterhorn');
   const [terrainReady, setTerrainReady] = useState(false);
-  const [mapReady, setMapReady] = useState(false);
   const [routeDirectionImageStyleId, setRouteDirectionImageStyleId] = useState<string | null>(null);
   const [isMobileViewport, setIsMobileViewport] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
@@ -4650,7 +4849,6 @@ export default function MapPageClient() {
                                 if (isVisible && protectedAreaHover?.layerId === layer.id) {
                                   setProtectedAreaHover(null);
                                 }
-                                if (!isVisible) loadProtectedArea(layer);
                               }}
                               className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-emerald-700 focus-visible:outline-2 focus-visible:outline-emerald-600"
                             >

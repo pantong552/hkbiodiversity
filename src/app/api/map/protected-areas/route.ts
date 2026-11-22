@@ -6,6 +6,7 @@ export const runtime = 'nodejs';
 export const maxDuration = 60;
 
 const BGIS_MAP_SERVER_URL = 'https://bih.gov.hk/arcgis/rest/services/bgis/MapServer';
+const HONG_KONG_BOUNDS = { west: 113.5, south: 21.5, east: 115, north: 23 };
 type JsonRecord = Record<string, unknown>;
 
 function isRecord(value: unknown): value is JsonRecord {
@@ -24,6 +25,25 @@ function isPolygonFeatureCollection(value: unknown): value is FeatureCollection 
     ));
 }
 
+function getProtectedAreaQuery(value: string | null) {
+  if (!value) return null;
+  const coordinates = value.split(',').map(Number);
+  if (
+    coordinates.length !== 4
+    || !coordinates.every(Number.isFinite)
+  ) return null;
+  const [west, south, east, north] = coordinates;
+  if (
+    west < -180
+    || west >= east
+    || east > 180
+    || south < -90
+    || south >= north
+    || north > 90
+  ) return null;
+  return { west, south, east, north };
+}
+
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const layerId = url.searchParams.get('layer');
@@ -31,11 +51,32 @@ export async function GET(request: Request) {
   if (!layer) {
     return NextResponse.json({ error: 'Invalid protected-area layer' }, { status: 400 });
   }
+  const scope = url.searchParams.get('scope');
+  if (scope !== 'all' && scope !== 'view') {
+    return NextResponse.json({ error: 'Invalid protected-area query scope' }, { status: 400 });
+  }
+  const bbox = scope === 'all'
+    ? HONG_KONG_BOUNDS
+    : getProtectedAreaQuery(url.searchParams.get('bbox'));
+  const toleranceMeters = Number(url.searchParams.get('tolerance'));
+  if (
+    !bbox
+    || !Number.isFinite(toleranceMeters)
+    || toleranceMeters < 1
+    || toleranceMeters > 500
+  ) {
+    return NextResponse.json({ error: 'Invalid protected-area map view' }, { status: 400 });
+  }
 
   const params = new URLSearchParams({
     where: '1=1',
+    geometry: `${bbox.west},${bbox.south},${bbox.east},${bbox.north}`,
+    geometryType: 'esriGeometryEnvelope',
+    inSR: '4326',
+    spatialRel: 'esriSpatialRelIntersects',
     outFields: '*',
     outSR: '4326',
+    maxAllowableOffset: String(toleranceMeters / 111320),
     returnGeometry: 'true',
     f: 'geojson',
   });
@@ -70,7 +111,7 @@ export async function GET(request: Request) {
     return new Response(JSON.stringify(collection), {
       headers: {
         'Content-Type': 'application/geo+json; charset=utf-8',
-        'Cache-Control': 'public, max-age=3600',
+        'Cache-Control': 'public, max-age=1800, s-maxage=3600',
       },
     });
   } catch (error) {
