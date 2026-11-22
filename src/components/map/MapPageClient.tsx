@@ -24,7 +24,7 @@ import {
   type Source as MapLibreSource,
   type StyleSpecification,
 } from 'maplibre-gl';
-import type { FeatureCollection } from 'geojson';
+import type { FeatureCollection, MultiPolygon, Polygon, Position } from 'geojson';
 import mlcontour from 'maplibre-contour';
 import proj4 from 'proj4';
 import { AnimatePresence, motion, useSpring, useTransform } from 'framer-motion';
@@ -34,6 +34,11 @@ import { Check, ChevronDown, ChevronLeft, ChevronUp, Eye, EyeOff, Info, Layers, 
 import { useLanguage } from '@/context/LanguageContext';
 import { BASEMAPS } from '@/constants/basemaps';
 import { HABITAT_MIN_ZOOM, HABITAT_TYPES, type HabitatTypeId } from '@/constants/habitats';
+import {
+  getProtectedAreaName,
+  PROTECTED_AREA_LAYERS,
+  type ProtectedAreaLayerId,
+} from '@/constants/protected-areas';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 const INITIAL_VIEW_STATE = {
@@ -46,6 +51,14 @@ const WGS84_PROJECTION = '+proj=longlat +datum=WGS84 +no_defs +type=crs';
 const HK1980_PROJECTION = '+proj=tmerc +lat_0=22.3121333333333 +lon_0=114.178555555556 +k=1 +x_0=836694.05 +y_0=819069.8 +ellps=intl +towgs84=-162.619,-276.959,-161.764,-0.067753,2.243648,1.158828,-1.094246 +units=m +no_defs +type=crs';
 const ROUTE_DIRECTION_IMAGE_ID = 'route-direction-arrow';
 const habitatFeatureKeyCache = new WeakMap<object, string>();
+const PROTECTED_AREA_SIMPLIFICATION_TOLERANCE_METERS = 5;
+const PROTECTED_AREA_SIMPLIFICATION_MAX_AREA_CHANGE = 0.05;
+const PROTECTED_AREA_CORNER_RADIUS_METERS = 60;
+const PROTECTED_AREA_CORNER_MAX_EDGE_RATIO = 0.35;
+const PROTECTED_AREA_CORNER_MIN_TURN_RADIANS = Math.PI / 18;
+const PROTECTED_AREA_CORNER_CURVE_SEGMENTS = 6;
+type ProtectedAreaGeometry = Polygon | MultiPolygon;
+type ProtectedAreaCollection = FeatureCollection<ProtectedAreaGeometry>;
 
 function projectToHk1980(longitude: number, latitude: number) {
   const [easting, northing] = proj4(WGS84_PROJECTION, HK1980_PROJECTION, [longitude, latitude]);
@@ -183,6 +196,305 @@ function getHabitatFeatureKey(feature: FeatureCollection['features'][number]) {
   return key;
 }
 
+function isProtectedAreaFeatureCollection(value: unknown): value is ProtectedAreaCollection {
+  return typeof value === 'object'
+    && value !== null
+    && 'type' in value
+    && value.type === 'FeatureCollection'
+    && 'features' in value
+    && Array.isArray(value.features)
+    && value.features.every((feature) => (
+      typeof feature === 'object'
+      && feature !== null
+      && 'type' in feature
+      && feature.type === 'Feature'
+      && 'geometry' in feature
+      && typeof feature.geometry === 'object'
+      && feature.geometry !== null
+      && 'type' in feature.geometry
+      && (feature.geometry.type === 'Polygon' || feature.geometry.type === 'MultiPolygon')
+    ));
+}
+
+type ProjectedPosition = ReturnType<typeof projectToHk1980>;
+
+function getSquaredDistanceToSegment(
+  point: ProjectedPosition,
+  start: ProjectedPosition,
+  end: ProjectedPosition,
+) {
+  const deltaX = end.easting - start.easting;
+  const deltaY = end.northing - start.northing;
+  const segmentLengthSquared = deltaX * deltaX + deltaY * deltaY;
+  if (segmentLengthSquared === 0) {
+    const pointDeltaX = point.easting - start.easting;
+    const pointDeltaY = point.northing - start.northing;
+    return pointDeltaX * pointDeltaX + pointDeltaY * pointDeltaY;
+  }
+
+  const fraction = Math.max(0, Math.min(
+    1,
+    ((point.easting - start.easting) * deltaX
+      + (point.northing - start.northing) * deltaY) / segmentLengthSquared,
+  ));
+  const nearestEasting = start.easting + fraction * deltaX;
+  const nearestNorthing = start.northing + fraction * deltaY;
+  const pointDeltaX = point.easting - nearestEasting;
+  const pointDeltaY = point.northing - nearestNorthing;
+  return pointDeltaX * pointDeltaX + pointDeltaY * pointDeltaY;
+}
+
+function simplifyProjectedPath(points: ProjectedPosition[], toleranceMeters: number) {
+  if (points.length <= 2) return points.map((_, index) => index);
+
+  const kept = new Uint8Array(points.length);
+  kept[0] = 1;
+  kept[points.length - 1] = 1;
+  const stack: [number, number][] = [[0, points.length - 1]];
+  const toleranceSquared = toleranceMeters * toleranceMeters;
+  while (stack.length > 0) {
+    const [startIndex, endIndex] = stack.pop()!;
+    let furthestIndex = -1;
+    let furthestDistanceSquared = toleranceSquared;
+    for (let index = startIndex + 1; index < endIndex; index += 1) {
+      const distanceSquared = getSquaredDistanceToSegment(
+        points[index],
+        points[startIndex],
+        points[endIndex],
+      );
+      if (distanceSquared > furthestDistanceSquared) {
+        furthestDistanceSquared = distanceSquared;
+        furthestIndex = index;
+      }
+    }
+
+    if (furthestIndex !== -1) {
+      kept[furthestIndex] = 1;
+      stack.push([startIndex, furthestIndex], [furthestIndex, endIndex]);
+    }
+  }
+
+  return Array.from(kept, (isKept, index) => (isKept ? index : -1))
+    .filter((index) => index !== -1);
+}
+
+function getSignedRingArea(points: ProjectedPosition[]) {
+  return points.reduce((area, point, index) => {
+    const next = points[(index + 1) % points.length];
+    return area + point.easting * next.northing - next.easting * point.northing;
+  }, 0) / 2;
+}
+
+function simplifyProtectedAreaRing(coordinates: Position[]): Position[] {
+  const firstPosition = coordinates[0];
+  const lastPosition = coordinates.at(-1);
+  const isClosed = firstPosition !== undefined
+    && lastPosition !== undefined
+    && firstPosition[0] === lastPosition[0]
+    && firstPosition[1] === lastPosition[1];
+  const ring = isClosed ? coordinates.slice(0, -1) : coordinates;
+  if (ring.length < 4) return coordinates;
+
+  const projectedRing = ring.map((position) => projectToHk1980(position[0], position[1]));
+  let splitIndex = 1;
+  let farthestDistanceSquared = 0;
+  for (let index = 1; index < projectedRing.length; index += 1) {
+    const deltaEasting = projectedRing[index].easting - projectedRing[0].easting;
+    const deltaNorthing = projectedRing[index].northing - projectedRing[0].northing;
+    const distanceSquared = deltaEasting * deltaEasting + deltaNorthing * deltaNorthing;
+    if (distanceSquared > farthestDistanceSquared) {
+      farthestDistanceSquared = distanceSquared;
+      splitIndex = index;
+    }
+  }
+
+  const secondArcIndices = [
+    ...Array.from(
+      { length: ring.length - splitIndex },
+      (_, index) => splitIndex + index,
+    ),
+    0,
+  ];
+  const simplifiedIndices = [
+    ...simplifyProjectedPath(
+      projectedRing.slice(0, splitIndex + 1),
+      PROTECTED_AREA_SIMPLIFICATION_TOLERANCE_METERS,
+    ),
+    ...simplifyProjectedPath(
+      secondArcIndices.map((index) => projectedRing[index]),
+      PROTECTED_AREA_SIMPLIFICATION_TOLERANCE_METERS,
+    )
+      .slice(1, -1)
+      .map((index) => secondArcIndices[index]),
+  ];
+  if (simplifiedIndices.length < 3) return coordinates;
+
+  const originalArea = getSignedRingArea(projectedRing);
+  const simplifiedArea = getSignedRingArea(
+    simplifiedIndices.map((index) => projectedRing[index]),
+  );
+  if (
+    Math.abs(originalArea) < 1
+    || Math.sign(originalArea) !== Math.sign(simplifiedArea)
+    || Math.abs(simplifiedArea - originalArea) / Math.abs(originalArea)
+      > PROTECTED_AREA_SIMPLIFICATION_MAX_AREA_CHANGE
+  ) {
+    return coordinates;
+  }
+
+  const simplifiedRing = simplifiedIndices.map((index) => ring[index]);
+  return [...simplifiedRing, [...simplifiedRing[0]]];
+}
+
+function simplifyProtectedAreaCollection(collection: ProtectedAreaCollection): ProtectedAreaCollection {
+  return {
+    ...collection,
+    features: collection.features.map((feature) => {
+      const { geometry } = feature;
+      if (geometry.type === 'Polygon') {
+        return {
+          ...feature,
+          geometry: {
+            ...geometry,
+            coordinates: geometry.coordinates.map(simplifyProtectedAreaRing),
+          },
+        };
+      }
+
+      return {
+        ...feature,
+        geometry: {
+          ...geometry,
+          coordinates: geometry.coordinates.map((polygon) => (
+            polygon.map(simplifyProtectedAreaRing)
+          )),
+        },
+      };
+    }),
+  };
+}
+
+function interpolatePosition(start: Position, end: Position, fraction: number): Position {
+  return start.map((coordinate, index) => (
+    coordinate + ((end[index] ?? coordinate) - coordinate) * fraction
+  ));
+}
+
+function getQuadraticCurvePosition(
+  start: Position,
+  corner: Position,
+  end: Position,
+  fraction: number,
+): Position {
+  const startWeight = (1 - fraction) ** 2;
+  const cornerWeight = 2 * (1 - fraction) * fraction;
+  const endWeight = fraction ** 2;
+  return start.map((coordinate, index) => (
+    coordinate * startWeight
+    + (corner[index] ?? coordinate) * cornerWeight
+    + (end[index] ?? coordinate) * endWeight
+  ));
+}
+
+function smoothProtectedAreaRing(coordinates: Position[]): Position[] {
+  const firstPosition = coordinates[0];
+  const lastPosition = coordinates.at(-1);
+  const isClosed = firstPosition !== undefined
+    && lastPosition !== undefined
+    && firstPosition[0] === lastPosition[0]
+    && firstPosition[1] === lastPosition[1];
+  const ring = isClosed ? coordinates.slice(0, -1) : coordinates;
+  if (ring.length < 3) return coordinates;
+
+  const projectedRing = ring.map((position) => projectToHk1980(position[0], position[1]));
+  const smoothedRing: Position[] = [];
+  for (let index = 0; index < ring.length; index += 1) {
+    const previousIndex = (index + ring.length - 1) % ring.length;
+    const nextIndex = (index + 1) % ring.length;
+    const previous = ring[previousIndex];
+    const corner = ring[index];
+    const next = ring[nextIndex];
+    const previousProjected = projectedRing[previousIndex];
+    const cornerProjected = projectedRing[index];
+    const nextProjected = projectedRing[nextIndex];
+    const incomingX = cornerProjected.easting - previousProjected.easting;
+    const incomingY = cornerProjected.northing - previousProjected.northing;
+    const outgoingX = nextProjected.easting - cornerProjected.easting;
+    const outgoingY = nextProjected.northing - cornerProjected.northing;
+    const incomingLength = Math.hypot(incomingX, incomingY);
+    const outgoingLength = Math.hypot(outgoingX, outgoingY);
+    if (incomingLength === 0 || outgoingLength === 0) {
+      smoothedRing.push(corner);
+      continue;
+    }
+
+    const cosine = (
+      incomingX * outgoingX + incomingY * outgoingY
+    ) / (incomingLength * outgoingLength);
+    const turnAngle = Math.acos(Math.max(-1, Math.min(1, cosine)));
+    if (
+      turnAngle < PROTECTED_AREA_CORNER_MIN_TURN_RADIANS
+      || turnAngle > Math.PI - PROTECTED_AREA_CORNER_MIN_TURN_RADIANS
+    ) {
+      smoothedRing.push(corner);
+      continue;
+    }
+
+    const cornerCut = Math.min(
+      PROTECTED_AREA_CORNER_RADIUS_METERS,
+      incomingLength * PROTECTED_AREA_CORNER_MAX_EDGE_RATIO,
+      outgoingLength * PROTECTED_AREA_CORNER_MAX_EDGE_RATIO,
+    );
+    if (cornerCut < 0.1) {
+      smoothedRing.push(corner);
+      continue;
+    }
+
+    const curveStart = interpolatePosition(corner, previous, cornerCut / incomingLength);
+    const curveEnd = interpolatePosition(corner, next, cornerCut / outgoingLength);
+    for (let segment = 0; segment <= PROTECTED_AREA_CORNER_CURVE_SEGMENTS; segment += 1) {
+      smoothedRing.push(getQuadraticCurvePosition(
+        curveStart,
+        corner,
+        curveEnd,
+        segment / PROTECTED_AREA_CORNER_CURVE_SEGMENTS,
+      ));
+    }
+  }
+
+  if (smoothedRing.length < 3) return coordinates;
+  return [...smoothedRing, [...smoothedRing[0]]];
+}
+
+function smoothProtectedAreaCollection(collection: ProtectedAreaCollection): ProtectedAreaCollection {
+  // Smooth only the rendered geometry; the API continues to return official boundaries.
+  return {
+    ...collection,
+    features: collection.features.map((feature) => {
+      const { geometry } = feature;
+      if (geometry.type === 'Polygon') {
+        return {
+          ...feature,
+          geometry: {
+            ...geometry,
+            coordinates: geometry.coordinates.map(smoothProtectedAreaRing),
+          },
+        };
+      }
+
+      return {
+        ...feature,
+        geometry: {
+          ...geometry,
+          coordinates: geometry.coordinates.map((polygon) => (
+            polygon.map(smoothProtectedAreaRing)
+          )),
+        },
+      };
+    }),
+  };
+}
+
 function ensureRouteDirectionImage(map: MapLibreMap) {
   if (map.hasImage(ROUTE_DIRECTION_IMAGE_ID)) return;
 
@@ -243,10 +555,16 @@ function ZoomRequirementNotice({
   id,
   language,
   message,
+  ariaLabel,
+  icon = 'warning',
+  wide = false,
 }: {
   id: string;
   language: 'zh' | 'en';
   message: string;
+  ariaLabel?: string;
+  icon?: 'info' | 'warning';
+  wide?: boolean;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
@@ -276,9 +594,11 @@ function ZoomRequirementNotice({
     const updatePosition = () => {
       const bounds = triggerRef.current?.getBoundingClientRect();
       if (!bounds) return;
+      const noticeWidth = wide ? 320 : 224;
+      const noticeHeight = wide ? 240 : 80;
       setPosition({
-        left: Math.max(8, Math.min(bounds.left, window.innerWidth - 232)),
-        top: Math.min(bounds.bottom, window.innerHeight - 80),
+        left: Math.max(8, Math.min(bounds.left, window.innerWidth - noticeWidth - 8)),
+        top: Math.max(8, Math.min(bounds.bottom, window.innerHeight - noticeHeight - 8)),
       });
     };
 
@@ -289,7 +609,7 @@ function ZoomRequirementNotice({
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
     };
-  }, [isTooltipVisible]);
+  }, [isTooltipVisible, wide]);
 
   useEffect(() => () => {
     if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
@@ -300,10 +620,10 @@ function ZoomRequirementNotice({
       <button
         ref={triggerRef}
         type="button"
-        aria-label={language === 'zh' ? '縮放提示' : 'Zoom requirement'}
-        aria-expanded={isOpen || isFocused}
+        aria-label={ariaLabel ?? (language === 'zh' ? '縮放提示' : 'Zoom requirement')}
+        aria-expanded={isTooltipVisible}
         aria-controls={id}
-        aria-describedby={isOpen || isFocused ? id : undefined}
+        aria-describedby={isTooltipVisible ? id : undefined}
         onClick={() => setIsOpen((open) => !open)}
         onPointerEnter={() => {
           cancelClose();
@@ -315,9 +635,13 @@ function ZoomRequirementNotice({
         onKeyDown={(event) => {
           if (event.key === 'Escape') setIsOpen(false);
         }}
-        className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-slate-400 text-[11px] font-bold leading-none text-slate-500 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+        className={`inline-flex shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+          icon === 'info'
+            ? 'h-5 w-5'
+            : 'h-4 w-4 border border-slate-400 text-[11px] font-bold leading-none'
+        }`}
       >
-        !
+        {icon === 'info' ? <Info aria-hidden="true" className="h-3.5 w-3.5" /> : '!'}
       </button>
       {isTooltipVisible && position && createPortal(
         <span
@@ -328,8 +652,15 @@ function ZoomRequirementNotice({
             setIsHovered(true);
           }}
           onPointerLeave={scheduleClose}
-          style={{ position: 'fixed', left: position.left, top: position.top, zIndex: 10000 }}
-          className="w-56 max-w-[calc(100vw-1rem)] rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 shadow-lg"
+          style={{
+            position: 'fixed',
+            left: position.left,
+            top: position.top,
+            zIndex: 10000,
+            maxHeight: wide ? 'calc(100dvh - 1rem)' : undefined,
+            overflowY: wide ? 'auto' : undefined,
+          }}
+          className={`${wide ? 'w-80 leading-relaxed' : 'w-56'} max-w-[calc(100vw-1rem)] rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 shadow-lg`}
         >
           {message}
         </span>,
@@ -1686,6 +2017,25 @@ export default function MapPageClient() {
   const buildingHeightScaleRef = useRef(0);
   const [areContoursEnabled, setAreContoursEnabled] = useState(true);
   const [areHabitatsEnabled, setAreHabitatsEnabled] = useState(false);
+  const [protectedAreaSelection, setProtectedAreaSelection] = useState<Set<ProtectedAreaLayerId>>(
+    () => new Set(),
+  );
+  const [protectedAreaData, setProtectedAreaData] = useState<
+    Partial<Record<ProtectedAreaLayerId, FeatureCollection>>
+  >({});
+  const protectedAreaDataRef = useRef(protectedAreaData);
+  const protectedAreaRequestsRef = useRef<Partial<Record<ProtectedAreaLayerId, Promise<void>>>>({});
+  const [protectedAreaHover, setProtectedAreaHover] = useState<{
+    layerId: ProtectedAreaLayerId;
+    name: string;
+    coordinates: [number, number];
+  } | null>(null);
+  const [protectedAreaLoading, setProtectedAreaLoading] = useState<Set<ProtectedAreaLayerId>>(
+    () => new Set(),
+  );
+  const [protectedAreaErrors, setProtectedAreaErrors] = useState<
+    Partial<Record<ProtectedAreaLayerId, boolean>>
+  >({});
   const [areLotsEnabled, setAreLotsEnabled] = useState(false);
   const [areGlaEnabled, setAreGlaEnabled] = useState(false);
   const [mapZoom, setMapZoom] = useState(INITIAL_VIEW_STATE.zoom);
@@ -1724,6 +2074,50 @@ export default function MapPageClient() {
   );
   const isLotZoomedIn = mapZoom >= LOT_LAYER_MIN_ZOOM;
   const isGlaZoomedIn = mapZoom >= GLA_LAYER_MIN_ZOOM;
+  const loadProtectedArea = useCallback((layer: (typeof PROTECTED_AREA_LAYERS)[number]) => {
+    if (protectedAreaDataRef.current[layer.id]) return;
+
+    const existingRequest = protectedAreaRequestsRef.current[layer.id];
+    if (existingRequest) return;
+
+    setProtectedAreaErrors((current) => {
+      const next = { ...current };
+      delete next[layer.id];
+      return next;
+    });
+    setProtectedAreaLoading((current) => new Set(current).add(layer.id));
+
+    const request = (async () => {
+      try {
+        const response = await fetch(`/api/map/protected-areas?layer=${encodeURIComponent(layer.id)}`);
+        if (!response.ok) {
+          throw new Error(`Protected-area GeoJSON request failed (${response.status})`);
+        }
+        const collection: unknown = await response.json();
+        if (!isProtectedAreaFeatureCollection(collection)) {
+          throw new Error(`Invalid protected-area GeoJSON returned for ${layer.id}`);
+        }
+
+        const simplifiedCollection = simplifyProtectedAreaCollection(collection);
+        const smoothedCollection = smoothProtectedAreaCollection(simplifiedCollection);
+        const nextData = { ...protectedAreaDataRef.current, [layer.id]: smoothedCollection };
+        protectedAreaDataRef.current = nextData;
+        setProtectedAreaData(nextData);
+      } catch (error) {
+        console.error(`Failed to load ${layer.id} protected-area features:`, error);
+        setProtectedAreaErrors((current) => ({ ...current, [layer.id]: true }));
+      } finally {
+        delete protectedAreaRequestsRef.current[layer.id];
+        setProtectedAreaLoading((current) => {
+          const next = new Set(current);
+          next.delete(layer.id);
+          return next;
+        });
+      }
+    })();
+
+    protectedAreaRequestsRef.current[layer.id] = request;
+  }, []);
   const [demSourceId, setDemSourceId] = useState<DemSourceId>('mapterhorn');
   const [terrainReady, setTerrainReady] = useState(false);
   const [mapReady, setMapReady] = useState(false);
@@ -3139,8 +3533,12 @@ export default function MapPageClient() {
         </section>
       </div>}
       {(routeBusy || isHabitatLoading) && <div className="pointer-events-none fixed inset-x-0 top-0 z-[1000]" role="status" aria-label={language === 'zh'
-        ? (isHabitatLoading ? '正在載入棲地地圖' : '正在計算路線')
-        : (isHabitatLoading ? 'Loading habitat map' : 'Calculating route')}>
+        ? (isHabitatLoading
+          ? `正在載入${HABITAT_TYPES.find(({ id }) => id === loadingHabitatType)?.name.zh ?? '棲地'} (${habitatProgressCount}/${habitatFetchSelection.size})`
+          : '正在計算路線')
+        : (isHabitatLoading
+          ? `Loading ${HABITAT_TYPES.find(({ id }) => id === loadingHabitatType)?.name.en ?? 'habitat'} (${habitatProgressCount}/${habitatFetchSelection.size})`
+          : 'Calculating route')}>
         <div className="relative h-1 w-full overflow-hidden bg-slate-900/10 shadow-sm">
           <div className="absolute inset-y-0 w-2/5 bg-gradient-to-r from-emerald-400 via-sky-500 to-blue-600 shadow-[0_0_12px_rgba(14,165,233,0.65)]" style={{ animation: 'route-loading 1.25s ease-in-out infinite' }} />
         </div>
@@ -3164,6 +3562,12 @@ export default function MapPageClient() {
               ))
               .map(({ id }) => `habitat-map-fills-${id}`)
             : []),
+          ...PROTECTED_AREA_LAYERS
+            .filter(({ id }) => (
+              protectedAreaSelection.has(id)
+              && (protectedAreaData[id]?.features.length ?? 0) > 0
+            ))
+            .map(({ id }) => `protected-area-fills-${id}`),
         ]}
         onClick={(event) => {
           setIsRoutingPanelOpen(false);
@@ -3195,22 +3599,45 @@ export default function MapPageClient() {
         }}
         onMoveStart={(event) => {
           setHabitatHover(null);
+          setProtectedAreaHover(null);
           if (event.originalEvent) setIsRoutingPanelOpen(false);
         }}
         onMouseMove={(event) => {
-          const hoveredHabitatLayerId = event.features?.find(
-            (feature) => feature.layer.id.startsWith('habitat-map-fills-'),
-          )?.layer.id;
-          const hoveredHabitat = HABITAT_TYPES.find(
-            ({ id }) => hoveredHabitatLayerId === `habitat-map-fills-${id}`,
+          const protectedAreaFeature = event.features?.find(
+            (feature) => feature.layer.id.startsWith('protected-area-fills-'),
           );
-          if (hoveredHabitat) {
-            setHabitatHover({
-              type: hoveredHabitat.id,
+          const protectedAreaLayer = protectedAreaFeature
+            ? PROTECTED_AREA_LAYERS.find(
+              ({ id }) => protectedAreaFeature.layer.id === `protected-area-fills-${id}`,
+            )
+            : undefined;
+          if (protectedAreaFeature && protectedAreaLayer) {
+            setProtectedAreaHover({
+              layerId: protectedAreaLayer.id,
+              name: getProtectedAreaName(
+                protectedAreaLayer.id,
+                protectedAreaFeature.properties,
+                language,
+              ),
               coordinates: [event.lngLat.lng, event.lngLat.lat],
             });
-          } else {
             setHabitatHover(null);
+          } else {
+            setProtectedAreaHover(null);
+            const hoveredHabitatLayerId = event.features?.find(
+              (feature) => feature.layer.id.startsWith('habitat-map-fills-'),
+            )?.layer.id;
+            const hoveredHabitat = HABITAT_TYPES.find(
+              ({ id }) => hoveredHabitatLayerId === `habitat-map-fills-${id}`,
+            );
+            if (hoveredHabitat) {
+              setHabitatHover({
+                type: hoveredHabitat.id,
+                coordinates: [event.lngLat.lng, event.lngLat.lat],
+              });
+            } else {
+              setHabitatHover(null);
+            }
           }
 
           const overRoute = event.features?.some((feature) => feature.layer.id === `planned-route-line-${activeRouteId}`);
@@ -3227,6 +3654,7 @@ export default function MapPageClient() {
         onMouseLeave={() => {
           setRouteInsertPreview(null);
           setHabitatHover(null);
+          setProtectedAreaHover(null);
         }}
         onLoad={() => {
           initializeContourDemSources();
@@ -3307,6 +3735,42 @@ export default function MapPageClient() {
             />
           </Source>
         )}
+        {PROTECTED_AREA_LAYERS.map((layer) => {
+          const collection = protectedAreaData[layer.id];
+          if (!protectedAreaSelection.has(layer.id) || !collection) return null;
+          return (
+            <Source
+              key={layer.id}
+              id={`protected-area-${layer.id}`}
+              type="geojson"
+              data={collection}
+              attribution='<a href="https://bih.gov.hk/en/bgis/index.html" target="_blank" rel="noopener">HKBIH BGIS</a>'
+            >
+              <Layer
+                id={`protected-area-fills-${layer.id}`}
+                type="fill"
+                paint={{
+                  'fill-color': layer.color,
+                  'fill-opacity': 0.16,
+                }}
+              />
+              <Layer
+                id={`protected-area-outlines-${layer.id}`}
+                type="line"
+                layout={{
+                  'line-join': 'round',
+                  'line-cap': 'round',
+                }}
+                paint={{
+                  'line-color': layer.color,
+                  'line-opacity': 0.9,
+                  'line-width': 1.5,
+                  ...(layer.id === 'coastal-protection-areas' ? { 'line-dasharray': [2, 1] } : {}),
+                }}
+              />
+            </Source>
+          );
+        })}
         {areHabitatsEnabled && HABITAT_TYPES.map((habitat) => {
           const collection = habitatData[habitat.id];
           if (
@@ -3500,6 +3964,24 @@ export default function MapPageClient() {
               className="whitespace-nowrap rounded-xl border border-slate-200/90 bg-white/95 px-3 py-2 text-sm font-semibold text-slate-800 shadow-lg shadow-slate-900/10 ring-1 ring-white/70 backdrop-blur-md"
             >
               {hoveredHabitat.name[language]}
+            </div>
+          </Popup>
+        )}
+        {protectedAreaHover && (
+          <Popup
+            className="habitat-tooltip-popup"
+            longitude={protectedAreaHover.coordinates[0]}
+            latitude={protectedAreaHover.coordinates[1]}
+            anchor="top-left"
+            offset={14}
+            closeButton={false}
+            closeOnClick={false}
+          >
+            <div
+              role="tooltip"
+              className="whitespace-nowrap rounded-xl border border-slate-200/90 bg-white/95 px-3 py-2 text-sm font-semibold text-slate-800 shadow-lg shadow-slate-900/10 ring-1 ring-white/70 backdrop-blur-md"
+            >
+              {protectedAreaHover.name}
             </div>
           </Popup>
         )}
@@ -4125,6 +4607,77 @@ export default function MapPageClient() {
                 <h2 className="mb-3 text-sm font-black text-slate-900">
                   {language === 'zh' ? '地圖圖層' : 'Map Layer'}
                 </h2>
+                <section className="mb-3 border-b border-slate-200 pb-3">
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <h3 className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                      {language === 'zh' ? '自然保育圖層' : 'Conservation layers'}
+                    </h3>
+                    <ZoomRequirementNotice
+                      id="conservation-layers-disclaimer"
+                      language={language}
+                      ariaLabel={language === 'zh' ? '自然保育圖層聲明' : 'Conservation layers disclaimer'}
+                      icon="info"
+                      wide
+                      message={language === 'zh'
+                        ? '聲明：以下的自然保育圖層邊界參考自 HKBIS，邊界經過重新繪製及簡化，它們並非相關邊界的法定範圍，僅供識別及參考。如需原始邊界資料，請諮詢相關部門。'
+                        : 'Disclaimer: The boundaries of the following conservation layers reference HKBIS and have been redrawn and simplified. They are not the statutory boundaries and are for identification and reference only. Please consult the relevant departments for original boundary data.'}
+                    />
+                  </div>
+                  <ul className="space-y-1">
+                    {PROTECTED_AREA_LAYERS.map((layer) => {
+                      const isVisible = protectedAreaSelection.has(layer.id);
+                      const isLoading = protectedAreaLoading.has(layer.id);
+                      const label = layer.name[language];
+                      return (
+                        <li key={layer.id} className="text-xs text-slate-700">
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              aria-label={language === 'zh'
+                                ? `${isVisible ? '隱藏' : '顯示'}${label}`
+                                : `${isVisible ? 'Hide' : 'Show'} ${label}`}
+                              aria-pressed={isVisible}
+                              title={language === 'zh'
+                                ? `${isVisible ? '隱藏' : '顯示'}${label}`
+                                : `${isVisible ? 'Hide' : 'Show'} ${label}`}
+                              onClick={() => {
+                                setProtectedAreaSelection((current) => {
+                                  const next = new Set(current);
+                                  if (isVisible) next.delete(layer.id);
+                                  else next.add(layer.id);
+                                  return next;
+                                });
+                                if (isVisible && protectedAreaHover?.layerId === layer.id) {
+                                  setProtectedAreaHover(null);
+                                }
+                                if (!isVisible) loadProtectedArea(layer);
+                              }}
+                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-emerald-700 focus-visible:outline-2 focus-visible:outline-emerald-600"
+                            >
+                              {isVisible
+                                ? <Eye aria-hidden="true" className="h-4 w-4" />
+                                : <EyeOff aria-hidden="true" className="h-4 w-4" />}
+                            </button>
+                            <span
+                              aria-hidden="true"
+                              className="h-3.5 w-3.5 shrink-0 rounded-sm border"
+                              style={{ backgroundColor: `${layer.color}33`, borderColor: layer.color }}
+                            />
+                            <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
+                            {isLoading && <LoaderCircle aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin text-slate-400" />}
+                          </div>
+                          {protectedAreaErrors[layer.id] && (
+                            <p role="alert" className="ml-8 text-[11px] text-red-700">
+                              {language === 'zh'
+                                ? '資料載入失敗，請關閉後重新開啟圖層以重試。'
+                                : 'Unable to load data. Turn the layer off and on to retry.'}
+                            </p>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
                 <div className="space-y-2">
                   <div className={`flex w-full items-center justify-between rounded-xl px-2 py-2 text-sm font-semibold ${isLotZoomedIn ? 'text-slate-700' : 'text-slate-400'}`}>
                     <span className="flex min-w-0 items-center gap-2">
@@ -4282,8 +4835,8 @@ export default function MapPageClient() {
                       {isHabitatLoading && (
                         <p role="status" className="mt-2 text-xs text-slate-500">
                           {language === 'zh'
-                            ? `正在載入目前範圍的棲地（${habitatProgressCount}/${habitatFetchSelection.size}）：${HABITAT_TYPES.find(({ id }) => id === loadingHabitatType)?.name.zh ?? '…'}`
-                            : `Loading habitats in this view (${habitatProgressCount}/${habitatFetchSelection.size}): ${HABITAT_TYPES.find(({ id }) => id === loadingHabitatType)?.name.en ?? '…'}`}
+                                ? `正在載入${HABITAT_TYPES.find(({ id }) => id === loadingHabitatType)?.name.zh ?? '棲地'} (${habitatProgressCount}/${habitatFetchSelection.size})`
+                                : `Loading ${HABITAT_TYPES.find(({ id }) => id === loadingHabitatType)?.name.en ?? 'habitat'} (${habitatProgressCount}/${habitatFetchSelection.size})`}
                         </p>
                       )}
                       {hasHabitatError && (
