@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Info, X } from 'lucide-react';
 import { TaxonomyLevel } from '../types/species';
 import { useLanguage } from '../context/LanguageContext';
 import { useTaxonomy } from '../context/TaxonomyContext';
@@ -11,6 +11,7 @@ import MultiSelectDropdown from './ui/MultiSelectDropdown';
 import TaxaGroupSwitcher from './search/TaxaGroupSwitcher';
 import { useMobileBackHandler } from '../hooks/useMobileBackHandler';
 import PlantFilterPanel, { PlantCategoryFilter, type PlantFilterPanelProps } from './plants/PlantFilterPanel';
+import IUCNInfoModal from './IUCNInfoModal';
 
 type EmbeddedPlantFilters = Pick<
   PlantFilterPanelProps,
@@ -94,6 +95,7 @@ export default function SidebarFilter({
 
   const IUCN_STATUSES = Object.keys(IUCN_CONFIG);
 
+  const [isIUCNInfoOpen, setIsIUCNInfoOpen] = useState(false);
 
   const [expandedState, setExpandedState] = useState<Record<string, boolean>>({
     taxonomy: true,
@@ -879,13 +881,38 @@ export default function SidebarFilter({
             )}
 
             {!hasEmbeddedPlantFilters && (!isMapPage || activeTaxaType !== 'flora') && <div className="space-y-4">
-              <button
-                onClick={() => toggleExpand('iucn')}
-                className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-400 hover:text-emerald-700 transition-colors"
-              >
-                {language === 'zh' ? 'IUCN 狀態' : 'IUCN Status'}
-                {expanded.iucn ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-              </button>
+              <div className="flex items-center justify-between text-sm font-black uppercase tracking-widest">
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => toggleExpand('iucn')}
+                    className="text-slate-400 transition-colors hover:text-emerald-700"
+                    aria-expanded={expanded.iucn}
+                  >
+                    {language === 'zh' ? 'IUCN 狀態' : 'IUCN Status'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsIUCNInfoOpen(true)}
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-emerald-50 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+                    aria-label={language === 'zh' ? '查看 IUCN 類別說明' : 'View IUCN category explanations'}
+                    aria-haspopup="dialog"
+                  >
+                    <Info className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => toggleExpand('iucn')}
+                  className="inline-flex h-8 w-8 items-center justify-center text-slate-400 transition-colors hover:text-emerald-700"
+                  aria-expanded={expanded.iucn}
+                  aria-label={language === 'zh'
+                    ? `${expanded.iucn ? '收起' : '展開'} IUCN 狀態`
+                    : `${expanded.iucn ? 'Collapse' : 'Expand'} IUCN status`}
+                >
+                  {expanded.iucn ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                </button>
+              </div>
 
               {expanded.iucn && (
                 <div className="flex flex-wrap gap-2 pt-2">
@@ -893,9 +920,7 @@ export default function SidebarFilter({
                     const count = activeIucnCounts[status] || 0;
                     const isSelected = selected.iucn.includes(status);
                     const config = getIUCNConfig(status);
-                    const label = language === 'zh' ? config.label.zh : config.label.en;
 
-                    // Always show for complete filter list, but dim and disable if count is 0 and not selected
                     const isEmpty = count === 0 && !isSelected;
 
                     return (
@@ -912,7 +937,7 @@ export default function SidebarFilter({
                               : 'bg-white border-slate-200 text-slate-600 hover:border-emerald-200 hover:bg-slate-50 cursor-pointer'}
                         `}
                       >
-                        {label}
+                        {status}
                         <span className={`text-[10px] font-bold ${isSelected ? 'text-white/70' : 'text-slate-400'}`}>
                           ({count})
                         </span>
@@ -925,6 +950,10 @@ export default function SidebarFilter({
           </div>
         </div>
       </aside>
+      <IUCNInfoModal
+        isOpen={isIUCNInfoOpen}
+        onClose={() => setIsIUCNInfoOpen(false)}
+      />
     </>
   );
 }
