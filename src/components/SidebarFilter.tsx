@@ -22,6 +22,7 @@ interface SidebarFilterProps {
   activeTaxaType?: 'fauna' | 'flora' | 'fungi';
   onTaxaChange?: (type: 'fauna' | 'flora' | 'fungi') => void;
   isMapPage?: boolean;
+  isMapSidebarCollapsed?: boolean;
   suggestionFilters?: SelectedFilters;
   onSpeciesSelect?: (item: SuggestionItem) => void;
   selectionSummary?: ReactNode;
@@ -66,6 +67,7 @@ export default function SidebarFilter({
   activeTaxaType,
   onTaxaChange,
   isMapPage = false,
+  isMapSidebarCollapsed = false,
   suggestionFilters,
   onSpeciesSelect,
   selectionSummary,
@@ -627,13 +629,16 @@ export default function SidebarFilter({
         />
       )}
 
-      <aside className={isMapPage ? `
-        fixed top-3 left-3 h-[calc(100dvh-24px)] w-[340px] max-w-[calc(100vw-24px)]
-        bg-white border border-slate-100 rounded-3xl shadow-2xl overflow-y-auto z-[101]
-        transition-transform duration-300 ease-out
-        ${isOpen ? 'translate-x-0' : '-translate-x-[calc(100%+12px)] min-[1101px]:translate-x-0'}
-        scrollbar-thin scrollbar-thumb-slate-100 scrollbar-track-transparent
-      ` : `
+      <aside
+        id={isMapPage ? 'map-page-species-sidebar' : undefined}
+        className={isMapPage ? `
+          fixed inset-y-0 left-0 h-dvh w-[340px] max-w-[calc(100vw-24px)]
+          border-r border-slate-200 bg-white shadow-[8px_0_24px_rgba(15,23,42,0.08)] overflow-y-auto z-[101]
+          transition-transform duration-300 ease-in-out
+          ${isOpen ? 'translate-x-0' : '-translate-x-full'}
+          ${isMapSidebarCollapsed ? 'min-[1101px]:-translate-x-full' : 'min-[1101px]:translate-x-0'}
+          scrollbar-thin scrollbar-thumb-slate-100 scrollbar-track-transparent
+        ` : `
         fixed min-[1101px]:sticky top-0 min-[1101px]:top-8 left-0 h-[100dvh] min-[1101px]:h-[calc(100vh-4rem)]
         w-[320px] min-[1101px]:w-[340px] bg-white border-r border-slate-100 min-[1101px]:border min-[1101px]:rounded-3xl
         shadow-2xl min-[1101px]:shadow-xl overflow-y-auto z-[101] min-[1101px]:z-0
@@ -642,12 +647,7 @@ export default function SidebarFilter({
         scrollbar-thin scrollbar-thumb-slate-100 scrollbar-track-transparent
       `}>
         <div className="p-6 min-[1101px]:p-8">
-          <div className="flex items-center justify-between mb-6 gap-3">
-            <div className="flex-1 min-w-0">
-              {activeTaxaType && onTaxaChange && (
-                <TaxaGroupSwitcher activeType={activeTaxaType} onChange={onTaxaChange} variant="header" />
-              )}
-            </div>
+          <div className="flex items-center justify-end mb-6 gap-3">
             {activeCount > 0 && (
               <button
                 onClick={clearFilters}
@@ -695,6 +695,13 @@ export default function SidebarFilter({
 
               {expanded.taxaGroup && (
                 <div className="space-y-3 pt-2">
+                  {activeTaxaType && onTaxaChange && (
+                    <TaxaGroupSwitcher
+                      activeType={activeTaxaType}
+                      onChange={onTaxaChange}
+                      variant="filter"
+                    />
+                  )}
                   {(!isMapPage && activeTaxaType !== 'fungi' || isMapPage && activeTaxaType === 'fauna') && (
                     <MultiSelectDropdown
                       label={language === 'zh' ? '主分類群 (Major group)' : 'Major group'}
@@ -706,7 +713,7 @@ export default function SidebarFilter({
                       italicizeEnglish={false}
                     />
                   )}
-                  {(!isMapPage || activeTaxaType === 'flora') && <MultiSelectDropdown
+                  <MultiSelectDropdown
                     label={TAXONOMY_LABELS.informal_group_eng}
                     options={activeTaxonomyOptions.informal_group_eng}
                     selectedValues={selected.taxonomy.informal_group_eng}
@@ -717,10 +724,10 @@ export default function SidebarFilter({
                     italicizeEnglish={false}
                     getDisplayLabel={(val) => {
                       if (language !== 'zh') return val;
-                      const chi = getTaxonomyChi('informal_group', activeTaxaType === 'fungi' ? 'fungi' : 'fauna', val);
+                      const chi = getTaxonomyChi('informal_group', activeTaxaType ?? 'fauna', val);
                       return chi && chi !== val && !chi.includes('\ufffd') ? `${chi} (${val})` : val;
                     }}
-                  />}
+                  />
                 </div>
               )}
             </div>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { AlertCircle, Filter, LoaderCircle, RotateCcw, X } from 'lucide-react';
+import { AlertCircle, ChevronLeft, ChevronRight, Filter, LoaderCircle, RotateCcw, X } from 'lucide-react';
 import SidebarFilter, { type SelectedFilters } from '@/components/SidebarFilter';
 import type { SuggestionItem } from '@/app/api/species/suggest/route';
 import { useLanguage } from '@/context/LanguageContext';
@@ -14,9 +14,11 @@ import {
 interface MapPageSidebarProps {
   selectedSpecies: SuggestionItem | null;
   gridState: SpeciesDistributionGridState;
+  isDesktopCollapsed: boolean;
   onSpeciesSelect: (species: SuggestionItem) => void;
   onClearSpecies: () => void;
   onRetryGrid: () => void;
+  onDesktopCollapseChange: (collapsed: boolean) => void;
 }
 
 function createEmptyFilters(): SelectedFilters {
@@ -39,9 +41,11 @@ function createEmptyFilters(): SelectedFilters {
 export default function MapPageSidebar({
   selectedSpecies,
   gridState,
+  isDesktopCollapsed,
   onSpeciesSelect,
   onClearSpecies,
   onRetryGrid,
+  onDesktopCollapseChange,
 }: MapPageSidebarProps) {
   const { language } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
@@ -150,10 +154,30 @@ export default function MapPageSidebar({
         activeTaxaType={activeTaxaType}
         onTaxaChange={handleTaxaChange}
         isMapPage
+        isMapSidebarCollapsed={isDesktopCollapsed}
         suggestionFilters={filters}
         onSpeciesSelect={handleSpeciesSelect}
         selectionSummary={selectionSummary}
       />
+      <button
+        type="button"
+        onClick={() => onDesktopCollapseChange(!isDesktopCollapsed)}
+        aria-expanded={!isDesktopCollapsed}
+        aria-controls="map-page-species-sidebar"
+        aria-label={language === 'zh'
+          ? (isDesktopCollapsed ? '展開物種篩選側欄' : '收合物種篩選側欄')
+          : (isDesktopCollapsed ? 'Expand species filter sidebar' : 'Collapse species filter sidebar')}
+        title={language === 'zh'
+          ? (isDesktopCollapsed ? '展開側欄' : '收合側欄')
+          : (isDesktopCollapsed ? 'Expand sidebar' : 'Collapse sidebar')}
+        className={`fixed top-1/2 z-[102] hidden h-11 w-5 -translate-y-1/2 items-center justify-center rounded-r-md border border-l-0 border-slate-200/70 bg-white/75 text-slate-400 shadow-sm backdrop-blur-sm transition-[left,color,background-color,box-shadow] duration-300 hover:bg-white hover:text-emerald-700 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 min-[1101px]:flex ${
+          isDesktopCollapsed ? 'left-0' : 'left-[340px]'
+        }`}
+      >
+        {isDesktopCollapsed
+          ? <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+          : <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />}
+      </button>
       {!isOpen && (
         <button
           type="button"

@@ -31,13 +31,18 @@ interface TaxaGroupSwitcherProps {
   activeType: TaxaType;
   onChange: (type: TaxaType) => void;
   compact?: boolean;
-  variant?: 'default' | 'header';
+  variant?: 'default' | 'header' | 'filter';
 }
 
-export default function TaxaGroupSwitcher({ activeType, onChange }: TaxaGroupSwitcherProps) {
+export default function TaxaGroupSwitcher({
+  activeType,
+  onChange,
+  variant = 'header',
+}: TaxaGroupSwitcherProps) {
   const { language } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const isFilterVariant = variant === 'filter';
 
   const options = [
     { 
@@ -82,24 +87,47 @@ export default function TaxaGroupSwitcher({ activeType, onChange }: TaxaGroupSwi
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className={`
+        aria-expanded={isOpen}
+        className={isFilterVariant ? `
+          group w-full flex min-h-9 items-center justify-between gap-3 px-3 py-1.5
+          bg-slate-50/50 hover:bg-white border border-slate-100 hover:border-emerald-100
+          rounded-xl transition-colors duration-200 cursor-pointer outline-none
+          focus-visible:ring-2 focus-visible:ring-emerald-600
+          ${isOpen ? 'bg-white border-emerald-200 shadow-sm ring-2 ring-emerald-50/50' : ''}
+        ` : `
           group w-full flex items-center justify-between gap-3 px-3.5 py-2.5
           bg-white hover:bg-emerald-50/40 border-2 border-emerald-600/30 hover:border-emerald-600/60
           rounded-2xl transition-all duration-200 cursor-pointer outline-none select-none shadow-sm hover:shadow-md active:scale-[0.99]
           ${isOpen ? 'ring-4 ring-emerald-500/20 border-emerald-600 shadow-md bg-white' : ''}
         `}
       >
-        <div className="flex items-center gap-2.5 min-w-0">
-          {/* Prominent Solid Filter Icon Badge */}
-          <div className="p-1.5 rounded-xl bg-emerald-600 text-white shadow-xs group-hover:scale-105 transition-transform shrink-0">
-            <Filter className="w-4 h-4" />
+        {isFilterVariant ? (
+          <div className="flex min-w-0 items-center gap-1.5">
+            <Filter className="h-3 w-3 shrink-0 text-emerald-500" aria-hidden="true" />
+            <span className="shrink-0 text-[11px] font-black text-slate-400">
+              {language === 'zh' ? '生物區系' : 'Biota'}
+            </span>
+            <span className="truncate text-[11px] font-black text-slate-700">
+              {currentOption.label}
+            </span>
           </div>
-          <span className="text-sm font-black text-slate-900 tracking-tight truncate">
-            {currentOption.label}
-          </span>
-        </div>
-        <ChevronDown 
-          className={`w-4 h-4 text-emerald-600 font-bold shrink-0 transition-transform duration-300 ${isOpen ? 'rotate-180 text-emerald-700' : 'group-hover:text-emerald-700'}`} 
+        ) : (
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="rounded-xl bg-emerald-600 p-1.5 text-white shadow-xs transition-transform group-hover:scale-105">
+              <Filter className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <span className="truncate text-sm font-black tracking-tight text-slate-900">
+              {currentOption.label}
+            </span>
+          </div>
+        )}
+        <ChevronDown
+          className={`shrink-0 font-bold transition-transform duration-300 ${
+            isFilterVariant
+              ? `h-3 w-3 text-slate-400 ${isOpen ? 'rotate-180 text-emerald-600' : 'group-hover:text-slate-600'}`
+              : `h-4 w-4 text-emerald-600 ${isOpen ? 'rotate-180 text-emerald-700' : 'group-hover:text-emerald-700'}`
+          }`}
+          aria-hidden="true"
         />
       </button>
 
@@ -114,7 +142,9 @@ export default function TaxaGroupSwitcher({ activeType, onChange }: TaxaGroupSwi
             className="absolute left-0 right-0 z-[120] mt-1.5 p-1.5 bg-white/95 backdrop-blur-xl border border-slate-200/90 rounded-2xl shadow-2xl ring-1 ring-black/5"
           >
             <div className="px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400 border-b border-slate-100 mb-1">
-              {language === 'zh' ? '切換物種類別' : 'Switch Taxa Group'}
+              {isFilterVariant
+                ? (language === 'zh' ? '生物區系' : 'Biota')
+                : (language === 'zh' ? '切換物種類別' : 'Switch Taxa Group')}
             </div>
             
             {options.map((option) => {
@@ -124,6 +154,7 @@ export default function TaxaGroupSwitcher({ activeType, onChange }: TaxaGroupSwi
               return (
                 <button
                   key={option.id}
+                  type="button"
                   onClick={() => {
                     onChange(option.id);
                     setIsOpen(false);

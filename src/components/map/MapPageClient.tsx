@@ -2082,6 +2082,7 @@ export default function MapPageClient() {
   const calculateOfflineRoute = offlineRouting.calculateRoute;
   const [selectedSpecies, setSelectedSpecies] = useState<SuggestionItem | null>(null);
   const [speciesGridState, setSpeciesGridState] = useState<SpeciesDistributionGridState>({ status: 'idle' });
+  const [isMapSidebarCollapsed, setIsMapSidebarCollapsed] = useState(false);
   const [speciesGridRetry, setSpeciesGridRetry] = useState(0);
   const speciesGridRequestId = useRef(0);
   const [currentStyleId, setCurrentStyleId] = useState(DEFAULT_BASEMAP_ID);
@@ -3817,7 +3818,9 @@ export default function MapPageClient() {
           <div className="absolute inset-y-0 w-2/5 bg-gradient-to-r from-emerald-400 via-sky-500 to-blue-600 shadow-[0_0_12px_rgba(14,165,233,0.65)]" style={{ animation: 'route-loading 1.25s ease-in-out infinite' }} />
         </div>
       </div>}
-      <div className="relative min-h-0 flex-1">
+      <div className={`relative min-h-0 flex-1 transition-[margin-left] duration-300 ease-in-out ${
+        isMapSidebarCollapsed ? 'min-[1101px]:ml-0' : 'min-[1101px]:ml-[340px]'
+      }`}>
       <Map
         ref={mapRef}
         initialViewState={INITIAL_VIEW_STATE}
@@ -4348,11 +4351,13 @@ export default function MapPageClient() {
       <MapPageSidebar
         selectedSpecies={selectedSpecies}
         gridState={speciesGridState}
+        isDesktopCollapsed={isMapSidebarCollapsed}
         onSpeciesSelect={handleSpeciesSelect}
         onClearSpecies={clearSelectedSpecies}
         onRetryGrid={retrySpeciesGrid}
+        onDesktopCollapseChange={setIsMapSidebarCollapsed}
       />
-      <div className={`pointer-events-auto absolute left-3 min-[1101px]:left-[360px] top-3 z-30 overflow-hidden rounded-lg transition-[width] duration-300 ease-in-out ${isLocationSearchExpanded ? 'w-[min(24rem,calc(100vw-5.5rem))]' : 'w-11'}`}>
+      <div className={`pointer-events-auto absolute left-3 top-3 z-30 overflow-hidden rounded-lg transition-[width] duration-300 ease-in-out ${isLocationSearchExpanded ? 'w-[min(24rem,calc(100vw-5.5rem))]' : 'w-11'}`}>
         <div className={`flex h-11 w-full items-center border border-slate-200 bg-white px-2 text-slate-800 shadow-lg shadow-slate-900/15 ${isLocationSearchExpanded ? 'gap-3' : ''}`}>
           <button
             type="button"
