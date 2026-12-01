@@ -10,7 +10,7 @@ import TaxaGroupSwitcher, { TaxaType } from '../search/TaxaGroupSwitcher';
 
 import { useTaxonomy } from '@/context/TaxonomyContext';
 
-interface Option {
+export interface PlantFilterOption {
   name: string;
   display: string;
   count?: number;
@@ -18,20 +18,74 @@ interface Option {
 
 type StatusFilterKey = 'isCap96' | 'isCap586' | 'isRare' | 'isInChinaRedBook';
 
-interface PlantFilterPanelProps {
+export interface PlantFilterPanelProps {
   filters: PlantFilterState;
   setFilters: React.Dispatch<React.SetStateAction<PlantFilterState>>;
-  availableCategories: Option[];
-  availableFamilies: Option[];
-  availableGenuses: Option[];
+  availableCategories: PlantFilterOption[];
+  availableFamilies: PlantFilterOption[];
+  availableGenuses: PlantFilterOption[];
   onReset: () => void;
   onSearchSubmit?: (val: string) => void;
   hideTitle?: boolean;
+  hideSearch?: boolean;
+  hideCategory?: boolean;
   activeTaxaType?: TaxaType;
   onTaxaChange?: (type: TaxaType) => void;
 }
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
+
+interface PlantCategoryFilterProps {
+  filters: PlantFilterState;
+  setFilters: React.Dispatch<React.SetStateAction<PlantFilterState>>;
+  availableCategories: PlantFilterOption[];
+  showHeading?: boolean;
+}
+
+export function PlantCategoryFilter({
+  filters,
+  setFilters,
+  availableCategories,
+  showHeading = true,
+}: PlantCategoryFilterProps) {
+  const { language } = useLanguage();
+  const { getTaxonomyChi } = useTaxonomy();
+  const [isExpanded, setIsExpanded] = useState(true);
+
+  const inferredCategory = useMemo(() => {
+    const hasLower = filters.families.length > 0 || filters.genuses.length > 0;
+    if (filters.categories.length > 0 || !hasLower || availableCategories.length === 0) return undefined;
+    if (availableCategories.length <= 3) return availableCategories.map(category => category.display).join(', ');
+    return `${availableCategories.length} ${language === 'zh' ? '項' : 'items'}`;
+  }, [filters.categories, filters.families, filters.genuses, availableCategories, language]);
+
+  const categoryFilter = (
+    <MultiSelectDropdown
+      label={language === 'zh' ? '植物類別' : 'Category'}
+      options={availableCategories}
+      selectedValues={filters.categories}
+      onChange={values => setFilters(prev => ({ ...prev, categories: values }))}
+      placeholder={language === 'zh' ? '植物類別' : 'Category'}
+      inferredValue={inferredCategory}
+      getDisplayLabel={value => language === 'zh' ? getTaxonomyChi('category', 'flora', value) : value}
+    />
+  );
+
+  if (!showHeading) return categoryFilter;
+
+  return (
+    <div className="space-y-4">
+      <button
+        onClick={() => setIsExpanded(value => !value)}
+        className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-400 hover:text-emerald-700 transition-colors"
+      >
+        {language === 'zh' ? '植物類別' : 'Category'}
+        {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+      </button>
+      {isExpanded && categoryFilter}
+    </div>
+  );
+}
 
 export default function PlantFilterPanel({
   filters,
@@ -42,6 +96,8 @@ export default function PlantFilterPanel({
   onReset,
   onSearchSubmit,
   hideTitle = false,
+  hideSearch = false,
+  hideCategory = false,
   activeTaxaType,
   onTaxaChange
 }: PlantFilterPanelProps) {
@@ -60,14 +116,6 @@ export default function PlantFilterPanel({
   const toggleExpand = (key: string) => {
     setExpanded(prev => ({ ...prev, [key]: !prev[key] }));
   };
-
-  // 植物類別 (Category) 只有當更下級的「科」或「屬」有選取時，才向上推導標籤
-  const inferredCategory = useMemo(() => {
-    const hasLower = filters.families.length > 0 || filters.genuses.length > 0;
-    if (filters.categories.length > 0 || !hasLower || availableCategories.length === 0) return undefined;
-    if (availableCategories.length <= 3) return availableCategories.map(c => c.display).join(', ');
-    return `${availableCategories.length} ${language === 'zh' ? '項' : 'items'}`;
-  }, [filters.categories, filters.families, filters.genuses, availableCategories, language]);
 
   // 科 (Family) 只有當更下級的「屬 (Genus)」有選取時，才向上推導標籤
   const inferredFamily = useMemo(() => {
@@ -148,33 +196,22 @@ export default function PlantFilterPanel({
       )}
 
       {/* Quick Search */}
-      <QuickFilterSearch 
-        initialValue={filters.searchQuery}
-        onSubmit={handleSearchSubmit}
-        taxaType="flora"
-      />
+      {!hideSearch && (
+        <QuickFilterSearch
+          initialValue={filters.searchQuery}
+          onSubmit={handleSearchSubmit}
+          taxaType="flora"
+        />
+      )}
 
       {/* Category */}
-      <div className="space-y-4">
-        <button
-          onClick={() => toggleExpand('category')}
-          className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-400 hover:text-emerald-700 transition-colors"
-        >
-          {t.category}
-          {expanded.category ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-        </button>
-        {expanded.category && (
-          <MultiSelectDropdown 
-            label={t.category}
-            options={availableCategories.map(cat => ({ name: cat.name, display: cat.display, count: cat.count }))}
-            selectedValues={filters.categories}
-            onChange={(values) => setFilters(prev => ({ ...prev, categories: values }))}
-            placeholder={t.category}
-            inferredValue={inferredCategory}
-            getDisplayLabel={(val) => language === 'zh' ? getTaxonomyChi('category', 'flora', val) : val}
-          />
-        )}
-      </div>
+      {!hideCategory && (
+        <PlantCategoryFilter
+          filters={filters}
+          setFilters={setFilters}
+          availableCategories={availableCategories}
+        />
+      )}
 
       {/* Family & Genus (Custom Dropdown) */}
       <div className="space-y-4">

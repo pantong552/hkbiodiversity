@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Filter, X } from 'lucide-react';
 import { TaxonomyLevel } from '../types/species';
 import { useLanguage } from '../context/LanguageContext';
 import { useTaxonomy } from '../context/TaxonomyContext';
@@ -10,7 +10,12 @@ import { getIUCNConfig, IUCN_CONFIG } from '../constants/statusStyles';
 import MultiSelectDropdown from './ui/MultiSelectDropdown';
 import TaxaGroupSwitcher from './search/TaxaGroupSwitcher';
 import { useMobileBackHandler } from '../hooks/useMobileBackHandler';
+import PlantFilterPanel, { PlantCategoryFilter, type PlantFilterPanelProps } from './plants/PlantFilterPanel';
 
+type EmbeddedPlantFilters = Pick<
+  PlantFilterPanelProps,
+  'filters' | 'setFilters' | 'availableCategories' | 'availableFamilies' | 'availableGenuses' | 'onReset'
+>;
 
 interface SidebarFilterProps {
   isOpen: boolean;
@@ -26,6 +31,7 @@ interface SidebarFilterProps {
   suggestionFilters?: SelectedFilters;
   onSpeciesSelect?: (item: SuggestionItem) => void;
   selectionSummary?: ReactNode;
+  plantFilters?: EmbeddedPlantFilters;
 }
 
 export interface SelectedFilters {
@@ -71,6 +77,7 @@ export default function SidebarFilter({
   suggestionFilters,
   onSpeciesSelect,
   selectionSummary,
+  plantFilters,
 }: SidebarFilterProps) {
   const { language, t } = useLanguage();
   const { getTaxonomyChi } = useTaxonomy();
@@ -134,14 +141,25 @@ export default function SidebarFilter({
   const [iucnCounts, setIucnCounts] = useState<Record<string, number>>({});
   const [statsTaxaType, setStatsTaxaType] = useState(activeTaxaType);
   const fetchIdRef = useRef(0);
+  const hasEmbeddedPlantFilters = Boolean(plantFilters);
 
-  const activeTaxonomyOptions = useMemo(() => statsTaxaType === activeTaxaType ? taxonomyOptions : {
-    phylum_eng: [], class_eng: [], order_eng: [], family_eng: [], genus_eng: [], informal_group_eng: []
-  }, [statsTaxaType, activeTaxaType, taxonomyOptions]);
-  const activeMajorGroupOptions = statsTaxaType === activeTaxaType ? majorGroupOptions : [];
+  const activeTaxonomyOptions = useMemo(() => {
+    if (hasEmbeddedPlantFilters) {
+      return { phylum_eng: [], class_eng: [], order_eng: [], family_eng: [], genus_eng: [], informal_group_eng: [] };
+    }
+    return statsTaxaType === activeTaxaType ? taxonomyOptions : {
+      phylum_eng: [], class_eng: [], order_eng: [], family_eng: [], genus_eng: [], informal_group_eng: []
+    };
+  }, [hasEmbeddedPlantFilters, statsTaxaType, activeTaxaType, taxonomyOptions]);
+  const activeMajorGroupOptions = !hasEmbeddedPlantFilters && statsTaxaType === activeTaxaType ? majorGroupOptions : [];
   const activeIucnCounts = statsTaxaType === activeTaxaType ? iucnCounts : {};
 
   useEffect(() => {
+    if (activeTaxaType === 'flora' && hasEmbeddedPlantFilters) {
+      fetchIdRef.current += 1;
+      return;
+    }
+
     async function fetchStats() {
       const currentFetchId = ++fetchIdRef.current;
       setTaxonomyOptionsError(false);
@@ -493,7 +511,7 @@ export default function SidebarFilter({
     }
 
     fetchStats();
-  }, [selected, language, searchQuery, getTaxonomyChi, activeTaxaType, isMapPage]);
+  }, [selected, language, searchQuery, getTaxonomyChi, activeTaxaType, isMapPage, hasEmbeddedPlantFilters]);
 
   useEffect(() => {
     const isMobile = window.innerWidth <= 1100;
@@ -611,6 +629,7 @@ export default function SidebarFilter({
     setInternalSelected(reset);
     onFilterChange(reset);
     onSearchSubmit('');
+    plantFilters?.onReset();
   };
 
   const activeCount = Object.values(selected.taxonomy).flat().length 
@@ -618,7 +637,19 @@ export default function SidebarFilter({
     + selected.iucn.length 
     + (selected.isCap170 ? 1 : 0) 
     + (selected.isCap586 ? 1 : 0) 
-    + (searchQuery.length > 0 ? 1 : 0);
+    + (searchQuery.length > 0 || Boolean(plantFilters?.filters.searchQuery) ? 1 : 0)
+    + (plantFilters
+      ? plantFilters.filters.categories.length
+        + plantFilters.filters.families.length
+        + plantFilters.filters.genuses.length
+        + plantFilters.filters.origins.length
+        + plantFilters.filters.floweringMonths.length
+        + plantFilters.filters.fruitingMonths.length
+        + Number(plantFilters.filters.isCap96 === true)
+        + Number(plantFilters.filters.isCap586 === true)
+        + Number(plantFilters.filters.isRare === true)
+        + Number(plantFilters.filters.isInChinaRedBook === true)
+      : 0);
 
   return (
     <>
@@ -647,22 +678,33 @@ export default function SidebarFilter({
         scrollbar-thin scrollbar-thumb-slate-100 scrollbar-track-transparent
       `}>
         <div className="p-6 min-[1101px]:p-8">
-          <div className="flex items-center justify-end mb-6 gap-3">
-            {activeCount > 0 && (
+          <div className="mb-6 flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-100">
+                <Filter className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <h2 className="min-w-0 truncate text-base font-bold tracking-tight text-slate-900">
+                {t('filter.title')}
+              </h2>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1">
+              {activeCount > 0 && (
+                <button
+                  onClick={clearFilters}
+                  className="min-h-11 rounded-xl bg-emerald-50 px-3 text-xs font-bold text-emerald-700 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+                >
+                  {t('filter.reset')}
+                </button>
+              )}
               <button
-                onClick={clearFilters}
-                className="text-xs font-bold text-emerald-600 hover:text-emerald-700 bg-emerald-50 hover:bg-emerald-100/80 px-3 py-2.5 rounded-xl transition-all cursor-pointer shrink-0"
-              >
-                {t('filter.reset')}
-              </button>
-            )}
-            <button 
                 onClick={onClose} 
-                className="min-[1101px]:hidden p-2 bg-slate-50 hover:bg-slate-100 text-slate-400 hover:text-slate-600 rounded-xl transition-all"
-              aria-label={language === 'zh' ? '關閉篩選側欄' : 'Close filter sidebar'}
+                className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 min-[1101px]:hidden"
+                aria-label={language === 'zh' ? '關閉篩選側欄' : 'Close filter sidebar'}
               >
-                <X className="w-5 h-5" />
+                <X className="h-5 w-5" aria-hidden="true" />
               </button>
+            </div>
           </div>
 
           <QuickFilterSearch
@@ -702,7 +744,7 @@ export default function SidebarFilter({
                       variant="filter"
                     />
                   )}
-                  {(!isMapPage && activeTaxaType !== 'fungi' || isMapPage && activeTaxaType === 'fauna') && (
+                  {!hasEmbeddedPlantFilters && (!isMapPage && activeTaxaType !== 'fungi' || isMapPage && activeTaxaType === 'fauna') && (
                     <MultiSelectDropdown
                       label={language === 'zh' ? '主分類群 (Major group)' : 'Major group'}
                       options={activeMajorGroupOptions}
@@ -713,26 +755,35 @@ export default function SidebarFilter({
                       italicizeEnglish={false}
                     />
                   )}
-                  <MultiSelectDropdown
-                    label={TAXONOMY_LABELS.informal_group_eng}
-                    options={activeTaxonomyOptions.informal_group_eng}
-                    selectedValues={selected.taxonomy.informal_group_eng}
-                    onChange={(values) => handleTaxonomyChange('informal_group_eng', values)}
-                    placeholder={TAXONOMY_LABELS.informal_group_eng}
-                    dropdownWidth="280px"
-                    inferredValue={inferredParents.informal_group_eng}
-                    italicizeEnglish={false}
-                    getDisplayLabel={(val) => {
-                      if (language !== 'zh') return val;
-                      const chi = getTaxonomyChi('informal_group', activeTaxaType ?? 'fauna', val);
-                      return chi && chi !== val && !chi.includes('\ufffd') ? `${chi} (${val})` : val;
-                    }}
-                  />
+                  {plantFilters ? (
+                    <PlantCategoryFilter
+                      filters={plantFilters.filters}
+                      setFilters={plantFilters.setFilters}
+                      availableCategories={plantFilters.availableCategories}
+                      showHeading={false}
+                    />
+                  ) : (
+                    <MultiSelectDropdown
+                      label={TAXONOMY_LABELS.informal_group_eng}
+                      options={activeTaxonomyOptions.informal_group_eng}
+                      selectedValues={selected.taxonomy.informal_group_eng}
+                      onChange={(values) => handleTaxonomyChange('informal_group_eng', values)}
+                      placeholder={TAXONOMY_LABELS.informal_group_eng}
+                      dropdownWidth="280px"
+                      inferredValue={inferredParents.informal_group_eng}
+                      italicizeEnglish={false}
+                      getDisplayLabel={(val) => {
+                        if (language !== 'zh') return val;
+                        const chi = getTaxonomyChi('informal_group', activeTaxaType ?? 'fauna', val);
+                        return chi && chi !== val && !chi.includes('\ufffd') ? `${chi} (${val})` : val;
+                      }}
+                    />
+                  )}
                 </div>
               )}
             </div>
 
-            <div className="space-y-4">
+            {!hasEmbeddedPlantFilters && <div className="space-y-4">
               <button
                 onClick={() => toggleExpand('taxonomy')}
                 className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-400 hover:text-emerald-700 transition-colors"
@@ -768,10 +819,19 @@ export default function SidebarFilter({
                     })}
                 </div>
               )}
-            </div>
+            </div>}
+
+            {plantFilters && (
+              <PlantFilterPanel
+                {...plantFilters}
+                hideTitle
+                hideSearch
+                hideCategory
+              />
+            )}
 
             {/* 法律保護 (Cap. 170 & Cap. 586) - 僅在 Fauna 顯示，Fungi 依需求隱藏 */}
-            {(!isMapPage && activeTaxaType !== 'fungi' || isMapPage && (activeTaxaType === 'fauna' || activeTaxaType === 'flora')) && (
+            {!hasEmbeddedPlantFilters && (!isMapPage && activeTaxaType !== 'fungi' || isMapPage && (activeTaxaType === 'fauna' || activeTaxaType === 'flora')) && (
               <div className="space-y-4">
                 <button
                   onClick={() => toggleExpand('protection')}
@@ -806,7 +866,7 @@ export default function SidebarFilter({
               </div>
             )}
 
-            {(!isMapPage || activeTaxaType !== 'flora') && <div className="space-y-4">
+            {!hasEmbeddedPlantFilters && (!isMapPage || activeTaxaType !== 'flora') && <div className="space-y-4">
               <button
                 onClick={() => toggleExpand('iucn')}
                 className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-400 hover:text-emerald-700 transition-colors"

@@ -7,10 +7,8 @@ import { FilterX, LayoutGrid, List, ChevronLeft, ChevronRight, Filter, Table as 
 import SpeciesCard from '@/components/SpeciesCard';
 import SpeciesTable from '@/components/species/SpeciesTable';
 import SidebarFilter, { SelectedFilters } from '@/components/SidebarFilter';
-import PlantFilterPanel from '@/components/plants/PlantFilterPanel';
 import { TaxaType } from '@/components/search/TaxaGroupSwitcher';
 import Header from '@/components/Header';
-import MobilePlantFilter from '@/components/MobilePlantFilter';
 import CustomDropdown from '@/components/ui/CustomDropdown';
 import { Species, TaxonomyLevel } from '@/types/species';
 import { PlantSpecies, PlantFilterState } from '@/types/plants';
@@ -122,6 +120,18 @@ export default function HomeClient() {
     setSelectedFilters(filters);
     setCurrentPage(1);
   };
+
+  const resetPlantFilters = useCallback(() => {
+    setPlantFilters(INITIAL_PLANT_FILTERS);
+    setSearchQuery('');
+  }, []);
+
+  const handleSidebarSearchSubmit = useCallback((value: string) => {
+    setSearchQuery(value);
+    if (taxaType === 'flora') {
+      setPlantFilters(prev => ({ ...prev, searchQuery: value }));
+    }
+  }, [taxaType]);
 
   // Fetch Flora Metadata with basic counts (Cross-filtering support)
   useEffect(() => {
@@ -765,37 +775,24 @@ export default function HomeClient() {
           {/* Sidebar Area */}
           <div className="shrink-0 min-[1101px]:w-[340px]">
             
-            {taxaType === 'fauna' || taxaType === 'fungi' ? (
-                <SidebarFilter
-                    isOpen={isFilterOpen}
-                    onClose={() => setIsFilterOpen(false)}
-                    onFilterChange={handleSidebarFilterChange}
-                    onSearchSubmit={setSearchQuery}
-                    searchQuery={searchQuery}
-                    selectedFilters={selectedFilters}
-                    activeTaxaType={taxaType}
-                    onTaxaChange={handleTaxaChange}
-                />
-            ) : (
-                <div className="hidden min-[1101px]:block animate-in fade-in slide-in-from-left-4 duration-500">
-                    <div className="bg-white border border-slate-100 rounded-3xl p-8 shadow-xl">
-                        <PlantFilterPanel 
-                            filters={plantFilters}
-                            setFilters={setPlantFilters}
-                            availableCategories={availablePlantMeta.categories}
-                            availableFamilies={availablePlantMeta.families}
-                            availableGenuses={availablePlantMeta.genuses}
-                            onReset={() => {
-                                setPlantFilters(INITIAL_PLANT_FILTERS);
-                                setSearchQuery('');
-                            }}
-                            onSearchSubmit={setSearchQuery}
-                            activeTaxaType={taxaType}
-                            onTaxaChange={handleTaxaChange}
-                        />
-                    </div>
-                </div>
-            )}
+            <SidebarFilter
+                isOpen={isFilterOpen}
+                onClose={() => setIsFilterOpen(false)}
+                onFilterChange={handleSidebarFilterChange}
+                onSearchSubmit={handleSidebarSearchSubmit}
+                searchQuery={searchQuery}
+                selectedFilters={selectedFilters}
+                activeTaxaType={taxaType}
+                onTaxaChange={handleTaxaChange}
+                plantFilters={taxaType === 'flora' ? {
+                  filters: plantFilters,
+                  setFilters: setPlantFilters,
+                  availableCategories: availablePlantMeta.categories,
+                  availableFamilies: availablePlantMeta.families,
+                  availableGenuses: availablePlantMeta.genuses,
+                  onReset: resetPlantFilters,
+                } : undefined}
+            />
           </div>
 
           {/* Main Content Area */}
@@ -1035,25 +1032,6 @@ export default function HomeClient() {
         </div>
       </main>
 
-      {/* Mobile Drawer */}
-      {taxaType === 'flora' && (
-        <MobilePlantFilter 
-          isOpen={isFilterOpen}
-          onClose={() => setIsFilterOpen(false)}
-          filters={plantFilters}
-          setFilters={setPlantFilters}
-          availableCategories={availablePlantMeta.categories}
-          availableFamilies={availablePlantMeta.families}
-          availableGenuses={availablePlantMeta.genuses}
-          onReset={() => {
-            setPlantFilters(INITIAL_PLANT_FILTERS);
-            setSearchQuery('');
-          }}
-          onSearchSubmit={setSearchQuery}
-          activeTaxaType={taxaType}
-          onTaxaChange={handleTaxaChange}
-        />
-      )}
     </div>
   );
 }
