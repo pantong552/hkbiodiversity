@@ -678,17 +678,25 @@ export default function SidebarFilter({
         scrollbar-thin scrollbar-thumb-slate-100 scrollbar-track-transparent
       `}>
         <div className="p-6 min-[1101px]:p-8">
-          <div className="mb-6 flex items-center justify-between gap-2">
+          <div className="mb-6 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="flex min-w-0 items-baseline gap-x-1.5 text-[11px] font-black uppercase leading-tight tracking-[0.12em] min-[400px]:text-[13px] min-[1101px]:text-sm">
-                <span className="whitespace-nowrap text-slate-900">
-                  {language === 'zh' ? '分類' : 'TAXONOMIC'}
-                </span>
-                <span className="whitespace-nowrap text-emerald-700">
-                  {language === 'zh' ? '檢索' : 'EXPLORER'}
-                </span>
+              <h2 className={language === 'zh'
+                ? 'flex items-baseline gap-x-0.5 text-[22px] font-black leading-tight tracking-[0.08em] text-slate-900'
+                : 'max-w-[12ch] text-balance text-[14px] font-black uppercase leading-tight tracking-[0.12em] text-slate-900 min-[1101px]:max-w-none min-[1101px]:text-sm'
+              }>
+                {language === 'zh' ? (
+                  <>
+                    <span>分類</span>
+                    <span className="text-emerald-700">檢索</span>
+                  </>
+                ) : (
+                  <>
+                    <span>TAXONOMIC</span>{' '}
+                    <span className="text-emerald-700">EXPLORER</span>
+                  </>
+                )}
               </h2>
-              <span className="mt-1.5 block h-0.5 w-9 rounded-full bg-gradient-to-r from-emerald-500 to-emerald-200" aria-hidden="true" />
+              <span className="mt-1 block h-0.5 w-20 rounded-full bg-gradient-to-r from-emerald-600 via-emerald-400/60 to-transparent" aria-hidden="true" />
             </div>
 
             <div className="flex shrink-0 items-center gap-1">
@@ -701,7 +709,7 @@ export default function SidebarFilter({
                 </button>
               )}
               <button
-                onClick={onClose} 
+                onClick={onClose}
                 className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 min-[1101px]:hidden"
                 aria-label={language === 'zh' ? '關閉篩選側欄' : 'Close filter sidebar'}
               >
