@@ -1,10 +1,11 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { ChevronDown, ChevronRight, X, CheckCircle2, Shield } from 'lucide-react';
+import React, { useState, useMemo, useEffect, useRef, type ReactNode } from 'react';
+import { ChevronDown, ChevronRight, X } from 'lucide-react';
 import { TaxonomyLevel } from '../types/species';
 import { useLanguage } from '../context/LanguageContext';
 import { useTaxonomy } from '../context/TaxonomyContext';
 import { supabase } from '@/lib/supabase';
 import QuickFilterSearch from './ui/QuickFilterSearch';
+import type { SuggestionItem } from '@/app/api/species/suggest/route';
 import { getIUCNConfig, IUCN_CONFIG } from '../constants/statusStyles';
 import MultiSelectDropdown from './ui/MultiSelectDropdown';
 import TaxaGroupSwitcher from './search/TaxaGroupSwitcher';
@@ -20,6 +21,10 @@ interface SidebarFilterProps {
   selectedFilters?: SelectedFilters;
   activeTaxaType?: 'fauna' | 'flora' | 'fungi';
   onTaxaChange?: (type: 'fauna' | 'flora' | 'fungi') => void;
+  isMapPage?: boolean;
+  suggestionFilters?: SelectedFilters;
+  onSpeciesSelect?: (item: SuggestionItem) => void;
+  selectionSummary?: ReactNode;
 }
 
 export interface SelectedFilters {
@@ -30,7 +35,26 @@ export interface SelectedFilters {
   isCap586?: boolean | null;
 }
 type TaxonomyOption = { name: string; display: string; count: number };
-type StatsRow = { name?: string; chi?: string; count?: number | string };
+type StatsRow = { name?: string; en?: string; chi?: string; count?: number | string };
+type PlantFacetLevel = 'informal_group_eng' | 'family_eng' | 'genus_eng';
+type PlantTaxonomyRow = {
+  category_eng: string | null;
+  family_eng: string | null;
+  genus_eng: string | null;
+};
+
+function isPlantTaxonomyRow(value: unknown): value is PlantTaxonomyRow {
+  if (
+    typeof value !== 'object'
+    || value === null
+    || !('category_eng' in value)
+    || !('family_eng' in value)
+    || !('genus_eng' in value)
+  ) return false;
+  return (value.category_eng === null || typeof value.category_eng === 'string')
+    && (value.family_eng === null || typeof value.family_eng === 'string')
+    && (value.genus_eng === null || typeof value.genus_eng === 'string');
+}
 
 export default function SidebarFilter({
   isOpen,
@@ -40,7 +64,11 @@ export default function SidebarFilter({
   searchQuery = '',
   selectedFilters,
   activeTaxaType,
-  onTaxaChange
+  onTaxaChange,
+  isMapPage = false,
+  suggestionFilters,
+  onSpeciesSelect,
+  selectionSummary,
 }: SidebarFilterProps) {
   const { language, t } = useLanguage();
   const { getTaxonomyChi } = useTaxonomy();
@@ -99,6 +127,7 @@ export default function SidebarFilter({
   const [taxonomyOptions, setTaxonomyOptions] = useState<Record<TaxonomyLevel, { name: string; display: string; count: number }[]>>({
     phylum_eng: [], class_eng: [], order_eng: [], family_eng: [], genus_eng: [], informal_group_eng: []
   });
+  const [taxonomyOptionsError, setTaxonomyOptionsError] = useState(false);
   const [majorGroupOptions, setMajorGroupOptions] = useState<{ name: string; display: string; count: number }[]>([]);
   const [iucnCounts, setIucnCounts] = useState<Record<string, number>>({});
   const [statsTaxaType, setStatsTaxaType] = useState(activeTaxaType);
@@ -113,9 +142,148 @@ export default function SidebarFilter({
   useEffect(() => {
     async function fetchStats() {
       const currentFetchId = ++fetchIdRef.current;
+      setTaxonomyOptionsError(false);
       const levels: TaxonomyLevel[] = ['phylum_eng', 'class_eng', 'order_eng', 'family_eng', 'genus_eng', 'informal_group_eng'];
 
       try {
+        if (activeTaxaType === 'flora' && isMapPage) {
+          const plantLevels: PlantFacetLevel[] = ['informal_group_eng', 'family_eng', 'genus_eng'];
+          const plantOptions: Record<TaxonomyLevel, TaxonomyOption[]> = {
+            phylum_eng: [],
+            class_eng: [],
+            order_eng: [],
+            family_eng: [],
+            genus_eng: [],
+            informal_group_eng: [],
+          };
+          let hasError = false;
+
+          await Promise.all(plantLevels.map(async (level) => {
+            const counts = new Map<string, number>();
+            const pageSize = 1000;
+            let offset = 0;
+
+            while (true) {
+              let query = supabase
+                .from('plant_species')
+                .select('category_eng,family_eng,genus_eng')
+                .order('id');
+              if (level !== 'informal_group_eng' && selected.taxonomy.informal_group_eng.length) {
+                query = query.in('category_eng', selected.taxonomy.informal_group_eng);
+              }
+              if (level !== 'family_eng' && selected.taxonomy.family_eng.length) {
+                query = query.in('family_eng', selected.taxonomy.family_eng);
+              }
+              if (level !== 'genus_eng' && selected.taxonomy.genus_eng.length) {
+                query = query.in('genus_eng', selected.taxonomy.genus_eng);
+              }
+              if (selected.isCap586 === true) query = query.eq('is_cap586', 'Y');
+
+              const { data, error } = await query.range(offset, offset + pageSize - 1);
+              if (error) {
+                console.error(`Error fetching plant taxonomy options for ${level}:`, error);
+                hasError = true;
+                return;
+              }
+
+              const rows: unknown[] = data ?? [];
+              for (const value of rows) {
+                if (!isPlantTaxonomyRow(value)) continue;
+                const rawName = level === 'informal_group_eng'
+                  ? value.category_eng
+                  : value[level];
+                if (typeof rawName !== 'string' || !rawName.trim()) continue;
+                const name = rawName.trim();
+                counts.set(name, (counts.get(name) || 0) + 1);
+              }
+
+              if (rows.length < pageSize) break;
+              offset += pageSize;
+            }
+
+            (selected.taxonomy[level] || []).forEach((name) => {
+              if (!counts.has(name)) counts.set(name, 0);
+            });
+            plantOptions[level] = Array.from(counts, ([name, count]) => {
+              let display = name;
+              if (language === 'zh') {
+                const rank = level === 'informal_group_eng' ? 'class' : level.replace('_eng', '');
+                const chineseName = getTaxonomyChi(rank, 'flora', name);
+                if (chineseName && chineseName !== name && !chineseName.includes('\ufffd')) {
+                  display = `${chineseName} (${name})`;
+                }
+              }
+              return { name, display, count };
+            }).sort((a, b) => b.count - a.count);
+          }));
+
+          if (currentFetchId !== fetchIdRef.current) return;
+          setStatsTaxaType(activeTaxaType);
+          setTaxonomyOptions(plantOptions);
+          setMajorGroupOptions([]);
+          setIucnCounts({});
+          setTaxonomyOptionsError(hasError);
+          return;
+        }
+
+        if (activeTaxaType === 'flora') {
+          const plantLevels: TaxonomyLevel[] = ['informal_group_eng', 'family_eng', 'genus_eng'];
+          const plantResults = await Promise.all(plantLevels.map(async (level) => {
+            const { data, error } = await supabase.rpc('get_plant_stats', {
+              p_categories: level === 'informal_group_eng' ? [] : selected.taxonomy.informal_group_eng,
+              p_families: level === 'family_eng' ? [] : selected.taxonomy.family_eng,
+              p_genuses: level === 'genus_eng' ? [] : selected.taxonomy.genus_eng,
+              p_is_cap586: selected.isCap586 === true,
+              p_search: searchQuery,
+            });
+            if (error) {
+              console.error(`RPC Error fetching plant stats for ${level}:`, error);
+              return { level, data: null };
+            }
+            return { level, data };
+          }));
+
+          if (currentFetchId !== fetchIdRef.current) return;
+          setStatsTaxaType(activeTaxaType);
+          const plantOptions: Record<TaxonomyLevel, TaxonomyOption[]> = {
+            phylum_eng: [],
+            class_eng: [],
+            order_eng: [],
+            family_eng: [],
+            genus_eng: [],
+            informal_group_eng: [],
+          };
+          plantResults.forEach(({ level, data }) => {
+            if (!data || typeof data !== 'object') return;
+            const rows = data as Record<string, unknown>;
+            const source = level === 'informal_group_eng'
+              ? rows.categories
+              : level === 'family_eng'
+                ? rows.families
+                : rows.genuses;
+            if (!Array.isArray(source)) return;
+            plantOptions[level] = source.flatMap((row: unknown) => {
+              if (!row || typeof row !== 'object') return [];
+              const item = row as StatsRow;
+              const name = typeof item.name === 'string'
+                ? item.name
+                : typeof item.en === 'string'
+                  ? item.en
+                  : '';
+              if (!name) return [];
+              return [{
+                name,
+                display: name,
+                count: Number(item.count) || 0,
+              }];
+            });
+          });
+          setTaxonomyOptions(plantOptions);
+          setMajorGroupOptions([]);
+          setIucnCounts({});
+          return;
+        }
+
         const isFungi = activeTaxaType === 'fungi';
         const rpcName = isFungi ? 'get_fungi_species_stats' : 'get_species_filter_stats';
 
@@ -323,7 +491,7 @@ export default function SidebarFilter({
     }
 
     fetchStats();
-  }, [selected, language, searchQuery, getTaxonomyChi, activeTaxaType]);
+  }, [selected, language, searchQuery, getTaxonomyChi, activeTaxaType, isMapPage]);
 
   useEffect(() => {
     const isMobile = window.innerWidth <= 1100;
@@ -385,8 +553,10 @@ export default function SidebarFilter({
   }, [selected.taxonomy, activeTaxonomyOptions, language]);
 
   const handleTaxonomyChange = (level: TaxonomyLevel, values: string[]) => {
-    const newSelected = { ...selected };
-    newSelected.taxonomy[level] = values;
+    const newSelected = {
+      ...selected,
+      taxonomy: { ...selected.taxonomy, [level]: values },
+    };
     setInternalSelected(newSelected);
     onFilterChange(newSelected);
   };
@@ -420,6 +590,14 @@ export default function SidebarFilter({
     onFilterChange(newSelected);
   };
 
+  const protectionOptions: { id: 'isCap170' | 'isCap586'; label: string }[] =
+    isMapPage && activeTaxaType === 'flora'
+      ? [{ id: 'isCap586', label: language === 'zh' ? '第 586 章' : 'Cap. 586' }]
+      : [
+        { id: 'isCap170', label: language === 'zh' ? '第 170 章' : 'Cap. 170' },
+        { id: 'isCap586', label: language === 'zh' ? '第 586 章' : 'Cap. 586' },
+      ];
+
   const clearFilters = () => {
     const reset = {
       taxonomy: { phylum_eng: [], class_eng: [], order_eng: [], family_eng: [], genus_eng: [], informal_group_eng: [] },
@@ -449,7 +627,13 @@ export default function SidebarFilter({
         />
       )}
 
-      <aside className={`
+      <aside className={isMapPage ? `
+        fixed top-3 left-3 h-[calc(100dvh-24px)] w-[340px] max-w-[calc(100vw-24px)]
+        bg-white border border-slate-100 rounded-3xl shadow-2xl overflow-y-auto z-[101]
+        transition-transform duration-300 ease-out
+        ${isOpen ? 'translate-x-0' : '-translate-x-[calc(100%+12px)] min-[1101px]:translate-x-0'}
+        scrollbar-thin scrollbar-thumb-slate-100 scrollbar-track-transparent
+      ` : `
         fixed min-[1101px]:sticky top-0 min-[1101px]:top-8 left-0 h-[100dvh] min-[1101px]:h-[calc(100vh-4rem)]
         w-[320px] min-[1101px]:w-[340px] bg-white border-r border-slate-100 min-[1101px]:border min-[1101px]:rounded-3xl
         shadow-2xl min-[1101px]:shadow-xl overflow-y-auto z-[101] min-[1101px]:z-0
@@ -475,7 +659,7 @@ export default function SidebarFilter({
             <button 
                 onClick={onClose} 
                 className="min-[1101px]:hidden p-2 bg-slate-50 hover:bg-slate-100 text-slate-400 hover:text-slate-600 rounded-xl transition-all"
-                aria-label="Close"
+              aria-label={language === 'zh' ? '關閉篩選側欄' : 'Close filter sidebar'}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -485,8 +669,19 @@ export default function SidebarFilter({
             initialValue={searchQuery}
             onSubmit={onSearchSubmit}
             taxaType={activeTaxaType || 'fauna'}
+            selectionMode={isMapPage ? 'map' : 'default'}
+            suggestionFilters={suggestionFilters}
+            onSpeciesSelect={onSpeciesSelect}
             className="mb-6"
           />
+          {selectionSummary}
+          {isMapPage && taxonomyOptionsError && (
+            <p role="alert" className="mb-4 rounded-xl bg-rose-50 px-3 py-2 text-xs leading-relaxed text-rose-800">
+              {language === 'zh'
+                ? '分類篩選選項載入失敗，請稍後重試。'
+                : 'Could not load taxonomy filter options. Please try again later.'}
+            </p>
+          )}
 
           <div className="space-y-6">
             <div className="space-y-4">
@@ -500,7 +695,7 @@ export default function SidebarFilter({
 
               {expanded.taxaGroup && (
                 <div className="space-y-3 pt-2">
-                  {activeTaxaType !== 'fungi' && (
+                  {(!isMapPage && activeTaxaType !== 'fungi' || isMapPage && activeTaxaType === 'fauna') && (
                     <MultiSelectDropdown
                       label={language === 'zh' ? '主分類群 (Major group)' : 'Major group'}
                       options={activeMajorGroupOptions}
@@ -511,7 +706,7 @@ export default function SidebarFilter({
                       italicizeEnglish={false}
                     />
                   )}
-                  <MultiSelectDropdown
+                  {(!isMapPage || activeTaxaType === 'flora') && <MultiSelectDropdown
                     label={TAXONOMY_LABELS.informal_group_eng}
                     options={activeTaxonomyOptions.informal_group_eng}
                     selectedValues={selected.taxonomy.informal_group_eng}
@@ -525,7 +720,7 @@ export default function SidebarFilter({
                       const chi = getTaxonomyChi('informal_group', activeTaxaType === 'fungi' ? 'fungi' : 'fauna', val);
                       return chi && chi !== val && !chi.includes('\ufffd') ? `${chi} (${val})` : val;
                     }}
-                  />
+                  />}
                 </div>
               )}
             </div>
@@ -543,6 +738,7 @@ export default function SidebarFilter({
                 <div className="space-y-3 pt-2">
                   {(Object.keys(TAXONOMY_LABELS) as TaxonomyLevel[])
                     .filter(level => level !== 'informal_group_eng')
+                    .filter(level => !isMapPage || activeTaxaType !== 'flora' || level === 'family_eng' || level === 'genus_eng')
                     .map((level) => {
                       const rank = level.replace('_eng', '');
                       return (
@@ -568,7 +764,7 @@ export default function SidebarFilter({
             </div>
 
             {/* 法律保護 (Cap. 170 & Cap. 586) - 僅在 Fauna 顯示，Fungi 依需求隱藏 */}
-            {activeTaxaType !== 'fungi' && (
+            {(!isMapPage && activeTaxaType !== 'fungi' || isMapPage && (activeTaxaType === 'fauna' || activeTaxaType === 'flora')) && (
               <div className="space-y-4">
                 <button
                   onClick={() => toggleExpand('protection')}
@@ -579,61 +775,31 @@ export default function SidebarFilter({
                 </button>
 
                 {expanded.protection && (
-                  <div className="pt-2">
-                    {/* Desktop Grid with Icons */}
-                    <div className="hidden min-[1101px]:grid grid-cols-2 gap-2">
-                      {[
-                        { id: 'isCap170', label: language === 'zh' ? '第 170 章' : 'Cap. 170', icon: Shield },
-                        { id: 'isCap586', label: language === 'zh' ? '第 586 章' : 'Cap. 586', icon: Shield },
-                      ].map(item => {
-                        const isSelected = selected[item.id as 'isCap170' | 'isCap586'] === true;
-                        return (
-                          <button
-                            key={item.id}
-                            onClick={() => handleCapToggle(item.id as 'isCap170' | 'isCap586')}
-                            className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl text-[11px] font-black transition-all border ${
-                              isSelected
-                                ? 'bg-emerald-600 border-emerald-600 text-white shadow-md'
-                                : 'bg-white border-slate-100 text-slate-400 hover:bg-slate-50'
-                            }`}
-                          >
-                            <item.icon className="w-3.5 h-3.5" />
-                            {item.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Mobile Horizontal Capsule Layout */}
-                    <div className="flex min-[1101px]:hidden gap-2">
-                      {[
-                        { id: 'isCap170', label: language === 'zh' ? '第 170 章' : 'Cap. 170' },
-                        { id: 'isCap586', label: language === 'zh' ? '第 586 章' : 'Cap. 586' },
-                      ].map(item => {
-                        const isSelected = selected[item.id as 'isCap170' | 'isCap586'] === true;
-                        return (
-                          <button
-                            key={item.id}
-                            onClick={() => handleCapToggle(item.id as 'isCap170' | 'isCap586')}
-                            className={`
-                              px-3 py-1.5 rounded-xl text-[11px] font-black transition-all border shadow-sm flex items-center gap-1.5 uppercase tracking-wider
-                              ${isSelected
-                                ? 'bg-emerald-600 border-emerald-600 text-white shadow-md scale-105 ring-2 ring-emerald-500/20'
-                                : 'bg-white border-slate-200 text-slate-600 hover:border-emerald-200 hover:bg-slate-50'}
-                            `}
-                          >
-                            {isSelected && <CheckCircle2 className="w-3 h-3" />}
-                            {item.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+                  <div className="flex flex-wrap gap-2 pt-2">
+                    {protectionOptions.map(({ id, label }) => {
+                      const isSelected = selected[id] === true;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => handleCapToggle(id)}
+                          className={`flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 text-[11px] font-black uppercase tracking-wider shadow-sm transition-all ${
+                            isSelected
+                              ? 'border-emerald-600 bg-emerald-600 text-white ring-2 ring-emerald-500/20'
+                              : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-200 hover:bg-slate-50'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>
             )}
 
-            <div className="space-y-4">
+            {(!isMapPage || activeTaxaType !== 'flora') && <div className="space-y-4">
               <button
                 onClick={() => toggleExpand('iucn')}
                 className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-400 hover:text-emerald-700 transition-colors"
@@ -659,7 +825,7 @@ export default function SidebarFilter({
                         disabled={isEmpty}
                         onClick={() => handleIUCNToggle(status)}
                         className={`
-                          px-3 py-1.5 rounded-xl text-[11px] font-black transition-all border shadow-sm flex items-center gap-1.5 uppercase tracking-wider
+                          flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 text-[11px] font-black uppercase tracking-wider shadow-sm transition-all
                           ${isSelected
                             ? `${config.styles} shadow-md scale-105 ring-2 ring-emerald-500/20`
                             : isEmpty
@@ -667,7 +833,6 @@ export default function SidebarFilter({
                               : 'bg-white border-slate-200 text-slate-600 hover:border-emerald-200 hover:bg-slate-50 cursor-pointer'}
                         `}
                       >
-                        {isSelected && <CheckCircle2 className="w-3 h-3" />}
                         {label}
                         <span className={`text-[10px] font-bold ${isSelected ? 'text-white/70' : 'text-slate-400'}`}>
                           ({count})
@@ -677,7 +842,7 @@ export default function SidebarFilter({
                   })}
                 </div>
               )}
-            </div>
+            </div>}
           </div>
         </div>
       </aside>

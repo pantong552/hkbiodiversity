@@ -33,6 +33,15 @@ import useOfflineRouting from '@/hooks/useOfflineRouting';
 import { Check, ChevronDown, ChevronLeft, ChevronUp, CircleAlert, Eye, EyeOff, Info, Layers, LoaderCircle, Map as MapIcon, Mountain, Plus, RefreshCw, Route as RouteIcon, Search, Download, Trash2, X } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { BASEMAPS } from '@/constants/basemaps';
+import MapPageSidebar from '@/components/map/MapPageSidebar';
+import type { SuggestionItem } from '@/app/api/species/suggest/route';
+import {
+  getSpeciesDistributionKey,
+  isDistributionGridReadyForSpecies,
+  isSensitiveSpecies,
+  type SpeciesDistributionGridState,
+} from '@/utils/speciesDistributionGrid';
+import { loadSpeciesDistributionGrid } from '@/utils/speciesDistributionGridLoader';
 import { HABITAT_MIN_ZOOM, HABITAT_TYPES, type HabitatTypeId } from '@/constants/habitats';
 import {
   getProtectedAreaName,
@@ -2071,6 +2080,10 @@ export default function MapPageClient() {
   const { language, setLanguage } = useLanguage();
   const offlineRouting = useOfflineRouting();
   const calculateOfflineRoute = offlineRouting.calculateRoute;
+  const [selectedSpecies, setSelectedSpecies] = useState<SuggestionItem | null>(null);
+  const [speciesGridState, setSpeciesGridState] = useState<SpeciesDistributionGridState>({ status: 'idle' });
+  const [speciesGridRetry, setSpeciesGridRetry] = useState(0);
+  const speciesGridRequestId = useRef(0);
   const [currentStyleId, setCurrentStyleId] = useState(DEFAULT_BASEMAP_ID);
   const [isBasemapPickerOpen, setIsBasemapPickerOpen] = useState(false);
   const [hasOpenedBasemapPicker, setHasOpenedBasemapPicker] = useState(false);
@@ -2410,6 +2423,67 @@ export default function MapPageClient() {
   ));
   const appliedBasemapId = useRef(DEFAULT_BASEMAP_ID);
   const appliedLocalizedBasemapLanguage = useRef(language);
+  const handleSpeciesSelect = useCallback((species: SuggestionItem) => {
+    const speciesKey = getSpeciesDistributionKey(species);
+    setSelectedSpecies(species);
+    setSpeciesGridState(isSensitiveSpecies(species.iucn)
+      ? { status: 'sensitive', speciesKey }
+      : { status: 'loading', speciesKey });
+  }, []);
+  const clearSelectedSpecies = useCallback(() => {
+    speciesGridRequestId.current += 1;
+    setSelectedSpecies(null);
+    setSpeciesGridState({ status: 'idle' });
+  }, []);
+  const retrySpeciesGrid = useCallback(() => {
+    if (!selectedSpecies) return;
+    setSpeciesGridState({
+      status: 'loading',
+      speciesKey: getSpeciesDistributionKey(selectedSpecies),
+    });
+    setSpeciesGridRetry((current) => current + 1);
+  }, [selectedSpecies]);
+
+  useEffect(() => {
+    const requestId = ++speciesGridRequestId.current;
+    if (!selectedSpecies) {
+      setSpeciesGridState({ status: 'idle' });
+      return;
+    }
+
+    const speciesKey = getSpeciesDistributionKey(selectedSpecies);
+    if (isSensitiveSpecies(selectedSpecies.iucn)) {
+      setSpeciesGridState({ status: 'sensitive', speciesKey });
+      return;
+    }
+
+    const controller = new AbortController();
+    let active = true;
+    setSpeciesGridState({ status: 'loading', speciesKey });
+    void loadSpeciesDistributionGrid(selectedSpecies, controller.signal)
+      .then((data) => {
+        if (!active || requestId !== speciesGridRequestId.current) return;
+        setSpeciesGridState({ status: 'ready', speciesKey, data });
+      })
+      .catch((error: unknown) => {
+        if (!active || controller.signal.aborted || requestId !== speciesGridRequestId.current) return;
+        console.error('Failed to load selected species distribution grid:', error);
+        setSpeciesGridState({
+          status: 'error',
+          speciesKey,
+          message: error instanceof Error ? error.message : 'Unknown distribution data error',
+        });
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [selectedSpecies, speciesGridRetry]);
+
+  const distributionGrid = selectedSpecies && isDistributionGridReadyForSpecies(selectedSpecies, speciesGridState)
+    ? speciesGridState.data
+    : null;
   const registerStopFollowingLiveLocation = useCallback((stopFollowing: (() => void) | null) => {
     stopFollowingLiveLocationRef.current = stopFollowing;
   }, []);
@@ -3873,6 +3947,29 @@ export default function MapPageClient() {
           setMapReady(true);
         }}
       >
+        {distributionGrid && (
+          <Source id="species-distribution-grid" type="geojson" data={distributionGrid}>
+            <Layer
+              id="species-distribution-grid-fill"
+              type="fill"
+              paint={{
+                'fill-color': [
+                  'step',
+                  ['get', 'totalCount'],
+                  '#d1fae5',
+                  2,
+                  '#6ee7b7',
+                  6,
+                  '#10b981',
+                  20,
+                  '#047857',
+                ],
+                'fill-opacity': 0.58,
+                'fill-outline-color': '#065f46',
+              }}
+            />
+          </Source>
+        )}
         {areLotsEnabled && isLotZoomedIn && (
           <Source
             id="lot-boundary-tiles"
@@ -4248,7 +4345,14 @@ export default function MapPageClient() {
         )}
         <ScaleControl position="bottom-left" />
       </Map>
-      <div className={`pointer-events-auto absolute left-3 top-3 z-30 overflow-hidden rounded-lg transition-[width] duration-300 ease-in-out ${isLocationSearchExpanded ? 'w-[min(24rem,calc(100vw-5.5rem))]' : 'w-11'}`}>
+      <MapPageSidebar
+        selectedSpecies={selectedSpecies}
+        gridState={speciesGridState}
+        onSpeciesSelect={handleSpeciesSelect}
+        onClearSpecies={clearSelectedSpecies}
+        onRetryGrid={retrySpeciesGrid}
+      />
+      <div className={`pointer-events-auto absolute left-3 min-[1101px]:left-[360px] top-3 z-30 overflow-hidden rounded-lg transition-[width] duration-300 ease-in-out ${isLocationSearchExpanded ? 'w-[min(24rem,calc(100vw-5.5rem))]' : 'w-11'}`}>
         <div className={`flex h-11 w-full items-center border border-slate-200 bg-white px-2 text-slate-800 shadow-lg shadow-slate-900/15 ${isLocationSearchExpanded ? 'gap-3' : ''}`}>
           <button
             type="button"

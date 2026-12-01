@@ -1,7 +1,7 @@
 'use client';
 
 import Image from 'next/image';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useId, useState, useEffect, useRef } from 'react';
 import { Search, RotateCcw, Sparkles, Loader2, Leaf, Bug } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLanguage } from '@/context/LanguageContext';
@@ -9,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import { SuggestionItem } from '@/app/api/species/suggest/route';
 import { useInaturalistPhoto } from '@/hooks/useInaturalistPhoto';
 import { useSpeciesPanel } from '@/context/SpeciesPanelContext';
+import type { SelectedFilters } from '../SidebarFilter';
 
 interface QuickFilterSearchProps {
   initialValue?: string;
@@ -17,6 +18,9 @@ interface QuickFilterSearchProps {
   onClear?: () => void;
   className?: string;
   taxaType?: 'fauna' | 'flora' | 'fungi' | 'all';
+  selectionMode?: 'default' | 'map';
+  suggestionFilters?: SelectedFilters;
+  onSpeciesSelect?: (item: SuggestionItem) => void;
 }
 
 import { HighlightText } from '@/utils/formatters';
@@ -69,8 +73,12 @@ export default function QuickFilterSearch({
   onSubmit,
   onClear,
   className = '',
-  taxaType = 'all'
+  taxaType = 'all',
+  selectionMode = 'default',
+  suggestionFilters,
+  onSpeciesSelect,
 }: QuickFilterSearchProps) {
+  const suggestionsId = useId();
   const { language, t } = useLanguage();
   const { isAuthorized, requireAuth } = useAuth();
   const { addSpecies, setIsFilterOpen, skipNextAutoCollapse } = useSpeciesPanel();
@@ -80,6 +88,7 @@ export default function QuickFilterSearch({
   // Suggestions state
   const [suggestions, setSuggestions] = useState<SuggestionItem[]>([]);
   const [isSuggestLoading, setIsSuggestLoading] = useState(false);
+  const [suggestionError, setSuggestionError] = useState<string | null>(null);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState<number>(-1);
 
@@ -112,36 +121,77 @@ export default function QuickFilterSearch({
   // Debounced Suggestion Fetching (限制：必須已登入且帳號 status 為 active 且輸入框處於 focus 狀態才會抓取建議)
   useEffect(() => {
     const trimmed = localValue.trim();
-    if (!trimmed || !isAuthorized || !isFocused) {
+    if (!trimmed || (selectionMode !== 'map' && !isAuthorized) || !isFocused) {
       setSuggestions([]);
       setShowSuggestions(false);
       setIsSuggestLoading(false);
+      setSuggestionError(null);
       return;
     }
 
+    const controller = new AbortController();
     setIsSuggestLoading(true);
+    setSuggestionError(null);
     setShowSuggestions(true);
 
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/species/suggest?q=${encodeURIComponent(trimmed)}&type=${taxaType}&limit=6`);
-        if (res.ok) {
-          const data = await res.json();
-          setSuggestions(data.suggestions || []);
-        } else {
-          setSuggestions([]);
+        const params = new URLSearchParams({
+          q: trimmed,
+          type: taxaType,
+          limit: '6',
+        });
+        if (selectionMode === 'map') {
+          params.set('map', '1');
+          params.set('filters', JSON.stringify(suggestionFilters));
         }
+        const res = await fetch(`/api/species/suggest?${params}`, { signal: controller.signal });
+        const data: unknown = await res.json();
+        if (!res.ok) {
+          const errorMessage = typeof data === 'object'
+            && data !== null
+            && 'error' in data
+            && typeof data.error === 'string'
+            ? data.error
+            : `Species suggestions failed (${res.status})`;
+          throw new Error(errorMessage);
+        }
+        if (typeof data !== 'object' || data === null || !('suggestions' in data) || !Array.isArray(data.suggestions)) {
+          throw new Error('Species suggestions returned an invalid response');
+        }
+        const parsedSuggestions = data.suggestions.filter((item): item is SuggestionItem => (
+          typeof item === 'object'
+          && item !== null
+          && 'taxa_id' in item
+          && typeof item.taxa_id === 'string'
+          && 'scientific_name' in item
+          && typeof item.scientific_name === 'string'
+          && 'taxa_group' in item
+          && (item.taxa_group === 'FAUNA' || item.taxa_group === 'FLORA' || item.taxa_group === 'FUNGI')
+        ));
+        if (parsedSuggestions.length !== data.suggestions.length) {
+          throw new Error('Species suggestions returned an invalid item');
+        }
+        setSuggestions(parsedSuggestions);
       } catch (err) {
+        if (controller.signal.aborted) return;
+        const message = err instanceof Error ? err.message : 'Unable to load species suggestions';
         console.error('Failed to fetch suggestions:', err);
         setSuggestions([]);
+        setSuggestionError(message);
       } finally {
-        setIsSuggestLoading(false);
-        setSelectedIndex(-1);
+        if (!controller.signal.aborted) {
+          setIsSuggestLoading(false);
+          setSelectedIndex(-1);
+        }
       }
     }, 250);
 
-    return () => clearTimeout(timer);
-  }, [localValue, taxaType, isAuthorized, isFocused]);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [localValue, taxaType, isAuthorized, isFocused, selectionMode, suggestionFilters]);
 
   // Click outside to dismiss dropdown
   useEffect(() => {
@@ -156,7 +206,7 @@ export default function QuickFilterSearch({
   }, []);
 
   const handleSelectSpecies = (item: SuggestionItem) => {
-    if (!requireAuth(undefined, 'Quick Search 快速搜尋')) {
+    if (selectionMode !== 'map' && !requireAuth(undefined, 'Quick Search 快速搜尋')) {
       setShowSuggestions(false);
       setIsFocused(false);
       return;
@@ -173,6 +223,11 @@ export default function QuickFilterSearch({
     setLocalValue(selectedName);
     activeSearchRef.current = selectedName;
     onSubmit(selectedName);
+    if (selectionMode === 'map') {
+      onSpeciesSelect?.(item);
+      return;
+    }
+
     skipNextAutoCollapse();
     addSpecies(item.taxa_id);
 
@@ -183,7 +238,7 @@ export default function QuickFilterSearch({
   };
 
   const handleSubmit = () => {
-    if (!requireAuth(undefined, 'Quick Search 快速搜尋')) {
+    if (selectionMode !== 'map' && !requireAuth(undefined, 'Quick Search 快速搜尋')) {
       setShowSuggestions(false);
       setIsFocused(false);
       return;
@@ -254,17 +309,21 @@ export default function QuickFilterSearch({
         placeholder={placeholder || (language === 'zh' ? '快速搜尋...' : 'Quick search...')} 
         value={localValue}
         onChange={(e) => handleInputChange(e.target.value)}
-        readOnly={!isAuthorized}
-        inputMode={!isAuthorized ? 'none' : undefined}
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={showSuggestions}
+        aria-controls={showSuggestions && !suggestionError && suggestions.length > 0 ? suggestionsId : undefined}
+        readOnly={selectionMode !== 'map' && !isAuthorized}
+        inputMode={selectionMode !== 'map' && !isAuthorized ? 'none' : undefined}
         onClick={(e) => {
-          if (!isAuthorized) {
+          if (selectionMode !== 'map' && !isAuthorized) {
             e.preventDefault();
             e.currentTarget.blur();
             requireAuth(undefined, 'Quick Search 快速搜尋');
           }
         }}
         onFocus={(e) => {
-          if (!isAuthorized) {
+          if (selectionMode !== 'map' && !isAuthorized) {
             e.preventDefault();
             e.currentTarget.blur();
             requireAuth(undefined, 'Quick Search 快速搜尋');
@@ -330,7 +389,14 @@ export default function QuickFilterSearch({
             )}
 
             {/* No Suggestions Found */}
-            {!isSuggestLoading && suggestions.length === 0 && (
+            {suggestionError && (
+              <p role="alert" className="px-3 py-4 text-center text-xs font-semibold text-rose-700">
+                {language === 'zh' ? '載入物種建議失敗' : 'Could not load species suggestions'}
+                <span className="mt-1 block font-normal text-rose-600">{suggestionError}</span>
+              </p>
+            )}
+
+            {!suggestionError && !isSuggestLoading && suggestions.length === 0 && (
               <div className="py-6 px-3 text-center">
                 <div className="w-10 h-10 mx-auto mb-2 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
                   <Search className="w-5 h-5" />
@@ -341,8 +407,8 @@ export default function QuickFilterSearch({
             )}
 
             {/* Suggestions List */}
-            {suggestions.length > 0 && (
-              <div ref={listRef} className="max-h-[280px] overflow-y-auto space-y-1 pr-0.5 custom-scrollbar">
+            {!suggestionError && suggestions.length > 0 && (
+              <div ref={listRef} id={suggestionsId} role="listbox" className="max-h-[280px] overflow-y-auto space-y-1 pr-0.5 custom-scrollbar">
                 {suggestions.map((item, index) => {
                   const isSelected = index === selectedIndex;
                   const mainName = item.scientific_name;
@@ -351,11 +417,14 @@ export default function QuickFilterSearch({
                     : [item.common_name_eng, item.common_name_chi].filter(Boolean).join(' · ');
 
                   return (
-                    <div
+                    <button
+                      type="button"
                       key={item.taxa_id || index}
                       onClick={() => handleSelectSpecies(item)}
                       onMouseEnter={() => setSelectedIndex(index)}
-                      className={`flex items-center justify-between p-2 rounded-xl cursor-pointer transition-all duration-200 group ${
+                      role="option"
+                      aria-selected={isSelected}
+                      className={`w-full flex items-center justify-between p-2 rounded-xl cursor-pointer transition-all duration-200 group text-left ${
                         isSelected 
                           ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20 translate-x-0.5' 
                           : 'hover:bg-slate-50 text-slate-800'
@@ -378,7 +447,7 @@ export default function QuickFilterSearch({
                           )}
                         </div>
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
