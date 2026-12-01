@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { AlertCircle, ChevronLeft, ChevronRight, Filter, LoaderCircle, RotateCcw, X } from 'lucide-react';
+import { AlertCircle, ChevronLeft, ChevronRight, LoaderCircle, RotateCcw, X } from 'lucide-react';
 import SidebarFilter, { type SelectedFilters } from '@/components/SidebarFilter';
 import type { SuggestionItem } from '@/app/api/species/suggest/route';
 import { useLanguage } from '@/context/LanguageContext';
@@ -184,10 +184,14 @@ export default function MapPageSidebar({
           onClick={() => setIsOpen(true)}
           aria-expanded={false}
           aria-label={language === 'zh' ? '開啟物種篩選' : 'Open species filters'}
-          className="fixed left-3 top-16 z-[60] flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-800 shadow-lg transition hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 min-[1101px]:hidden"
+          title={language === 'zh' ? '開啟物種篩選' : 'Open species filters'}
+          className="fixed left-3 top-16 z-[60] flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 shadow-lg shadow-slate-900/15 transition hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 min-[1101px]:hidden"
         >
-          <Filter className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-          {language === 'zh' ? '物種篩選' : 'Species filters'}
+          <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <rect x="1" y="4" width="22" height="2.5" rx="1.25" />
+            <rect x="5" y="10.75" width="14" height="2.5" rx="1.25" />
+            <rect x="9" y="17.5" width="6" height="2.5" rx="1.25" />
+          </svg>
         </button>
       )}
     </>

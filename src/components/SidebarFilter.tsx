@@ -684,7 +684,7 @@ export default function SidebarFilter({
             <div className="min-w-0">
               <h2 className={language === 'zh'
                 ? 'flex items-baseline gap-x-0.5 text-[22px] font-black leading-tight tracking-[0.08em] text-slate-900'
-                : 'max-w-[12ch] text-balance text-[14px] font-black uppercase leading-tight tracking-[0.12em] text-slate-900 min-[1101px]:max-w-none min-[1101px]:text-sm'
+                : 'max-w-[12ch] text-balance text-base font-black uppercase leading-tight tracking-[0.12em] text-slate-900 min-[1101px]:max-w-none min-[1101px]:text-sm'
               }>
                 {language === 'zh' ? (
                   <>
@@ -892,7 +892,7 @@ export default function SidebarFilter({
                           className="text-slate-400 transition-colors hover:text-emerald-700"
                           aria-expanded={expanded.iucn}
                         >
-                          {language === 'zh' ? 'IUCN 狀態' : 'IUCN Status'}
+                          {language === 'zh' ? 'IUCN 狀態' : 'IUCN STATUS'}
                         </button>
                         <button
                           type="button"
