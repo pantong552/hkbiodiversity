@@ -99,8 +99,8 @@ export default function SidebarFilter({
 
   const [expandedState, setExpandedState] = useState<Record<string, boolean>>({
     taxonomy: true,
-    protection: true,
-    iucn: true,
+    protection: false,
+    iucn: false,
     taxaGroup: true,
     phylum_eng: false,
     class_eng: false,
@@ -670,16 +670,16 @@ export default function SidebarFilter({
           transition-transform duration-300 ease-in-out
           ${isOpen ? 'translate-x-0' : '-translate-x-full'}
           ${isMapSidebarCollapsed ? 'min-[1101px]:-translate-x-full' : 'min-[1101px]:translate-x-0'}
-          scrollbar-thin scrollbar-thumb-slate-100 scrollbar-track-transparent
+          sidebar-scrollbar
         ` : `
         fixed min-[1101px]:sticky top-0 min-[1101px]:top-8 left-0 h-[100dvh] min-[1101px]:h-[calc(100vh-4rem)]
         w-[320px] min-[1101px]:w-[340px] bg-white border-r border-slate-100 min-[1101px]:border min-[1101px]:rounded-3xl
         shadow-2xl min-[1101px]:shadow-xl overflow-y-auto z-[101] min-[1101px]:z-0
         transition-all duration-500 cubic-bezier(0.4, 0, 0.2, 1)
         ${isOpen ? 'translate-x-0 opacity-100' : '-translate-x-full min-[1101px]:translate-x-0'}
-        scrollbar-thin scrollbar-thumb-slate-100 scrollbar-track-transparent
+        sidebar-scrollbar sidebar-scrollbar-search
       `}>
-        <div className="p-6 min-[1101px]:p-8">
+        <div className="p-6 pr-3 min-[1101px]:p-8 min-[1101px]:pr-5">
           <div className="mb-6 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <h2 className={language === 'zh'
@@ -844,109 +844,115 @@ export default function SidebarFilter({
               />
             )}
 
-            {/* 法律保護 (Cap. 170 & Cap. 586) - 僅在 Fauna 顯示，Fungi 依需求隱藏 */}
-            {!hasEmbeddedPlantFilters && (!isMapPage && activeTaxaType !== 'fungi' || isMapPage && (activeTaxaType === 'fauna' || activeTaxaType === 'flora')) && (
+            {!hasEmbeddedPlantFilters && (
               <div className="space-y-4">
-                <button
-                  onClick={() => toggleExpand('protection')}
-                  className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-400 hover:text-emerald-700 transition-colors"
-                >
-                  {language === 'zh' ? '法律保護' : 'Protection'}
-                  {expanded.protection ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-                </button>
+                {/* 法律保護 (Cap. 170 & Cap. 586) - 僅在 Fauna 顯示，Fungi 依需求隱藏 */}
+                {(!isMapPage && activeTaxaType !== 'fungi' || isMapPage && (activeTaxaType === 'fauna' || activeTaxaType === 'flora')) && (
+                  <div className="space-y-4">
+                    <button
+                      onClick={() => toggleExpand('protection')}
+                      className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-400 hover:text-emerald-700 transition-colors"
+                    >
+                      {language === 'zh' ? '法律保護' : 'Protection'}
+                      {expanded.protection ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                    </button>
 
-                {expanded.protection && (
-                  <div className="flex flex-wrap gap-2 pt-2">
-                    {protectionOptions.map(({ id, label }) => {
-                      const isSelected = selected[id] === true;
-                      return (
+                    {expanded.protection && (
+                      <div className="flex flex-wrap gap-2 pt-2">
+                        {protectionOptions.map(({ id, label }) => {
+                          const isSelected = selected[id] === true;
+                          return (
+                            <button
+                              key={id}
+                              type="button"
+                              aria-pressed={isSelected}
+                              onClick={() => handleCapToggle(id)}
+                              className={`flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 text-[11px] font-black uppercase tracking-wider shadow-sm transition-all ${
+                                isSelected
+                                  ? 'border-emerald-600 bg-emerald-600 text-white ring-2 ring-emerald-500/20'
+                                  : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-200 hover:bg-slate-50'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {(!isMapPage || activeTaxaType !== 'flora') && (
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between text-sm font-black uppercase tracking-widest">
+                      <div className="flex items-center gap-1">
                         <button
-                          key={id}
                           type="button"
-                          aria-pressed={isSelected}
-                          onClick={() => handleCapToggle(id)}
-                          className={`flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 text-[11px] font-black uppercase tracking-wider shadow-sm transition-all ${
-                            isSelected
-                              ? 'border-emerald-600 bg-emerald-600 text-white ring-2 ring-emerald-500/20'
-                              : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-200 hover:bg-slate-50'
-                          }`}
+                          onClick={() => toggleExpand('iucn')}
+                          className="text-slate-400 transition-colors hover:text-emerald-700"
+                          aria-expanded={expanded.iucn}
                         >
-                          {label}
+                          {language === 'zh' ? 'IUCN 狀態' : 'IUCN Status'}
                         </button>
-                      );
-                    })}
+                        <button
+                          type="button"
+                          onClick={() => setIsIUCNInfoOpen(true)}
+                          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-emerald-50 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+                          aria-label={language === 'zh' ? '查看 IUCN 類別說明' : 'View IUCN category explanations'}
+                          aria-haspopup="dialog"
+                        >
+                          <Info className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => toggleExpand('iucn')}
+                        className="inline-flex h-8 w-11 items-center justify-end text-slate-400 transition-colors hover:text-emerald-700"
+                        aria-expanded={expanded.iucn}
+                        aria-label={language === 'zh'
+                          ? `${expanded.iucn ? '收起' : '展開'} IUCN 狀態`
+                          : `${expanded.iucn ? 'Collapse' : 'Expand'} IUCN status`}
+                      >
+                        {expanded.iucn ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                      </button>
+                    </div>
+
+                    {expanded.iucn && (
+                      <div className="flex flex-wrap gap-2 pt-2">
+                        {IUCN_STATUSES.map((status) => {
+                          const count = activeIucnCounts[status] || 0;
+                          const isSelected = selected.iucn.includes(status);
+                          const config = getIUCNConfig(status);
+
+                          const isEmpty = count === 0 && !isSelected;
+
+                          return (
+                            <button
+                              key={status}
+                              disabled={isEmpty}
+                              onClick={() => handleIUCNToggle(status)}
+                              className={`
+                                flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 text-[11px] font-black uppercase tracking-wider shadow-sm transition-all
+                                ${isSelected
+                                  ? `${config.styles} shadow-md scale-105 ring-2 ring-emerald-500/20`
+                                  : isEmpty
+                                    ? 'bg-slate-50 border-slate-100 text-slate-300 opacity-40 grayscale cursor-not-allowed'
+                                    : 'bg-white border-slate-200 text-slate-600 hover:border-emerald-200 hover:bg-slate-50 cursor-pointer'}
+                              `}
+                            >
+                              {status}
+                              <span className={`text-[10px] font-bold ${isSelected ? 'text-white/70' : 'text-slate-400'}`}>
+                                ({count})
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
             )}
-
-            {!hasEmbeddedPlantFilters && (!isMapPage || activeTaxaType !== 'flora') && <div className="space-y-4">
-              <div className="flex items-center justify-between text-sm font-black uppercase tracking-widest">
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => toggleExpand('iucn')}
-                    className="text-slate-400 transition-colors hover:text-emerald-700"
-                    aria-expanded={expanded.iucn}
-                  >
-                    {language === 'zh' ? 'IUCN 狀態' : 'IUCN Status'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsIUCNInfoOpen(true)}
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-emerald-50 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
-                    aria-label={language === 'zh' ? '查看 IUCN 類別說明' : 'View IUCN category explanations'}
-                    aria-haspopup="dialog"
-                  >
-                    <Info className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => toggleExpand('iucn')}
-                  className="inline-flex h-8 w-8 items-center justify-center text-slate-400 transition-colors hover:text-emerald-700"
-                  aria-expanded={expanded.iucn}
-                  aria-label={language === 'zh'
-                    ? `${expanded.iucn ? '收起' : '展開'} IUCN 狀態`
-                    : `${expanded.iucn ? 'Collapse' : 'Expand'} IUCN status`}
-                >
-                  {expanded.iucn ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                </button>
-              </div>
-
-              {expanded.iucn && (
-                <div className="flex flex-wrap gap-2 pt-2">
-                  {IUCN_STATUSES.map((status) => {
-                    const count = activeIucnCounts[status] || 0;
-                    const isSelected = selected.iucn.includes(status);
-                    const config = getIUCNConfig(status);
-
-                    const isEmpty = count === 0 && !isSelected;
-
-                    return (
-                      <button
-                        key={status}
-                        disabled={isEmpty}
-                        onClick={() => handleIUCNToggle(status)}
-                        className={`
-                          flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 text-[11px] font-black uppercase tracking-wider shadow-sm transition-all
-                          ${isSelected
-                            ? `${config.styles} shadow-md scale-105 ring-2 ring-emerald-500/20`
-                            : isEmpty
-                              ? 'bg-slate-50 border-slate-100 text-slate-300 opacity-40 grayscale cursor-not-allowed'
-                              : 'bg-white border-slate-200 text-slate-600 hover:border-emerald-200 hover:bg-slate-50 cursor-pointer'}
-                        `}
-                      >
-                        {status}
-                        <span className={`text-[10px] font-bold ${isSelected ? 'text-white/70' : 'text-slate-400'}`}>
-                          ({count})
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>}
           </div>
         </div>
       </aside>

@@ -193,6 +193,83 @@ body {
   background: #065f46; /* emerald-800 */
 }
 
+/* Sidebar scrollbars stay unobtrusive until the sidebar is hovered. */
+.sidebar-scrollbar {
+  scrollbar-gutter: stable;
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar-scrollbar-search::-webkit-scrollbar-track {
+  margin: 12px 0;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar-thumb {
+  background: transparent;
+  border: 3px solid transparent;
+  border-radius: 6px;
+  background-clip: content-box;
+}
+
+.sidebar-scrollbar:hover::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+.sidebar-scrollbar:hover::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar-button {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: 0 !important;
+  max-height: 0 !important;
+  visibility: hidden !important;
+  -webkit-appearance: none !important;
+  background: none !important;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .sidebar-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  .sidebar-scrollbar:hover {
+    scrollbar-color: #cbd5e1 transparent;
+  }
+
+  @media (hover: none) {
+    .sidebar-scrollbar {
+      scrollbar-color: #cbd5e1 transparent;
+    }
+  }
+}
+
+@media (hover: none) {
+  .sidebar-scrollbar::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+}
+
 /* FireFox Support */
 * {
   scrollbar-width: auto;
