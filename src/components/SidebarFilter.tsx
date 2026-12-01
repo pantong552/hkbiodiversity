@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, Filter, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, X } from 'lucide-react';
 import { TaxonomyLevel } from '../types/species';
 import { useLanguage } from '../context/LanguageContext';
 import { useTaxonomy } from '../context/TaxonomyContext';
@@ -679,13 +679,16 @@ export default function SidebarFilter({
       `}>
         <div className="p-6 min-[1101px]:p-8">
           <div className="mb-6 flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-100">
-                <Filter className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <h2 className="min-w-0 truncate text-base font-bold tracking-tight text-slate-900">
-                {t('filter.title')}
+            <div className="min-w-0">
+              <h2 className="flex min-w-0 items-baseline gap-x-1.5 text-[11px] font-black uppercase leading-tight tracking-[0.12em] min-[400px]:text-[13px] min-[1101px]:text-sm">
+                <span className="whitespace-nowrap text-slate-900">
+                  {language === 'zh' ? '分類' : 'TAXONOMIC'}
+                </span>
+                <span className="whitespace-nowrap text-emerald-700">
+                  {language === 'zh' ? '檢索' : 'EXPLORER'}
+                </span>
               </h2>
+              <span className="mt-1.5 block h-0.5 w-9 rounded-full bg-gradient-to-r from-emerald-500 to-emerald-200" aria-hidden="true" />
             </div>
 
             <div className="flex shrink-0 items-center gap-1">
@@ -709,6 +712,7 @@ export default function SidebarFilter({
 
           <QuickFilterSearch
             initialValue={searchQuery}
+            placeholder={language === 'zh' ? '搜尋中英文名或學名...' : 'Search Chinese, English or scientific names...'}
             onSubmit={onSearchSubmit}
             taxaType={activeTaxaType || 'fauna'}
             selectionMode={isMapPage ? 'map' : 'default'}
