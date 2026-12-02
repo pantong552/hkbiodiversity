@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Image from 'next/image';
 import { Heart, Info, ExternalLink, Leaf, Loader2, X } from 'lucide-react';
 import { Species } from '../types/species';
@@ -40,6 +40,13 @@ export default function SpeciesCard({
   const [showTooltip, setShowTooltip] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
+  const badgeListRef = useRef<HTMLDivElement>(null);
+  const badgeDragRef = useRef<{ pointerId: number; startX: number; scrollLeft: number } | null>(null);
+  const didDragBadgesRef = useRef(false);
+  const [badgeScrollEdges, setBadgeScrollEdges] = useState({ left: false, right: false });
+  const [hasBadgeOverflow, setHasBadgeOverflow] = useState(false);
+  const [isBadgeHovered, setIsBadgeHovered] = useState(false);
+  const [isDraggingBadges, setIsDraggingBadges] = useState(false);
 
   // Normalize data for consistent rendering
   const normalized = useMemo(() => {
@@ -176,6 +183,121 @@ export default function SpeciesCard({
   }, [user, species.taxa_id, isBookmarked, isUpdating, language]);
 
   const iucnConfig = !isPlant && normalized.iucn ? getIUCNConfig(normalized.iucn) : null;
+
+  const updateBadgeScrollEdges = useCallback(() => {
+    const badgeList = badgeListRef.current;
+    if (!badgeList) return;
+
+    const nextEdges = {
+      left: badgeList.scrollLeft > 1,
+      right: badgeList.scrollLeft + badgeList.clientWidth < badgeList.scrollWidth - 1,
+    };
+    const hasOverflow = badgeList.scrollWidth > badgeList.clientWidth + 1;
+    setHasBadgeOverflow((current) => current === hasOverflow ? current : hasOverflow);
+    setBadgeScrollEdges((current) => (
+      current.left === nextEdges.left && current.right === nextEdges.right ? current : nextEdges
+    ));
+  }, []);
+
+  useEffect(() => {
+    const badgeList = badgeListRef.current;
+    if (!badgeList) return;
+
+    updateBadgeScrollEdges();
+    const resizeObserver = new ResizeObserver(updateBadgeScrollEdges);
+    resizeObserver.observe(badgeList);
+    badgeList.querySelectorAll('button').forEach((badge) => resizeObserver.observe(badge));
+    return () => resizeObserver.disconnect();
+  }, [normalized, updateBadgeScrollEdges]);
+
+  useEffect(() => {
+    if (!isBadgeHovered || !hasBadgeOverflow || isDraggingBadges) return;
+
+    let animationFrame = 0;
+    const hoverDelay = window.setTimeout(() => {
+      let previousTime: number | null = null;
+      let direction = 1;
+      let scrollPosition = badgeListRef.current?.scrollLeft ?? 0;
+      let pauseUntil = 0;
+
+      const animateScroll = (time: number) => {
+        const badgeList = badgeListRef.current;
+        if (!badgeList) return;
+
+        if (previousTime !== null) {
+          if (time < pauseUntil) {
+            previousTime = time;
+            animationFrame = window.requestAnimationFrame(animateScroll);
+            return;
+          }
+
+          const maxScroll = badgeList.scrollWidth - badgeList.clientWidth;
+          const distance = (time - previousTime) * 0.03;
+          let nextScroll = scrollPosition + direction * distance;
+
+          if (nextScroll >= maxScroll) {
+            nextScroll = maxScroll;
+            direction = -1;
+            pauseUntil = time + 1000;
+          } else if (nextScroll <= 0) {
+            nextScroll = 0;
+            direction = 1;
+            pauseUntil = time + 1000;
+          }
+          scrollPosition = nextScroll;
+          badgeList.scrollLeft = nextScroll;
+        }
+
+        previousTime = time;
+        animationFrame = window.requestAnimationFrame(animateScroll);
+      };
+
+      animationFrame = window.requestAnimationFrame(animateScroll);
+    }, 500);
+
+    return () => {
+      window.clearTimeout(hoverDelay);
+      window.cancelAnimationFrame(animationFrame);
+    };
+  }, [hasBadgeOverflow, isBadgeHovered, isDraggingBadges]);
+
+  const handleBadgePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== 'mouse' || (!badgeScrollEdges.right && !badgeScrollEdges.left)) return;
+
+    setIsDraggingBadges(true);
+    badgeDragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      scrollLeft: event.currentTarget.scrollLeft,
+    };
+    didDragBadgesRef.current = false;
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handleBadgePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = badgeDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+
+    const delta = event.clientX - drag.startX;
+    if (Math.abs(delta) > 4) {
+      didDragBadgesRef.current = true;
+      event.preventDefault();
+      event.currentTarget.scrollLeft = drag.scrollLeft - delta;
+    }
+  };
+
+  const handleBadgePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (badgeDragRef.current?.pointerId !== event.pointerId) return;
+
+    badgeDragRef.current = null;
+    setIsDraggingBadges(false);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    window.setTimeout(() => {
+      didDragBadgesRef.current = false;
+    }, 0);
+  };
 
   const toggleTooltip = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -427,14 +549,43 @@ export default function SpeciesCard({
 
       {/* Content Area - Taxonomy tags like the old UI */}
       {!isPhoto ? (
-        <div className="p-3 bg-white flex flex-col gap-2 rounded-b-[1.5rem]">
+        <div className="p-2 md:px-3 md:py-2 bg-white flex flex-col gap-2 rounded-b-[1.5rem]">
           {/* Taxonomy Tags - Ultra Compact */}
-          <div className="flex flex-wrap gap-1.5 items-center relative z-30">
+          <div
+            ref={badgeListRef}
+            onMouseEnter={() => {
+              updateBadgeScrollEdges();
+              setIsBadgeHovered(true);
+            }}
+            onMouseLeave={() => setIsBadgeHovered(false)}
+            onScroll={updateBadgeScrollEdges}
+            onClick={(event) => {
+              if (!didDragBadgesRef.current) return;
+              event.preventDefault();
+              event.stopPropagation();
+              didDragBadgesRef.current = false;
+            }}
+            onPointerDown={handleBadgePointerDown}
+            onPointerMove={handleBadgePointerMove}
+            onPointerUp={handleBadgePointerUp}
+            onPointerCancel={handleBadgePointerUp}
+            className={`flex w-full flex-nowrap gap-1 md:gap-1.5 items-center relative z-30 min-w-0 overflow-x-auto no-scrollbar select-none ${badgeScrollEdges.left || badgeScrollEdges.right ? 'cursor-grab active:cursor-grabbing' : ''}`}
+            style={badgeScrollEdges.left || badgeScrollEdges.right ? {
+              maskImage: `linear-gradient(to right, ${badgeScrollEdges.left ? 'transparent' : 'black'} 0, black 24px, black calc(100% - 24px), ${badgeScrollEdges.right ? 'transparent' : 'black'} 100%)`,
+              WebkitMaskImage: `linear-gradient(to right, ${badgeScrollEdges.left ? 'transparent' : 'black'} 0, black 24px, black calc(100% - 24px), ${badgeScrollEdges.right ? 'transparent' : 'black'} 100%)`,
+            } : undefined}
+          >
             {[normalized.order, normalized.family, normalized.taxa_group].filter((tax): tax is { label: string; value: string; level: string } => tax !== null && typeof tax === 'object').map((tax, i) => (
               <button 
                 key={i}
                 type="button"
                 onClick={(e) => {
+                  if (didDragBadgesRef.current) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    didDragBadgesRef.current = false;
+                    return;
+                  }
                   if (onTaxonomyClick && tax.level && tax.value) {
                     e.preventDefault();
                     e.stopPropagation();
@@ -442,7 +593,7 @@ export default function SpeciesCard({
                   }
                 }}
                 className={`
-                  px-2.5 py-1 bg-slate-50 text-[11px] font-bold text-slate-500 rounded-lg border border-slate-100 uppercase tracking-tight transition-all relative z-40
+                  shrink-0 whitespace-nowrap px-2 py-0.5 md:px-2.5 md:py-1 bg-slate-50 text-[10px] md:text-[11px] font-bold text-slate-500 rounded-lg border border-slate-100 uppercase tracking-tight transition-all relative z-40
                   ${onTaxonomyClick 
                     ? 'hover:bg-emerald-500 hover:text-white hover:border-emerald-500 cursor-pointer active:scale-95 shadow-sm hover:shadow-md pointer-events-auto' 
                     : 'group-hover:border-emerald-100 group-hover:bg-emerald-50/50'

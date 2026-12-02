@@ -523,6 +523,13 @@ export default function HomeClient() {
     setCurrentPage(1);
   };
 
+  useEffect(() => {
+    if (window.matchMedia('(max-width: 767px)').matches) {
+      setDisplayMode('photo');
+      setItemsPerPage(PAGE_SIZE_OPTIONS.photo[0]);
+    }
+  }, []);
+
   // Handle Sort Change
   const handleSort = (field: string) => {
     if (sortBy === field) {
@@ -957,7 +964,7 @@ export default function HomeClient() {
               ) : (
                 <>
                   <div className={`
-                      grid gap-6 animate-in fade-in duration-700
+                      grid gap-3 md:gap-6 animate-in fade-in duration-700
                       ${displayMode === 'photo'
                           ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 min-[1101px]:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'
                           : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 min-[1101px]:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4'}
