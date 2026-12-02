@@ -15,6 +15,7 @@ interface QuickFilterSearchProps {
   initialValue?: string;
   placeholder?: string;
   onSubmit: (value: string) => void;
+  onSearchPageSubmit?: (value: string) => void;
   onClear?: () => void;
   className?: string;
   taxaType?: 'fauna' | 'flora' | 'fungi' | 'all';
@@ -71,6 +72,7 @@ export default function QuickFilterSearch({
   initialValue = '',
   placeholder,
   onSubmit,
+  onSearchPageSubmit,
   onClear,
   className = '',
   taxaType = 'all',
@@ -237,7 +239,7 @@ export default function QuickFilterSearch({
     }
   };
 
-  const handleSubmit = () => {
+  const submitSearch = () => {
     if (selectionMode !== 'map' && !requireAuth(undefined, 'Quick Search 快速搜尋')) {
       setShowSuggestions(false);
       setIsFocused(false);
@@ -248,13 +250,18 @@ export default function QuickFilterSearch({
     setIsFocused(false);
     if (inputRef.current) inputRef.current.blur();
 
+    const val = localValue.trim();
+    activeSearchRef.current = val;
+    onSubmit(val);
+    onSearchPageSubmit?.(val);
+  };
+
+  const handleSubmit = () => {
     if (selectedIndex >= 0 && suggestions[selectedIndex]) {
       handleSelectSpecies(suggestions[selectedIndex]);
       return;
     }
-    const val = localValue.trim();
-    activeSearchRef.current = val;
-    onSubmit(val);
+    submitSearch();
   };
 
   const handleReset = () => {
@@ -296,7 +303,8 @@ export default function QuickFilterSearch({
     <div ref={containerRef} className={`relative group flex items-center ${className}`}>
       <button 
         type="button"
-        onClick={handleSubmit}
+        onClick={submitSearch}
+        aria-label={language === 'zh' ? '搜尋' : 'Search'}
         className="absolute left-2 p-2.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 rounded-xl transition-all active:scale-95 z-10"
         title={language === 'zh' ? '搜尋' : 'Search'}
       >

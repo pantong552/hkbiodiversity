@@ -129,13 +129,12 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ suggestions: [], error: 'Invalid species filters' }, { status: 400 });
   }
 
-  if (!q || q.length === 0) {
+  if (!q && !mapMode) {
     return NextResponse.json({ suggestions: [] });
   }
 
   try {
-    const sanitizeQuery = q.replace(/[%_]/g, '\\$&');
-    const searchPattern = `%${sanitizeQuery}%`;
+    const searchPattern = q ? `%${q.replace(/[%_]/g, '\\$&')}%` : null;
 
     let faunaResults: SuggestionItem[] = [];
     let floraResults: SuggestionItem[] = [];
@@ -147,8 +146,11 @@ export async function GET(req: NextRequest) {
         .from('species')
         .select(mapMode
           ? 'taxa_id, id, common_name_chi, common_name_eng, scientific_name, phylum_eng, class_eng, order_eng, family_eng, genus_eng, informal_group_eng, major_group:taxa_group, inat_id, hkbih_scientific_name, ebird_species_code, iucn, cap170, cap586'
-          : 'taxa_id, id, common_name_chi, common_name_eng, scientific_name, class_eng, family_eng, order_eng, inat_id')
-        .or(`common_name_chi.ilike.${searchPattern},common_name_eng.ilike.${searchPattern},scientific_name.ilike.${searchPattern},alias_common_name_chi.ilike.${searchPattern},alias_scientific_name.ilike.${searchPattern}`);
+          : 'taxa_id, id, common_name_chi, common_name_eng, scientific_name, class_eng, family_eng, order_eng, inat_id');
+
+      if (searchPattern) {
+        faunaQuery = faunaQuery.or(`common_name_chi.ilike.${searchPattern},common_name_eng.ilike.${searchPattern},scientific_name.ilike.${searchPattern},alias_common_name_chi.ilike.${searchPattern},alias_scientific_name.ilike.${searchPattern}`);
+      }
 
       if (mapMode && mapFilters) {
         for (const [level, values] of Object.entries(mapFilters.taxonomy)) {
@@ -179,8 +181,11 @@ export async function GET(req: NextRequest) {
         .from('plant_species')
         .select(mapMode
           ? 'taxa_id, id, common_name_chi, common_name_eng, scientific_name, category_eng, family_eng, genus_eng, inat_id, is_cap586'
-          : 'taxa_id, id, common_name_chi, common_name_eng, scientific_name, category_eng, family_eng, genus_eng, inat_id')
-        .or(`common_name_chi.ilike.${searchPattern},common_name_eng.ilike.${searchPattern},scientific_name.ilike.${searchPattern},alias_common_name_chi.ilike.${searchPattern},alias_common_name_eng.ilike.${searchPattern},alias_scientific_name.ilike.${searchPattern}`);
+          : 'taxa_id, id, common_name_chi, common_name_eng, scientific_name, category_eng, family_eng, genus_eng, inat_id');
+
+      if (searchPattern) {
+        floraQuery = floraQuery.or(`common_name_chi.ilike.${searchPattern},common_name_eng.ilike.${searchPattern},scientific_name.ilike.${searchPattern},alias_common_name_chi.ilike.${searchPattern},alias_common_name_eng.ilike.${searchPattern},alias_scientific_name.ilike.${searchPattern}`);
+      }
 
       if (mapMode && mapFilters) {
         const categoryFilters = mapFilters.taxonomy.informal_group_eng;
@@ -218,8 +223,11 @@ export async function GET(req: NextRequest) {
           .from('fungi_species')
           .select(mapMode
             ? 'taxa_id, id, common_name_chi, common_name_eng, scientific_name, phylum_eng, class_eng, order_eng, family_eng, genus_eng, informal_group_eng, inat_id, iucn'
-            : 'taxa_id, id, common_name_chi, common_name_eng, scientific_name, class_eng, family_eng, order_eng, inat_id')
-            .or(`common_name_chi.ilike.${searchPattern},common_name_eng.ilike.${searchPattern},scientific_name.ilike.${searchPattern},alias_common_name_chi.ilike.${searchPattern},alias_scientific_name.ilike.${searchPattern}`);
+            : 'taxa_id, id, common_name_chi, common_name_eng, scientific_name, class_eng, family_eng, order_eng, inat_id');
+
+        if (searchPattern) {
+          fungiQuery = fungiQuery.or(`common_name_chi.ilike.${searchPattern},common_name_eng.ilike.${searchPattern},scientific_name.ilike.${searchPattern},alias_common_name_chi.ilike.${searchPattern},alias_scientific_name.ilike.${searchPattern}`);
+        }
 
         if (mapMode && mapFilters) {
           for (const [level, values] of Object.entries(mapFilters.taxonomy)) {
@@ -252,20 +260,22 @@ export async function GET(req: NextRequest) {
     }
 
     // 4. 依據相關度進行排序
-    const qLower = q.toLowerCase();
     const combined = [...faunaResults, ...floraResults, ...fungiResults];
 
-    combined.sort((a, b) => {
-      const aExactChi = a.common_name_chi?.toLowerCase().startsWith(qLower) ? 0 : 1;
-      const bExactChi = b.common_name_chi?.toLowerCase().startsWith(qLower) ? 0 : 1;
-      if (aExactChi !== bExactChi) return aExactChi - bExactChi;
+    if (q) {
+      const qLower = q.toLowerCase();
+      combined.sort((a, b) => {
+        const aExactChi = a.common_name_chi?.toLowerCase().startsWith(qLower) ? 0 : 1;
+        const bExactChi = b.common_name_chi?.toLowerCase().startsWith(qLower) ? 0 : 1;
+        if (aExactChi !== bExactChi) return aExactChi - bExactChi;
 
-      const aExactSci = a.scientific_name?.toLowerCase().startsWith(qLower) ? 0 : 1;
-      const bExactSci = b.scientific_name?.toLowerCase().startsWith(qLower) ? 0 : 1;
-      if (aExactSci !== bExactSci) return aExactSci - bExactSci;
+        const aExactSci = a.scientific_name?.toLowerCase().startsWith(qLower) ? 0 : 1;
+        const bExactSci = b.scientific_name?.toLowerCase().startsWith(qLower) ? 0 : 1;
+        if (aExactSci !== bExactSci) return aExactSci - bExactSci;
 
-      return 0;
-    });
+        return 0;
+      });
+    }
 
     const suggestions = combined.slice(0, limit);
 

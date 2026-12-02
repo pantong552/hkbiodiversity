@@ -2485,6 +2485,11 @@ export default function MapPageClient() {
   const distributionGrid = selectedSpecies && isDistributionGridReadyForSpecies(selectedSpecies, speciesGridState)
     ? speciesGridState.data
     : null;
+  const isSpeciesGridLoading = Boolean(
+    selectedSpecies
+    && speciesGridState.status === 'loading'
+    && speciesGridState.speciesKey === getSpeciesDistributionKey(selectedSpecies),
+  );
   const registerStopFollowingLiveLocation = useCallback((stopFollowing: (() => void) | null) => {
     stopFollowingLiveLocationRef.current = stopFollowing;
   }, []);
@@ -3807,13 +3812,17 @@ export default function MapPageClient() {
           </div>
         </section>
       </div>}
-      {(routeBusy || isHabitatLoading) && <div className="pointer-events-none fixed inset-x-0 top-0 z-[1000]" role="status" aria-label={language === 'zh'
+      {(routeBusy || isHabitatLoading || isSpeciesGridLoading) && <div className="pointer-events-none fixed inset-x-0 top-0 z-[1000]" role="status" aria-label={language === 'zh'
         ? (isHabitatLoading
           ? `正在載入${HABITAT_TYPES.find(({ id }) => id === loadingHabitatType)?.name.zh ?? '棲地'} (${habitatProgressCount}/${habitatFetchSelection.size})`
-          : '正在計算路線')
+          : routeBusy
+            ? '正在計算路線'
+            : '正在載入物種分佈資料')
         : (isHabitatLoading
           ? `Loading ${HABITAT_TYPES.find(({ id }) => id === loadingHabitatType)?.name.en ?? 'habitat'} (${habitatProgressCount}/${habitatFetchSelection.size})`
-          : 'Calculating route')}>
+          : routeBusy
+            ? 'Calculating route'
+            : 'Loading species distribution')}>
         <div className="relative h-1 w-full overflow-hidden bg-slate-900/10 shadow-sm">
           <div className="absolute inset-y-0 w-2/5 bg-gradient-to-r from-emerald-400 via-sky-500 to-blue-600 shadow-[0_0_12px_rgba(14,165,233,0.65)]" style={{ animation: 'route-loading 1.25s ease-in-out infinite' }} />
         </div>

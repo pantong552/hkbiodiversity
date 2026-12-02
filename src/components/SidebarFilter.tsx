@@ -23,6 +23,7 @@ interface SidebarFilterProps {
   onClose: () => void;
   onFilterChange: (filters: SelectedFilters) => void;
   onSearchSubmit: (value: string) => void;
+  onSearchPageSubmit?: (value: string) => void;
   searchQuery?: string;
   selectedFilters?: SelectedFilters;
   activeTaxaType?: 'fauna' | 'flora' | 'fungi';
@@ -69,6 +70,7 @@ export default function SidebarFilter({
   onClose,
   onFilterChange,
   onSearchSubmit,
+  onSearchPageSubmit,
   searchQuery = '',
   selectedFilters,
   activeTaxaType,
@@ -724,6 +726,7 @@ export default function SidebarFilter({
             initialValue={searchQuery}
             placeholder={language === 'zh' ? '搜尋中英文名或學名...' : 'Search Chinese, English or scientific names...'}
             onSubmit={onSearchSubmit}
+            onSearchPageSubmit={onSearchPageSubmit}
             taxaType={activeTaxaType || 'fauna'}
             selectionMode={isMapPage ? 'map' : 'default'}
             suggestionFilters={suggestionFilters}
