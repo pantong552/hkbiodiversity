@@ -756,7 +756,7 @@ export default function SidebarFilter({
                 inert={!expanded.taxaGroup}
                 className={`grid transition-all duration-300 ease-in-out ${expanded.taxaGroup ? 'mt-4 grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0'}`}
               >
-                <div className="min-h-0 overflow-hidden">
+                <div className={`min-h-0 ${expanded.taxaGroup ? 'overflow-visible' : 'overflow-hidden'}`}>
                   <div className="space-y-3 pt-2">
                     {activeTaxaType && onTaxaChange && (
                       <TaxaGroupSwitcher
