@@ -744,7 +744,7 @@ export default function SidebarFilter({
               <button
                 type="button"
                 onClick={() => toggleExpand('taxaGroup')}
-                className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-400 hover:text-emerald-700 transition-colors"
+                className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-700 hover:text-emerald-700 transition-colors"
                 aria-expanded={expanded.taxaGroup}
               >
                 {language === 'zh' ? '生物分類群' : 'Biota Group'}
@@ -809,7 +809,7 @@ export default function SidebarFilter({
               <button
                 type="button"
                 onClick={() => toggleExpand('taxonomy')}
-                className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-400 hover:text-emerald-700 transition-colors"
+                className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-700 hover:text-emerald-700 transition-colors"
                 aria-expanded={expanded.taxonomy}
               >
                 {t('filter.taxonomy')}
@@ -868,7 +868,7 @@ export default function SidebarFilter({
                     <button
                       type="button"
                       onClick={() => toggleExpand('protection')}
-                      className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-400 hover:text-emerald-700 transition-colors"
+                      className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-700 hover:text-emerald-700 transition-colors"
                       aria-expanded={expanded.protection}
                     >
                       {language === 'zh' ? '法律保護' : 'Protection'}
@@ -881,7 +881,7 @@ export default function SidebarFilter({
                       className={`grid transition-all duration-300 ease-in-out ${expanded.protection ? 'mt-4 grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0'}`}
                     >
                       <div className="min-h-0 overflow-hidden">
-                        <div className="flex flex-wrap gap-2 pt-2">
+                        <div className="flex flex-wrap gap-2 pt-2 pb-2">
                           {protectionOptions.map(({ id, label }) => {
                             const isSelected = selected[id] === true;
                             return (
@@ -913,7 +913,7 @@ export default function SidebarFilter({
                         <button
                           type="button"
                           onClick={() => toggleExpand('iucn')}
-                          className="text-slate-400 transition-colors hover:text-emerald-700"
+                          className="text-slate-700 transition-colors hover:text-emerald-700"
                           aria-expanded={expanded.iucn}
                         >
                           {language === 'zh' ? 'IUCN 狀態' : 'IUCN STATUS'}
@@ -947,7 +947,7 @@ export default function SidebarFilter({
                       className={`grid transition-all duration-300 ease-in-out ${expanded.iucn ? 'mt-4 grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0'}`}
                     >
                       <div className="min-h-0 overflow-hidden">
-                        <div className="flex flex-wrap gap-2 pt-2">
+                        <div className="flex flex-wrap gap-2 pt-2 pb-2">
                           {IUCN_STATUSES.map((status) => {
                             const count = activeIucnCounts[status] || 0;
                             const isSelected = selected.iucn.includes(status);

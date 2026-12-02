@@ -569,7 +569,7 @@ export default function SpeciesCard({
             onPointerMove={handleBadgePointerMove}
             onPointerUp={handleBadgePointerUp}
             onPointerCancel={handleBadgePointerUp}
-            className={`flex w-full flex-nowrap gap-1 md:gap-1.5 items-center relative z-30 min-w-0 overflow-x-auto no-scrollbar select-none ${badgeScrollEdges.left || badgeScrollEdges.right ? 'cursor-grab active:cursor-grabbing' : ''}`}
+            className={`-my-1 flex w-full flex-nowrap gap-1 md:gap-1.5 items-center relative z-30 min-w-0 overflow-x-auto py-1 no-scrollbar select-none ${badgeScrollEdges.left || badgeScrollEdges.right ? 'cursor-grab active:cursor-grabbing' : ''}`}
             style={badgeScrollEdges.left || badgeScrollEdges.right ? {
               maskImage: `linear-gradient(to right, ${badgeScrollEdges.left ? 'transparent' : 'black'} 0, black 24px, black calc(100% - 24px), ${badgeScrollEdges.right ? 'transparent' : 'black'} 100%)`,
               WebkitMaskImage: `linear-gradient(to right, ${badgeScrollEdges.left ? 'transparent' : 'black'} 0, black 24px, black calc(100% - 24px), ${badgeScrollEdges.right ? 'transparent' : 'black'} 100%)`,
