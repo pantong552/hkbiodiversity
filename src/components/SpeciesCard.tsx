@@ -279,7 +279,7 @@ export default function SpeciesCard({
         <div className="flex flex-col gap-1.5">
           {!isPhoto && iucnConfig && (
             <span className={`px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider backdrop-blur-md shadow-lg border pointer-events-auto ${iucnConfig.styles}`}>
-              {language === 'zh' ? iucnConfig.label.zh : iucnConfig.label.en}
+              {iucnConfig.label.en}
             </span>
           )}
           {isPlant && normalized.origin && (

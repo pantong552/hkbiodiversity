@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, Info, X } from 'lucide-react';
+import { ChevronDown, Info, X } from 'lucide-react';
 import { TaxonomyLevel } from '../types/species';
 import { useLanguage } from '../context/LanguageContext';
 import { useTaxonomy } from '../context/TaxonomyContext';
@@ -740,99 +740,115 @@ export default function SidebarFilter({
           )}
 
           <div className="space-y-6">
-            <div className="space-y-4">
+            <div>
               <button
+                type="button"
                 onClick={() => toggleExpand('taxaGroup')}
                 className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-400 hover:text-emerald-700 transition-colors"
+                aria-expanded={expanded.taxaGroup}
               >
                 {language === 'zh' ? '生物分類群' : 'Biota Group'}
-                {expanded.taxaGroup ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                <ChevronDown className={`w-4 h-4 transition-transform duration-300 ease-in-out ${expanded.taxaGroup ? '' : '-rotate-90'}`} />
               </button>
 
-              {expanded.taxaGroup && (
-                <div className="space-y-3 pt-2">
-                  {activeTaxaType && onTaxaChange && (
-                    <TaxaGroupSwitcher
-                      activeType={activeTaxaType}
-                      onChange={onTaxaChange}
-                      variant="filter"
-                    />
-                  )}
-                  {!hasEmbeddedPlantFilters && (!isMapPage && activeTaxaType !== 'fungi' || isMapPage && activeTaxaType === 'fauna') && (
-                    <MultiSelectDropdown
-                      label={language === 'zh' ? '主分類群 (Major group)' : 'Major group'}
-                      options={activeMajorGroupOptions}
-                      selectedValues={selected.majorGroup || []}
-                      onChange={handleMajorGroupChange}
-                      placeholder={language === 'zh' ? '主分類群 (Major group)' : 'Major group'}
-                      dropdownWidth="280px"
-                      italicizeEnglish={false}
-                    />
-                  )}
-                  {plantFilters ? (
-                    <PlantCategoryFilter
-                      filters={plantFilters.filters}
-                      setFilters={plantFilters.setFilters}
-                      availableCategories={plantFilters.availableCategories}
-                      showHeading={false}
-                    />
-                  ) : (
-                    <MultiSelectDropdown
-                      label={TAXONOMY_LABELS.informal_group_eng}
-                      options={activeTaxonomyOptions.informal_group_eng}
-                      selectedValues={selected.taxonomy.informal_group_eng}
-                      onChange={(values) => handleTaxonomyChange('informal_group_eng', values)}
-                      placeholder={TAXONOMY_LABELS.informal_group_eng}
-                      dropdownWidth="280px"
-                      inferredValue={inferredParents.informal_group_eng}
-                      italicizeEnglish={false}
-                      getDisplayLabel={(val) => {
-                        if (language !== 'zh') return val;
-                        const chi = getTaxonomyChi('informal_group', activeTaxaType ?? 'fauna', val);
-                        return chi && chi !== val && !chi.includes('\ufffd') ? `${chi} (${val})` : val;
-                      }}
-                    />
-                  )}
+              <div
+                aria-hidden={!expanded.taxaGroup}
+                inert={!expanded.taxaGroup}
+                className={`grid transition-all duration-300 ease-in-out ${expanded.taxaGroup ? 'mt-4 grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0'}`}
+              >
+                <div className="min-h-0 overflow-hidden">
+                  <div className="space-y-3 pt-2">
+                    {activeTaxaType && onTaxaChange && (
+                      <TaxaGroupSwitcher
+                        activeType={activeTaxaType}
+                        onChange={onTaxaChange}
+                        variant="filter"
+                      />
+                    )}
+                    {!hasEmbeddedPlantFilters && (!isMapPage && activeTaxaType !== 'fungi' || isMapPage && activeTaxaType === 'fauna') && (
+                      <MultiSelectDropdown
+                        label={language === 'zh' ? '主分類群 (Major group)' : 'Major group'}
+                        options={activeMajorGroupOptions}
+                        selectedValues={selected.majorGroup || []}
+                        onChange={handleMajorGroupChange}
+                        placeholder={language === 'zh' ? '主分類群 (Major group)' : 'Major group'}
+                        dropdownWidth="280px"
+                        italicizeEnglish={false}
+                      />
+                    )}
+                    {plantFilters ? (
+                      <PlantCategoryFilter
+                        filters={plantFilters.filters}
+                        setFilters={plantFilters.setFilters}
+                        availableCategories={plantFilters.availableCategories}
+                        showHeading={false}
+                      />
+                    ) : (
+                      <MultiSelectDropdown
+                        label={TAXONOMY_LABELS.informal_group_eng}
+                        options={activeTaxonomyOptions.informal_group_eng}
+                        selectedValues={selected.taxonomy.informal_group_eng}
+                        onChange={(values) => handleTaxonomyChange('informal_group_eng', values)}
+                        placeholder={TAXONOMY_LABELS.informal_group_eng}
+                        dropdownWidth="280px"
+                        inferredValue={inferredParents.informal_group_eng}
+                        italicizeEnglish={false}
+                        getDisplayLabel={(val) => {
+                          if (language !== 'zh') return val;
+                          const chi = getTaxonomyChi('informal_group', activeTaxaType ?? 'fauna', val);
+                          return chi && chi !== val && !chi.includes('\ufffd') ? `${chi} (${val})` : val;
+                        }}
+                      />
+                    )}
+                  </div>
                 </div>
-              )}
+              </div>
             </div>
 
-            {!hasEmbeddedPlantFilters && <div className="space-y-4">
+            {!hasEmbeddedPlantFilters && <div>
               <button
+                type="button"
                 onClick={() => toggleExpand('taxonomy')}
                 className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-400 hover:text-emerald-700 transition-colors"
+                aria-expanded={expanded.taxonomy}
               >
                 {t('filter.taxonomy')}
-                {expanded.taxonomy ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                <ChevronDown className={`w-4 h-4 transition-transform duration-300 ease-in-out ${expanded.taxonomy ? '' : '-rotate-90'}`} />
               </button>
 
-              {expanded.taxonomy && (
-                <div className="space-y-3 pt-2">
-                  {(Object.keys(TAXONOMY_LABELS) as TaxonomyLevel[])
-                    .filter(level => level !== 'informal_group_eng')
-                    .filter(level => !isMapPage || activeTaxaType !== 'flora' || level === 'family_eng' || level === 'genus_eng')
-                    .map((level) => {
-                      const rank = level.replace('_eng', '');
-                      return (
-                        <MultiSelectDropdown
-                          key={level}
-                          label={TAXONOMY_LABELS[level]}
-                          options={activeTaxonomyOptions[level]}
-                          selectedValues={selected.taxonomy[level]}
-                          onChange={(values) => handleTaxonomyChange(level, values)}
-                          placeholder={TAXONOMY_LABELS[level]}
-                          dropdownWidth="280px"
-                          inferredValue={inferredParents[level]}
-                          getDisplayLabel={(val) => {
-                            if (language !== 'zh') return val;
-                            const chi = getTaxonomyChi(rank, activeTaxaType === 'fungi' ? 'fungi' : 'fauna', val);
-                            return chi && chi !== val && !chi.includes('\ufffd') ? `${chi} (${val})` : val;
-                          }}
-                        />
-                      );
-                    })}
+              <div
+                aria-hidden={!expanded.taxonomy}
+                inert={!expanded.taxonomy}
+                className={`grid transition-all duration-300 ease-in-out ${expanded.taxonomy ? 'mt-4 grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0'}`}
+              >
+                <div className="min-h-0 overflow-hidden">
+                  <div className="space-y-3 pt-2">
+                    {(Object.keys(TAXONOMY_LABELS) as TaxonomyLevel[])
+                      .filter(level => level !== 'informal_group_eng')
+                      .filter(level => !isMapPage || activeTaxaType !== 'flora' || level === 'family_eng' || level === 'genus_eng')
+                      .map((level) => {
+                        const rank = level.replace('_eng', '');
+                        return (
+                          <MultiSelectDropdown
+                            key={level}
+                            label={TAXONOMY_LABELS[level]}
+                            options={activeTaxonomyOptions[level]}
+                            selectedValues={selected.taxonomy[level]}
+                            onChange={(values) => handleTaxonomyChange(level, values)}
+                            placeholder={TAXONOMY_LABELS[level]}
+                            dropdownWidth="280px"
+                            inferredValue={inferredParents[level]}
+                            getDisplayLabel={(val) => {
+                              if (language !== 'zh') return val;
+                              const chi = getTaxonomyChi(rank, activeTaxaType === 'fungi' ? 'fungi' : 'fauna', val);
+                              return chi && chi !== val && !chi.includes('\ufffd') ? `${chi} (${val})` : val;
+                            }}
+                          />
+                        );
+                      })}
+                  </div>
                 </div>
-              )}
+              </div>
             </div>}
 
             {plantFilters && (
@@ -848,42 +864,50 @@ export default function SidebarFilter({
               <div className="space-y-4">
                 {/* 法律保護 (Cap. 170 & Cap. 586) - 僅在 Fauna 顯示，Fungi 依需求隱藏 */}
                 {(!isMapPage && activeTaxaType !== 'fungi' || isMapPage && (activeTaxaType === 'fauna' || activeTaxaType === 'flora')) && (
-                  <div className="space-y-4">
+                  <div>
                     <button
+                      type="button"
                       onClick={() => toggleExpand('protection')}
                       className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-400 hover:text-emerald-700 transition-colors"
+                      aria-expanded={expanded.protection}
                     >
                       {language === 'zh' ? '法律保護' : 'Protection'}
-                      {expanded.protection ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                      <ChevronDown className={`w-4 h-4 transition-transform duration-300 ease-in-out ${expanded.protection ? '' : '-rotate-90'}`} />
                     </button>
 
-                    {expanded.protection && (
-                      <div className="flex flex-wrap gap-2 pt-2">
-                        {protectionOptions.map(({ id, label }) => {
-                          const isSelected = selected[id] === true;
-                          return (
-                            <button
-                              key={id}
-                              type="button"
-                              aria-pressed={isSelected}
-                              onClick={() => handleCapToggle(id)}
-                              className={`flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 text-[11px] font-black uppercase tracking-wider shadow-sm transition-all ${
-                                isSelected
-                                  ? 'border-emerald-600 bg-emerald-600 text-white ring-2 ring-emerald-500/20'
-                                  : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-200 hover:bg-slate-50'
-                              }`}
-                            >
-                              {label}
-                            </button>
-                          );
-                        })}
+                    <div
+                      aria-hidden={!expanded.protection}
+                      inert={!expanded.protection}
+                      className={`grid transition-all duration-300 ease-in-out ${expanded.protection ? 'mt-4 grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0'}`}
+                    >
+                      <div className="min-h-0 overflow-hidden">
+                        <div className="flex flex-wrap gap-2 pt-2">
+                          {protectionOptions.map(({ id, label }) => {
+                            const isSelected = selected[id] === true;
+                            return (
+                              <button
+                                key={id}
+                                type="button"
+                                aria-pressed={isSelected}
+                                onClick={() => handleCapToggle(id)}
+                                className={`flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 text-[11px] font-black uppercase tracking-wider shadow-sm transition-all ${
+                                  isSelected
+                                    ? 'border-emerald-600 bg-emerald-600 text-white ring-2 ring-emerald-500/20'
+                                    : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-200 hover:bg-slate-50'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                    )}
+                    </div>
                   </div>
                 )}
 
                 {(!isMapPage || activeTaxaType !== 'flora') && (
-                  <div className="space-y-4">
+                  <div>
                     <div className="flex items-center justify-between text-sm font-black uppercase tracking-widest">
                       <div className="flex items-center gap-1">
                         <button
@@ -913,42 +937,48 @@ export default function SidebarFilter({
                           ? `${expanded.iucn ? '收起' : '展開'} IUCN 狀態`
                           : `${expanded.iucn ? 'Collapse' : 'Expand'} IUCN status`}
                       >
-                        {expanded.iucn ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                        <ChevronDown className={`h-4 w-4 transition-transform duration-300 ease-in-out ${expanded.iucn ? '' : '-rotate-90'}`} />
                       </button>
                     </div>
 
-                    {expanded.iucn && (
-                      <div className="flex flex-wrap gap-2 pt-2">
-                        {IUCN_STATUSES.map((status) => {
-                          const count = activeIucnCounts[status] || 0;
-                          const isSelected = selected.iucn.includes(status);
-                          const config = getIUCNConfig(status);
+                    <div
+                      aria-hidden={!expanded.iucn}
+                      inert={!expanded.iucn}
+                      className={`grid transition-all duration-300 ease-in-out ${expanded.iucn ? 'mt-4 grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0'}`}
+                    >
+                      <div className="min-h-0 overflow-hidden">
+                        <div className="flex flex-wrap gap-2 pt-2">
+                          {IUCN_STATUSES.map((status) => {
+                            const count = activeIucnCounts[status] || 0;
+                            const isSelected = selected.iucn.includes(status);
+                            const config = getIUCNConfig(status);
 
-                          const isEmpty = count === 0 && !isSelected;
+                            const isEmpty = count === 0 && !isSelected;
 
-                          return (
-                            <button
-                              key={status}
-                              disabled={isEmpty}
-                              onClick={() => handleIUCNToggle(status)}
-                              className={`
+                            return (
+                              <button
+                                key={status}
+                                disabled={isEmpty}
+                                onClick={() => handleIUCNToggle(status)}
+                                className={`
                                 flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 text-[11px] font-black uppercase tracking-wider shadow-sm transition-all
                                 ${isSelected
-                                  ? `${config.styles} shadow-md scale-105 ring-2 ring-emerald-500/20`
-                                  : isEmpty
-                                    ? 'bg-slate-50 border-slate-100 text-slate-300 opacity-40 grayscale cursor-not-allowed'
-                                    : 'bg-white border-slate-200 text-slate-600 hover:border-emerald-200 hover:bg-slate-50 cursor-pointer'}
+                                    ? `${config.styles} shadow-md scale-105 ring-2 ring-emerald-500/20`
+                                    : isEmpty
+                                      ? 'bg-slate-50 border-slate-100 text-slate-300 opacity-40 grayscale cursor-not-allowed'
+                                      : 'bg-white border-slate-200 text-slate-600 hover:border-emerald-200 hover:bg-slate-50 cursor-pointer'}
                               `}
-                            >
-                              {status}
-                              <span className={`text-[10px] font-bold ${isSelected ? 'text-white/70' : 'text-slate-400'}`}>
-                                ({count})
-                              </span>
-                            </button>
-                          );
-                        })}
+                              >
+                                {status}
+                                <span className={`text-[10px] font-bold ${isSelected ? 'text-white/70' : 'text-slate-400'}`}>
+                                  ({count})
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                    )}
+                    </div>
                   </div>
                 )}
               </div>
