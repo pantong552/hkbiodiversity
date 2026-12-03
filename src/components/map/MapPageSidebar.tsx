@@ -8,17 +8,16 @@ import type { SuggestionItem } from '@/app/api/species/suggest/route';
 import { useLanguage } from '@/context/LanguageContext';
 import {
   getSpeciesDistributionKey,
-  isSensitiveSpecies,
   type SpeciesDistributionGridState,
 } from '@/utils/speciesDistributionGrid';
 
 interface MapPageSidebarProps {
-  selectedSpecies: SuggestionItem | null;
-  gridState: SpeciesDistributionGridState;
+  selectedSpecies: SuggestionItem[];
+  gridStatesBySpeciesKey: Record<string, SpeciesDistributionGridState>;
   isDesktopCollapsed: boolean;
   onSpeciesSelect: (species: SuggestionItem) => void;
   onClearSpecies: () => void;
-  onRetryGrid: () => void;
+  onRetryGrid: (species: SuggestionItem) => void;
   onDesktopCollapseChange: (collapsed: boolean) => void;
 }
 
@@ -63,7 +62,7 @@ type SortDirection = 'ascending' | 'descending';
 
 export default function MapPageSidebar({
   selectedSpecies,
-  gridState,
+  gridStatesBySpeciesKey,
   isDesktopCollapsed,
   onSpeciesSelect,
   onClearSpecies,
@@ -82,14 +81,6 @@ export default function MapPageSidebar({
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const searchControllerRef = useRef<AbortController | null>(null);
-  const speciesKey = selectedSpecies ? getSpeciesDistributionKey(selectedSpecies) : '';
-  const currentGridState = !selectedSpecies
-    ? { status: 'idle' as const }
-    : isSensitiveSpecies(selectedSpecies.iucn)
-      ? { status: 'sensitive' as const, speciesKey }
-      : gridState.status !== 'idle' && gridState.speciesKey === speciesKey
-        ? gridState
-        : { status: 'loading' as const, speciesKey };
 
   const handleSpeciesSelect = (species: SuggestionItem) => {
     onSpeciesSelect(species);
@@ -208,73 +199,87 @@ export default function MapPageSidebar({
   const hasSearchCriteria = searchQuery.trim().length > 0 || hasActiveFilters(filters);
   const resultPageTitle = language === 'zh' ? '搜尋結果' : 'Search results';
 
-  const selectionSummary = selectedSpecies ? (
+  const selectionSummary = selectedSpecies.length > 0 ? (
     <section className="mb-6 rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50/90 to-white p-4 shadow-sm" aria-live="polite">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
+      <div className="flex items-center justify-between gap-3">
+        <div>
           <p className="text-[10px] font-black uppercase tracking-[0.16em] text-emerald-700">
             {language === 'zh' ? '地圖分布物種' : 'Species on map'}
           </p>
-          <h2 className="mt-1 truncate text-sm font-bold text-slate-900">
-            {language === 'zh'
-              ? selectedSpecies.common_name_chi || selectedSpecies.scientific_name
-              : selectedSpecies.common_name_eng || selectedSpecies.scientific_name}
-          </h2>
-          <p className="mt-0.5 truncate text-xs italic text-slate-500">{selectedSpecies.scientific_name}</p>
+          <p className="mt-1 text-xs font-semibold text-slate-600">
+            {selectedSpecies.length} {language === 'zh' ? '個物種' : 'species selected'}
+          </p>
         </div>
         <button
           type="button"
           onClick={onClearSpecies}
-          aria-label={language === 'zh' ? '清除所選物種' : 'Clear selected species'}
+          aria-label={language === 'zh' ? '清除所有所選物種' : 'Clear all selected species'}
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-500 transition hover:bg-white hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
-      {currentGridState.status === 'loading' && (
-        <p role="status" className="mt-3 flex items-center gap-2 text-xs font-medium text-slate-600">
-          <LoaderCircle className="h-4 w-4 animate-spin text-emerald-600" aria-hidden="true" />
-          {language === 'zh' ? '正在載入分布網格…' : 'Loading distribution grid…'}
-        </p>
-      )}
-      {currentGridState.status === 'sensitive' && (
-        <p role="status" className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800">
-          {language === 'zh'
-            ? '此物種屬高度受威脅類別，為保護其位置，不會顯示本地分布網格。'
-            : 'Local grid locations are hidden to protect this highly threatened species.'}
-        </p>
-      )}
-      {currentGridState.status === 'error' && (
-        <div role="alert" className="mt-3 rounded-xl bg-rose-50 px-3 py-2.5 text-xs text-rose-800">
-          <p className="flex items-center gap-1.5 font-semibold">
-            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {language === 'zh' ? '分布資料載入失敗' : 'Could not load distribution data'}
-          </p>
-          <p className="mt-1 break-words leading-relaxed">{currentGridState.message}</p>
-          <button
-            type="button"
-            onClick={onRetryGrid}
-            className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 font-bold text-rose-800 underline-offset-2 hover:bg-rose-100 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600"
-          >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            {language === 'zh' ? '重試' : 'Retry'}
-          </button>
-        </div>
-      )}
-      {currentGridState.status === 'ready' && (
-        currentGridState.data.features.length > 0
-          ? <p className="mt-3 text-xs font-semibold text-emerald-800">
-            {language === 'zh'
-              ? `顯示 ${currentGridState.data.features.length} 個分布網格`
-              : `Showing ${currentGridState.data.features.length} distribution grids`}
-          </p>
-          : <p className="mt-3 text-xs leading-relaxed text-slate-600">
-            {language === 'zh'
-              ? '目前沒有可顯示的本地分布網格。'
-              : 'No local distribution grids are available for this species.'}
-          </p>
-      )}
+      <ul className="mt-3 max-h-56 space-y-2 overflow-y-auto">
+        {selectedSpecies.map((species) => {
+          const speciesKey = getSpeciesDistributionKey(species);
+          const currentGridState = gridStatesBySpeciesKey[speciesKey]
+            ?? { status: 'loading' as const, speciesKey };
+          return (
+            <li key={speciesKey} className="rounded-xl border border-emerald-100/80 bg-white/80 p-3">
+              <p className="truncate text-xs font-bold text-slate-900">
+                {language === 'zh'
+                  ? species.common_name_chi || species.scientific_name
+                  : species.common_name_eng || species.scientific_name}
+              </p>
+              <p className="mt-0.5 truncate text-[11px] italic text-slate-500">{species.scientific_name}</p>
+              {currentGridState.status === 'loading' && (
+                <p role="status" className="mt-2 flex items-center gap-2 text-[11px] font-medium text-slate-600">
+                  <LoaderCircle className="h-3.5 w-3.5 animate-spin text-emerald-600" aria-hidden="true" />
+                  {language === 'zh' ? '正在載入分布網格…' : 'Loading distribution grid…'}
+                </p>
+              )}
+              {currentGridState.status === 'sensitive' && (
+                <p role="status" className="mt-2 text-[11px] leading-relaxed text-amber-800">
+                  {language === 'zh'
+                    ? '位置已隱藏以保護受威脅物種。'
+                    : 'Locations hidden to protect this threatened species.'}
+                </p>
+              )}
+              {currentGridState.status === 'error' && (
+                <div role="alert" className="mt-2 text-[11px] text-rose-800">
+                  <p className="flex items-center gap-1 font-semibold">
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    {language === 'zh' ? '分布資料載入失敗' : 'Could not load distribution data'}
+                  </p>
+                  <p className="mt-1 break-words leading-relaxed">{currentGridState.message}</p>
+                  <button
+                    type="button"
+                    onClick={() => onRetryGrid(species)}
+                    className="mt-1 inline-flex min-h-8 items-center gap-1 rounded-lg px-1.5 font-bold text-rose-800 underline-offset-2 hover:bg-rose-100 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600"
+                  >
+                    <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                    {language === 'zh' ? '重試' : 'Retry'}
+                  </button>
+                </div>
+              )}
+              {currentGridState.status === 'ready' && (
+                currentGridState.data.features.length > 0
+                  ? <p className="mt-2 text-[11px] font-semibold text-emerald-800">
+                    {language === 'zh'
+                      ? `顯示 ${currentGridState.data.features.length} 個分布網格`
+                      : `Showing ${currentGridState.data.features.length} distribution grids`}
+                  </p>
+                  : <p className="mt-2 text-[11px] leading-relaxed text-slate-600">
+                    {language === 'zh'
+                      ? '目前沒有可顯示的本地分布網格。'
+                      : 'No local distribution grids are available for this species.'}
+                  </p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </section>
   ) : null;
 
@@ -464,7 +469,7 @@ export default function MapPageSidebar({
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {sortedSearchResults.map((species) => {
-                        const isSelected = selectedSpecies?.taxa_id === species.taxa_id;
+                        const isSelected = selectedSpecies.some(({ taxa_id }) => taxa_id === species.taxa_id);
                         const commonName = language === 'zh' ? species.common_name_chi : species.common_name_eng;
                         return (
                           <tr key={species.taxa_id} className={isSelected ? 'bg-emerald-50/70' : 'hover:bg-slate-50/80'}>
