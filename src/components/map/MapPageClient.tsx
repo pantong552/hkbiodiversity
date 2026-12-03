@@ -28,20 +28,23 @@ import type { FeatureCollection, MultiPolygon, Polygon, Position } from 'geojson
 import mlcontour from 'maplibre-contour';
 import proj4 from 'proj4';
 import { AnimatePresence, motion, useSpring, useTransform } from 'framer-motion';
+import Image from 'next/image';
 import CustomDropdown from '@/components/ui/CustomDropdown';
 import useOfflineRouting from '@/hooks/useOfflineRouting';
-import { Check, ChevronDown, ChevronLeft, ChevronUp, CircleAlert, Eye, EyeOff, Info, Layers, LoaderCircle, Map as MapIcon, Mountain, Plus, RefreshCw, Route as RouteIcon, Search, Download, Trash2, X } from 'lucide-react';
+import { Building2, Calendar, Camera, Check, ChevronDown, ChevronLeft, ChevronUp, CircleAlert, Eye, EyeOff, ExternalLink, Info, Layers, LoaderCircle, Map as MapIcon, MapPin, Mountain, Plus, RefreshCw, Route as RouteIcon, Search, Download, Trash2, X } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { BASEMAPS } from '@/constants/basemaps';
 import MapPageSidebar from '@/components/map/MapPageSidebar';
 import type { SuggestionItem } from '@/app/api/species/suggest/route';
 import {
+  type DistributionGridDetails,
   getSpeciesDistributionKey,
   isDistributionGridReadyForSpecies,
   isSensitiveSpecies,
   type SpeciesDistributionGridState,
 } from '@/utils/speciesDistributionGrid';
 import { loadSpeciesDistributionGrid } from '@/utils/speciesDistributionGridLoader';
+import { BGIS_DATASETS } from '@/utils/bgis';
 import { HABITAT_MIN_ZOOM, HABITAT_TYPES, type HabitatTypeId } from '@/constants/habitats';
 import {
   getProtectedAreaName,
@@ -59,6 +62,22 @@ const INITIAL_VIEW_STATE = {
 const WGS84_PROJECTION = '+proj=longlat +datum=WGS84 +no_defs +type=crs';
 const HK1980_PROJECTION = '+proj=tmerc +lat_0=22.3121333333333 +lon_0=114.178555555556 +k=1 +x_0=836694.05 +y_0=819069.8 +ellps=intl +towgs84=-162.619,-276.959,-161.764,-0.067753,2.243648,1.158828,-1.094246 +units=m +no_defs +type=crs';
 const ROUTE_DIRECTION_IMAGE_ID = 'route-direction-arrow';
+function getInatPhotoUrl(url: string): string {
+  const squareUrl = url
+    .replace('/medium.', '/square.')
+    .replace('/large.', '/square.')
+    .replace('/small.', '/square.');
+  if (squareUrl.includes('inaturalist-open-data.s3.amazonaws.com/')) {
+    return squareUrl.replace('https://inaturalist-open-data.s3.amazonaws.com/', '/inat-s3/');
+  }
+  if (squareUrl.includes('static.inaturalist.org/')) {
+    return squareUrl.replace('https://static.inaturalist.org/', '/inat-static/');
+  }
+  if (squareUrl.includes('uploads.inaturalist.org/')) {
+    return squareUrl.replace('https://uploads.inaturalist.org/', '/inat-uploads/');
+  }
+  return squareUrl;
+}
 const habitatFeatureKeyCache = new WeakMap<object, string>();
 const PROTECTED_AREA_SIMPLIFICATION_TOLERANCE_METERS = 5;
 const PROTECTED_AREA_SIMPLIFICATION_MAX_AREA_CHANGE = 0.05;
@@ -2082,6 +2101,15 @@ export default function MapPageClient() {
   const calculateOfflineRoute = offlineRouting.calculateRoute;
   const [selectedSpecies, setSelectedSpecies] = useState<SuggestionItem | null>(null);
   const [speciesGridState, setSpeciesGridState] = useState<SpeciesDistributionGridState>({ status: 'idle' });
+  const [selectedSpeciesGridId, setSelectedSpeciesGridId] = useState<string | null>(null);
+  const [hoveredSpeciesGrid, setHoveredSpeciesGrid] = useState<{
+    gridId: string;
+    inatCount: number;
+    bgisCount: number;
+    ebirdCount: number;
+    coordinates: RoutePoint;
+  } | null>(null);
+  const [isSpeciesGridLegendOpen, setIsSpeciesGridLegendOpen] = useState(true);
   const [isMapSidebarCollapsed, setIsMapSidebarCollapsed] = useState(false);
   const [speciesGridRetry, setSpeciesGridRetry] = useState(0);
   const speciesGridRequestId = useRef(0);
@@ -2095,7 +2123,7 @@ export default function MapPageClient() {
   const [are3DBuildingsEnabled, setAre3DBuildingsEnabled] = useState(true);
   const hillshadeBefore3DRef = useRef<boolean | null>(null);
   const buildingHeightScaleRef = useRef(0);
-  const [areContoursEnabled, setAreContoursEnabled] = useState(true);
+  const [areContoursEnabled, setAreContoursEnabled] = useState(false);
   const [areHabitatsEnabled, setAreHabitatsEnabled] = useState(false);
   const [protectedAreaSelection, setProtectedAreaSelection] = useState<Set<ProtectedAreaLayerId>>(
     () => new Set(),
@@ -2426,6 +2454,8 @@ export default function MapPageClient() {
   const appliedLocalizedBasemapLanguage = useRef(language);
   const handleSpeciesSelect = useCallback((species: SuggestionItem) => {
     const speciesKey = getSpeciesDistributionKey(species);
+    setSelectedSpeciesGridId(null);
+    setHoveredSpeciesGrid(null);
     setSelectedSpecies(species);
     setSpeciesGridState(isSensitiveSpecies(species.iucn)
       ? { status: 'sensitive', speciesKey }
@@ -2433,6 +2463,8 @@ export default function MapPageClient() {
   }, []);
   const clearSelectedSpecies = useCallback(() => {
     speciesGridRequestId.current += 1;
+    setSelectedSpeciesGridId(null);
+    setHoveredSpeciesGrid(null);
     setSelectedSpecies(null);
     setSpeciesGridState({ status: 'idle' });
   }, []);
@@ -2462,9 +2494,9 @@ export default function MapPageClient() {
     let active = true;
     setSpeciesGridState({ status: 'loading', speciesKey });
     void loadSpeciesDistributionGrid(selectedSpecies, controller.signal)
-      .then((data) => {
+      .then(({ data, detailsByGrid }) => {
         if (!active || requestId !== speciesGridRequestId.current) return;
-        setSpeciesGridState({ status: 'ready', speciesKey, data });
+        setSpeciesGridState({ status: 'ready', speciesKey, data, detailsByGrid });
       })
       .catch((error: unknown) => {
         if (!active || controller.signal.aborted || requestId !== speciesGridRequestId.current) return;
@@ -2485,6 +2517,17 @@ export default function MapPageClient() {
   const distributionGrid = selectedSpecies && isDistributionGridReadyForSpecies(selectedSpecies, speciesGridState)
     ? speciesGridState.data
     : null;
+  const selectedSpeciesGridFeature = selectedSpeciesGridId
+    ? distributionGrid?.features.find(({ properties }) => properties.grid_id === selectedSpeciesGridId)
+    : undefined;
+  const selectedSpeciesGridDetails: DistributionGridDetails | undefined = (
+    selectedSpeciesGridId
+    && selectedSpecies
+    && speciesGridState.status === 'ready'
+    && speciesGridState.speciesKey === getSpeciesDistributionKey(selectedSpecies)
+  )
+    ? speciesGridState.detailsByGrid[selectedSpeciesGridId]
+    : undefined;
   const isSpeciesGridLoading = Boolean(
     selectedSpecies
     && speciesGridState.status === 'loading'
@@ -3840,6 +3883,7 @@ export default function MapPageClient() {
         reuseMaps
         interactiveLayerIds={[
           ...(routeCoordinates.length > 1 ? [`planned-route-line-${activeRouteId}`] : []),
+          ...(distributionGrid?.features.length ? ['species-distribution-grid-fill'] : []),
           ...(areHabitatsEnabled
             ? HABITAT_TYPES
               .filter(({ id }) => (
@@ -3869,6 +3913,16 @@ export default function MapPageClient() {
           setIsBasemapPickerOpen(false);
           setIsTerrainPickerOpen(false);
           setIsHabitatPickerOpen(false);
+          const clickedSpeciesGrid = event.features?.find(
+            (feature) => feature.layer.id === 'species-distribution-grid-fill',
+          );
+          const clickedSpeciesGridId = clickedSpeciesGrid?.properties?.grid_id;
+          if (!isRouting && clickedSpeciesGridId !== undefined && clickedSpeciesGridId !== null) {
+            setSelectedSpeciesGridId(String(clickedSpeciesGridId));
+          } else {
+            setSelectedSpeciesGridId(null);
+          }
+          setHoveredSpeciesGrid(null);
           if (isRouting) {
             const clickedRoute = event.features?.some((feature) => feature.layer.id === `planned-route-line-${activeRouteId}`);
             if (clickedRoute && routeInsertPreview) {
@@ -3884,13 +3938,35 @@ export default function MapPageClient() {
           }
         }}
         onMoveStart={(event) => {
+          setHoveredSpeciesGrid(null);
           setHabitatHover(null);
           setProtectedAreaHover(null);
           if (event.originalEvent) setIsRoutingPanelOpen(false);
         }}
         onMouseMove={(event) => {
+          const speciesGridFeature = !isRouting && !selectedSpeciesGridId
+            ? event.features?.find((feature) => feature.layer.id === 'species-distribution-grid-fill')
+            : undefined;
+          const speciesGridId = speciesGridFeature?.properties?.grid_id;
+          if (speciesGridFeature && speciesGridId !== undefined && speciesGridId !== null) {
+            const properties = speciesGridFeature.properties ?? {};
+            setHoveredSpeciesGrid({
+              gridId: String(speciesGridId),
+              inatCount: Number(properties.inatCount ?? 0),
+              bgisCount: Number(properties.bgisCount ?? 0),
+              ebirdCount: Number(properties.ebirdCount ?? 0),
+              coordinates: [event.lngLat.lng, event.lngLat.lat],
+            });
+            setProtectedAreaHover(null);
+            setHabitatHover(null);
+            mapRef.current?.getMap().getCanvas().style.setProperty('cursor', 'pointer');
+          } else {
+            setHoveredSpeciesGrid(null);
+            mapRef.current?.getMap().getCanvas().style.removeProperty('cursor');
+          }
+
           const protectedAreaFeature = event.features?.find(
-            (feature) => feature.layer.id.startsWith('protected-area-fills-'),
+            (feature) => !speciesGridFeature && feature.layer.id.startsWith('protected-area-fills-'),
           );
           const protectedAreaLayer = protectedAreaFeature
             ? PROTECTED_AREA_LAYERS.find(
@@ -3910,9 +3986,9 @@ export default function MapPageClient() {
             setHabitatHover(null);
           } else {
             setProtectedAreaHover(null);
-            const hoveredHabitatLayerId = event.features?.find(
-              (feature) => feature.layer.id.startsWith('habitat-map-fills-'),
-            )?.layer.id;
+            const hoveredHabitatLayerId = speciesGridFeature
+              ? undefined
+              : event.features?.find((feature) => feature.layer.id.startsWith('habitat-map-fills-'))?.layer.id;
             const hoveredHabitat = HABITAT_TYPES.find(
               ({ id }) => hoveredHabitatLayerId === `habitat-map-fills-${id}`,
             );
@@ -3939,8 +4015,10 @@ export default function MapPageClient() {
         }}
         onMouseLeave={() => {
           setRouteInsertPreview(null);
+          setHoveredSpeciesGrid(null);
           setHabitatHover(null);
           setProtectedAreaHover(null);
+          mapRef.current?.getMap().getCanvas().style.removeProperty('cursor');
         }}
         onLoad={() => {
           initializeContourDemSources();
@@ -3966,18 +4044,17 @@ export default function MapPageClient() {
               type="fill"
               paint={{
                 'fill-color': [
-                  'step',
+                  'interpolate',
+                  ['linear'],
                   ['get', 'totalCount'],
-                  '#d1fae5',
-                  2,
-                  '#6ee7b7',
-                  6,
-                  '#10b981',
-                  20,
-                  '#047857',
+                  1, '#cf7fcf',
+                  3, '#c35fc3',
+                  6, '#b73fb7',
+                  12, '#ab1fab',
+                  25, '#a000a0',
                 ],
-                'fill-opacity': 0.58,
-                'fill-outline-color': '#065f46',
+                'fill-opacity': 0.85,
+                'fill-outline-color': 'rgba(0, 0, 0, 0.12)',
               }}
             />
           </Source>
@@ -4294,6 +4371,49 @@ export default function MapPageClient() {
             </div>
           </Popup>
         )}
+        {hoveredSpeciesGrid && !selectedSpeciesGridId && (
+          <Popup
+            className="habitat-tooltip-popup"
+            longitude={hoveredSpeciesGrid.coordinates[0]}
+            latitude={hoveredSpeciesGrid.coordinates[1]}
+            anchor="top-left"
+            offset={14}
+            closeButton={false}
+            closeOnClick={false}
+          >
+            <div
+              role="tooltip"
+              className="min-w-[148px] rounded-2xl border border-white/10 bg-slate-900/95 px-3.5 py-2.5 text-white shadow-xl shadow-slate-950/25 backdrop-blur-md"
+            >
+              <p className="border-b border-white/10 pb-1.5 text-xs font-bold text-emerald-300">
+                {language === 'zh' ? '網格' : 'Grid'} {hoveredSpeciesGrid.gridId}
+                <span className="ml-1.5 font-mono text-[10px] font-medium text-slate-400">
+                  (ID: {hoveredSpeciesGrid.gridId})
+                </span>
+              </p>
+              <div className="space-y-1 pt-1.5 text-xs font-semibold">
+                {hoveredSpeciesGrid.inatCount > 0 && (
+                  <p className="flex items-center justify-between gap-4 text-emerald-300">
+                    <span>iNat</span>
+                    <span>{hoveredSpeciesGrid.inatCount.toLocaleString()} {language === 'zh' ? '筆' : 'records'}</span>
+                  </p>
+                )}
+                {hoveredSpeciesGrid.bgisCount > 0 && (
+                  <p className="flex items-center justify-between gap-4 text-teal-200">
+                    <span>BGIS</span>
+                    <span>{hoveredSpeciesGrid.bgisCount.toLocaleString()} {language === 'zh' ? '筆' : 'records'}</span>
+                  </p>
+                )}
+                {hoveredSpeciesGrid.ebirdCount > 0 && (
+                  <p className="flex items-center justify-between gap-4 text-sky-300">
+                    <span>eBird</span>
+                    <span>{hoveredSpeciesGrid.ebirdCount.toLocaleString()} {language === 'zh' ? '個觀測點' : 'locations'}</span>
+                  </p>
+                )}
+              </div>
+            </div>
+          </Popup>
+        )}
         <NavigationControl position="bottom-right" showCompass showZoom={false} visualizePitch />
         <LiveLocationControl
           language={language}
@@ -4357,6 +4477,213 @@ export default function MapPageClient() {
         )}
         <ScaleControl position="bottom-left" />
       </Map>
+      {selectedSpeciesGridFeature && selectedSpecies && (
+        <aside
+          aria-label={language === 'zh' ? '網格觀測紀錄' : 'Grid observation details'}
+          className="pointer-events-auto absolute inset-y-4 right-3 z-40 flex w-[calc(100%_-_24px)] max-w-[25rem] flex-col overflow-hidden rounded-3xl border border-white/80 bg-white shadow-2xl shadow-slate-950/25 sm:right-4"
+        >
+          <header className="flex shrink-0 items-center justify-between gap-3 bg-emerald-800 px-4 py-4 text-white sm:px-5">
+            <div className="min-w-0">
+              <h2 className="flex items-center gap-2 text-base font-extrabold tracking-tight sm:text-lg">
+                <MapPin className="h-4 w-4 shrink-0 text-emerald-300" aria-hidden="true" />
+                {language === 'zh' ? '網格' : 'Grid'} {selectedSpeciesGridFeature.properties.grid_id}
+                <span className="truncate text-[10px] font-medium text-emerald-200">
+                  (ID: {selectedSpeciesGridFeature.properties.grid_id})
+                </span>
+              </h2>
+              <p className="mt-1 text-[11px] font-medium text-emerald-100 sm:text-xs">
+                {[
+                  selectedSpeciesGridFeature.properties.inatCount > 0
+                    ? `iNat: ${selectedSpeciesGridFeature.properties.inatCount.toLocaleString()} ${language === 'zh' ? '筆' : 'records'}`
+                    : null,
+                  selectedSpeciesGridFeature.properties.bgisCount > 0
+                    ? `BGIS: ${selectedSpeciesGridFeature.properties.bgisCount.toLocaleString()} ${language === 'zh' ? '筆' : 'records'}`
+                    : null,
+                  selectedSpeciesGridFeature.properties.ebirdCount > 0
+                    ? `eBird: ${selectedSpeciesGridFeature.properties.ebirdCount.toLocaleString()} ${language === 'zh' ? '個觀測點' : 'locations'}`
+                    : null,
+                ].filter(Boolean).join(' | ') || (language === 'zh' ? '沒有觀測記錄' : 'No records')}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedSpeciesGridId(null)}
+              aria-label={language === 'zh' ? '關閉網格資料' : 'Close grid details'}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white motion-reduce:transition-none"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </header>
+
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
+            {selectedSpeciesGridFeature.properties.bgisCount > 0 && (
+              <section className="rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5 shadow-sm">
+                <h3 className="flex items-center gap-2 border-b border-slate-200/80 pb-2 text-xs font-bold text-slate-800">
+                  <Building2 className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                  BGIS / HKBIH
+                </h3>
+                <div className="mt-2 space-y-2">
+                  {(selectedSpeciesGridDetails?.bgisDataset ?? []).filter(({ count }) => count > 0).length > 0
+                    ? (selectedSpeciesGridDetails?.bgisDataset ?? [])
+                      .filter(({ count }) => count > 0)
+                      .map((dataset) => (
+                        <div
+                          key={dataset.datasetID}
+                          className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-white px-3 py-2.5 text-[11px] text-slate-700 shadow-sm"
+                        >
+                          <span className="min-w-0 font-semibold text-slate-800">
+                            {BGIS_DATASETS[dataset.datasetID]?.[language === 'zh' ? 'zh' : 'en']
+                              ?? `Dataset ${dataset.datasetID}`}
+                          </span>
+                          <span className="shrink-0 rounded-lg bg-emerald-50 px-2 py-1 font-bold text-emerald-800">
+                            {dataset.count.toLocaleString()} {language === 'zh' ? '筆' : 'records'}
+                          </span>
+                        </div>
+                      ))
+                    : (
+                      <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-white px-3 py-2.5 text-[11px]">
+                        <span className="font-semibold text-slate-800">
+                          {language === 'zh' ? '香港生物數據庫' : 'Hong Kong Biodiversity Database'}
+                        </span>
+                        <span className="rounded-lg bg-emerald-50 px-2 py-1 font-bold text-emerald-800">
+                          {selectedSpeciesGridFeature.properties.bgisCount.toLocaleString()} {language === 'zh' ? '筆' : 'records'}
+                        </span>
+                      </div>
+                    )}
+                </div>
+              </section>
+            )}
+
+            {selectedSpeciesGridFeature.properties.inatCount > 0 && (
+              <section>
+                <h3 className="mb-2 flex items-center gap-2 px-1 text-xs font-bold text-slate-800">
+                  <Camera className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                  {language === 'zh' ? 'iNaturalist 研究級數據' : 'iNaturalist Research Grade'}
+                </h3>
+                <div className="space-y-2.5">
+                  {(selectedSpeciesGridDetails?.observations ?? []).slice(0, 20).map((observation) => {
+                    const photoUrl = observation.photos[0]?.url;
+                    const observerName = observation.user.name || observation.user.login;
+                    return (
+                      <article
+                        key={observation.id}
+                        className="flex gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm"
+                      >
+                        {photoUrl ? (
+                          <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-slate-200/60 bg-slate-100">
+                            <Image
+                              src={getInatPhotoUrl(photoUrl)}
+                              alt={language === 'zh' ? '觀察紀錄照片' : 'Observation photo'}
+                              fill
+                              sizes="64px"
+                              unoptimized
+                              className="object-cover"
+                            />
+                          </div>
+                        ) : (
+                          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-400">
+                            <Camera className="h-5 w-5" aria-hidden="true" />
+                          </div>
+                        )}
+                        <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
+                          <p className="truncate text-xs font-bold text-slate-800">
+                            {language === 'zh' ? '觀察者' : 'Observer'}: {observerName}
+                          </p>
+                          <p className="flex items-center gap-1 text-[10px] font-medium text-slate-500">
+                            <Calendar className="h-3 w-3" aria-hidden="true" />
+                            {observation.observed_on_details.date || (language === 'zh' ? '日期不詳' : 'Date unknown')}
+                          </p>
+                          <a
+                            href={observation.uri}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 hover:text-emerald-900 hover:underline"
+                          >
+                            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                            {language === 'zh' ? '查看詳情' : 'View details'}
+                          </a>
+                        </div>
+                      </article>
+                    );
+                  })}
+                  {(selectedSpeciesGridDetails?.observations.length ?? 0) > 20 && (
+                    <p className="px-1 text-[11px] text-slate-500">
+                      {language === 'zh'
+                        ? `顯示 20 筆，共 ${selectedSpeciesGridDetails?.observations.length.toLocaleString()} 筆`
+                        : `Showing 20 of ${selectedSpeciesGridDetails?.observations.length.toLocaleString()} records`}
+                    </p>
+                  )}
+                </div>
+              </section>
+            )}
+
+            {selectedSpeciesGridFeature.properties.ebirdCount > 0 && (
+              <section className="rounded-2xl border border-sky-100 bg-sky-50/70 p-3.5">
+                <h3 className="text-xs font-bold text-sky-950">
+                  eBird {language === 'zh' ? '觀測點' : 'locations'}
+                </h3>
+                <p className="mt-1 text-sm font-bold text-sky-800">
+                  {selectedSpeciesGridFeature.properties.ebirdCount.toLocaleString()} {language === 'zh' ? '個觀測點' : 'locations'}
+                </p>
+                {selectedSpecies.ebird_species_code && (
+                  <a
+                    href={`https://ebird.org/species/${selectedSpecies.ebird_species_code}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-sky-800 hover:underline"
+                  >
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    {language === 'zh' ? '查看 eBird 物種頁面' : 'View species on eBird'}
+                  </a>
+                )}
+              </section>
+            )}
+          </div>
+        </aside>
+      )}
+
+      {distributionGrid && distributionGrid.features.length > 0 && (
+        <section
+          aria-label={language === 'zh' ? '物種分布圖例' : 'Species distribution legend'}
+          className="pointer-events-auto absolute bottom-[4.5rem] left-3 z-30 min-w-40 overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg shadow-slate-900/10 backdrop-blur-md"
+        >
+          <button
+            type="button"
+            aria-expanded={isSpeciesGridLegendOpen}
+            aria-controls="map-species-grid-legend"
+            onClick={() => setIsSpeciesGridLegendOpen((open) => !open)}
+            className="flex min-h-10 w-full items-center justify-between gap-4 px-3 text-xs font-bold text-slate-800 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 motion-reduce:transition-none"
+          >
+            <span className="flex items-center gap-2">
+              <Layers className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+              {language === 'zh' ? '物種網格分布' : 'Species grid'}
+            </span>
+            {isSpeciesGridLegendOpen
+              ? <ChevronDown className="h-4 w-4 text-slate-500" aria-hidden="true" />
+              : <ChevronUp className="h-4 w-4 text-slate-500" aria-hidden="true" />}
+          </button>
+          {isSpeciesGridLegendOpen && (
+            <div id="map-species-grid-legend" className="space-y-2 border-t border-slate-100 px-3 py-2.5">
+              {[
+                { color: '#cf7fcf', label: '1' },
+                { color: '#c35fc3', label: '3' },
+                { color: '#b73fb7', label: '6' },
+                { color: '#ab1fab', label: '12' },
+                { color: '#a000a0', label: '25+' },
+              ].map(({ color, label }) => (
+                <div key={label} className="flex items-center gap-2 text-[11px] font-medium text-slate-600">
+                  <span
+                    aria-hidden="true"
+                    className="h-3.5 w-3.5 rounded-sm border border-slate-900/10"
+                    style={{ backgroundColor: color, opacity: 0.85 }}
+                  />
+                  <span>{label} {language === 'zh' ? '筆記錄' : 'records'}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
       <MapPageSidebar
         selectedSpecies={selectedSpecies}
         gridState={speciesGridState}
@@ -4672,7 +4999,7 @@ export default function MapPageClient() {
         </span>
       )}
 
-      <div className="absolute right-2.5 top-[4.25rem] z-20 flex flex-col gap-2">
+      <div className="absolute right-2.5 top-3 z-20 flex flex-col gap-2">
         <div className="relative">
         <button
           type="button"

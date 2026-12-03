@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import { useState, useEffect, useRef, useSyncExternalStore } from 'react';
-import { ArrowLeft, Menu, X, User, LogOut, Settings, Globe, Camera } from 'lucide-react';
+import { Menu, X, User, LogOut, Settings, Globe, Camera } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { motion } from 'framer-motion';
@@ -185,16 +185,6 @@ export default function Header({ isHomePage: propIsHomePage }: HeaderProps = {})
           : '-translate-y-40 opacity-0 pointer-events-none'}
     `}
     >
-      {isMapPage && (
-        <Link
-          href="/"
-          onClick={() => toggleExpand(false)}
-          aria-label={language === 'zh' ? '返回主頁' : 'Back to home'}
-          className="pointer-events-auto absolute right-2.5 top-0 z-[70] flex h-11 w-11 items-center justify-center rounded-full border border-white/80 bg-white/95 text-slate-700 shadow-lg backdrop-blur transition hover:bg-white"
-        >
-          <ArrowLeft className="h-5 w-5" />
-        </Link>
-      )}
       {!isMapPage && <nav className={`
         max-w-[1920px] mx-auto rounded-[2rem]
         ${isHeaderTransparent ? 'bg-transparent border-transparent shadow-none' : 'glass-header bg-white/90 backdrop-blur-xl border-slate-100 shadow-2xl shadow-slate-200/50'}

@@ -4,6 +4,7 @@ import type { SuggestionItem } from '../app/api/species/suggest/route';
 import type { InatObservation } from './inaturalist';
 import {
   aggregateDistributionGrid,
+  aggregateDistributionGridWithDetails,
   getSpeciesDistributionKey,
   isDistributionGridReadyForSpecies,
   isSensitiveSpecies,
@@ -73,7 +74,23 @@ test('aggregates only public, accurate, non-threatened observations with normali
     status: 'ready',
     speciesKey: getSpeciesDistributionKey(species),
     data: result,
+    detailsByGrid: {},
   }), true);
+
+  const detailedResult = aggregateDistributionGridWithDetails(
+    grid,
+    [observation(1, '0.5,0.5'), observation(2, '0.5,0.5', { obscured: true })],
+    [{
+      no: 42,
+      count: 3,
+      dataset: [{ datasetID: 62, count: 3, refs: {}, datapoints: [] }],
+    }],
+    {},
+  );
+  assert.deepEqual(detailedResult.detailsByGrid['42'], {
+    observations: [observation(1, '0.5,0.5')],
+    bgisDataset: [{ datasetID: 62, count: 3 }],
+  });
 });
 
 test('does not expose a ready grid for a sensitive or different selected species', () => {
@@ -99,6 +116,7 @@ test('does not expose a ready grid for a sensitive or different selected species
     status: 'ready' as const,
     speciesKey: getSpeciesDistributionKey(otherSpecies),
     data: aggregateDistributionGrid(grid, [], [], {}),
+    detailsByGrid: {},
   };
 
   assert.equal(isSensitiveSpecies(sensitive.iucn), true);

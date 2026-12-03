@@ -2,7 +2,7 @@ import { fetchBgisSpeciesList } from './bgis';
 import { fetchEbirdGridSummary } from './ebird';
 import { fetchAllInatObservations } from './inaturalist';
 import {
-  aggregateDistributionGrid,
+  aggregateDistributionGridWithDetails,
   isSensitiveSpecies,
   parseDistributionGrid,
   type GridSpeciesSelection,
@@ -35,7 +35,7 @@ export async function loadSpeciesDistributionGrid(
     throw new Error(`Distribution grid request failed (${gridResponse.status})`);
   }
 
-  return aggregateDistributionGrid(
+  return aggregateDistributionGridWithDetails(
     parseDistributionGrid(await gridResponse.json() as unknown),
     observations,
     bgisRecords,

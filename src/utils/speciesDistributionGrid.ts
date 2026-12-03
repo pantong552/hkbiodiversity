@@ -24,6 +24,16 @@ export interface DistributionGridProperties {
   totalCount: number;
 }
 
+export interface DistributionGridDetails {
+  observations: InatObservation[];
+  bgisDataset: { datasetID: number; count: number }[];
+}
+
+export interface DistributionGridAggregation {
+  data: DistributionGridCollection;
+  detailsByGrid: Record<string, DistributionGridDetails>;
+}
+
 type GridGeometry = Polygon | MultiPolygon;
 type DistributionGridFeature = Feature<GridGeometry, DistributionGridProperties>;
 export type DistributionGridCollection = FeatureCollection<GridGeometry, DistributionGridProperties>;
@@ -32,7 +42,12 @@ type SourceGridFeature = Feature<GridGeometry, { grid_id?: string | number; grid
 export type SpeciesDistributionGridState =
   | { status: 'idle' }
   | { status: 'loading'; speciesKey: string }
-  | { status: 'ready'; speciesKey: string; data: DistributionGridCollection }
+  | {
+    status: 'ready';
+    speciesKey: string;
+    data: DistributionGridCollection;
+    detailsByGrid: Record<string, DistributionGridDetails>;
+  }
   | { status: 'sensitive'; speciesKey: string }
   | { status: 'error'; speciesKey: string; message: string };
 
@@ -155,32 +170,41 @@ function getEbirdGridCounts(value: Record<string, number> | string | null | unde
   return counts;
 }
 
-export function aggregateDistributionGrid(
+export function aggregateDistributionGridWithDetails(
   grid: FeatureCollection<GridGeometry, SourceGridFeature['properties']>,
   observations: InatObservation[],
   bgisRecords: BgisGridRecord[],
   ebirdGridJson: Record<string, number> | string | null | undefined,
-): DistributionGridCollection {
+): DistributionGridAggregation {
   const inatPoints = observations.flatMap((observation) => {
     const point = getInatPoint(observation);
     return point ? [point] : [];
   });
-  const bgisCounts = new Map<string, number>();
+  const bgisByGrid = new Map<string, BgisGridRecord>();
   for (const record of bgisRecords) {
     const gridId = normalizeGridId(record.no);
     if (gridId && Number.isFinite(record.count) && record.count > 0) {
-      bgisCounts.set(gridId, (bgisCounts.get(gridId) || 0) + record.count);
+      const current = bgisByGrid.get(gridId);
+      if (current) {
+        current.count += record.count;
+        current.dataset.push(...record.dataset);
+      } else {
+        bgisByGrid.set(gridId, { ...record, dataset: [...record.dataset] });
+      }
     }
   }
   const ebirdCounts = getEbirdGridCounts(ebirdGridJson);
   const features: DistributionGridFeature[] = [];
+  const detailsByGrid: Record<string, DistributionGridDetails> = {};
 
   grid.features.forEach((sourceFeature, index) => {
     const sourceProperties = sourceFeature.properties || {};
     const gridId = normalizeGridId(sourceProperties.grid_no ?? sourceProperties.grid_id)
       || String(index + 1);
-    const inatCount = inatPoints.filter((point) => turf.booleanPointInPolygon(point, sourceFeature)).length;
-    const bgisCount = bgisCounts.get(gridId) || 0;
+    const pointsInGrid = inatPoints.filter((point) => turf.booleanPointInPolygon(point, sourceFeature));
+    const inatCount = pointsInGrid.length;
+    const bgisRecord = bgisByGrid.get(gridId);
+    const bgisCount = bgisRecord?.count || 0;
     const ebirdCount = ebirdCounts[gridId] || 0;
     const totalCount = inatCount + bgisCount + ebirdCount;
 
@@ -197,7 +221,23 @@ export function aggregateDistributionGrid(
         totalCount,
       },
     });
+    detailsByGrid[gridId] = {
+      observations: pointsInGrid.map((point) => point.properties),
+      bgisDataset: bgisRecord?.dataset.map(({ datasetID, count }) => ({ datasetID, count })) || [],
+    };
   });
 
-  return { type: 'FeatureCollection', features };
+  return {
+    data: { type: 'FeatureCollection', features },
+    detailsByGrid,
+  };
+}
+
+export function aggregateDistributionGrid(
+  grid: FeatureCollection<GridGeometry, SourceGridFeature['properties']>,
+  observations: InatObservation[],
+  bgisRecords: BgisGridRecord[],
+  ebirdGridJson: Record<string, number> | string | null | undefined,
+): DistributionGridCollection {
+  return aggregateDistributionGridWithDetails(grid, observations, bgisRecords, ebirdGridJson).data;
 }
