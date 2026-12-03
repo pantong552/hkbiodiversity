@@ -4361,7 +4361,20 @@ export default function MapPageClient() {
                   25, layer.colors[4],
                 ],
                 'fill-opacity': 0.62,
-                'fill-outline-color': layer.colors[4],
+              }}
+            />
+            <Layer
+              id={`${layer.layerId}-outline`}
+              type="line"
+              layout={{
+                visibility: layer.visible ? 'visible' : 'none',
+                'line-join': 'round',
+                'line-cap': 'round',
+              }}
+              paint={{
+                'line-color': layer.colors[4],
+                'line-opacity': 0.9,
+                'line-width': is3DModeEnabled ? 1.4 : 1,
               }}
             />
           </Source>
