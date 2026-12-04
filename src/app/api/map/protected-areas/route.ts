@@ -108,7 +108,26 @@ export async function GET(request: Request) {
       throw new Error(`BGIS returned invalid polygon GeoJSON for ${layer.id}`);
     }
 
-    return new Response(JSON.stringify(collection), {
+    let responseCollection = collection;
+    if (layer.id === 'country-parks' || layer.id === 'special-areas') {
+      if (!collection.features.every((feature) => (
+        typeof feature.properties?.CP_En === 'string'
+      ))) {
+        throw new Error(`BGIS returned unclassified country park features for ${layer.id}`);
+      }
+
+      responseCollection = {
+        ...collection,
+        features: collection.features.filter((feature) => {
+          const englishName = feature.properties?.CP_En;
+          const isSpecialArea = typeof englishName === 'string'
+            && englishName.toUpperCase().includes('SPECIAL AREA');
+          return layer.id === 'special-areas' ? isSpecialArea : !isSpecialArea;
+        }),
+      };
+    }
+
+    return new Response(JSON.stringify(responseCollection), {
       headers: {
         'Content-Type': 'application/geo+json; charset=utf-8',
         'Cache-Control': 'public, max-age=1800, s-maxage=3600',

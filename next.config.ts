@@ -52,6 +52,23 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        source: '/data/conservation-layers/simplified-5m/compressed/:path*',
+        headers: [
+          {
+            key: 'Content-Type',
+            value: 'application/geo+json; charset=utf-8',
+          },
+          {
+            key: 'Content-Encoding',
+            value: 'br',
+          },
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=86400',
+          },
+        ],
+      },
+      {
         source: '/cloudinary/:path*',
         headers: [
           {

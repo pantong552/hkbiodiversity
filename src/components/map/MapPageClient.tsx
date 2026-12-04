@@ -236,80 +236,12 @@ function getInatPhotoUrl(url: string): string {
   return squareUrl;
 }
 const habitatFeatureKeyCache = new WeakMap<object, string>();
-const PROTECTED_AREA_SIMPLIFICATION_TOLERANCE_METERS = 5;
-const PROTECTED_AREA_SIMPLIFICATION_MAX_AREA_CHANGE = 0.05;
-const PROTECTED_AREA_MIN_QUERY_TOLERANCE_METERS = 2;
-const PROTECTED_AREA_MAX_QUERY_TOLERANCE_METERS = 250;
-const PROTECTED_AREA_FULL_LAYER_MAX_ZOOM = 9.5;
-const PROTECTED_AREA_FULL_LAYER_TOLERANCE_METERS = 100;
-const PROTECTED_AREA_VIEW_CACHE_SIZE = 4;
 const PROTECTED_AREA_CORNER_RADIUS_METERS = 60;
 const PROTECTED_AREA_CORNER_MAX_EDGE_RATIO = 0.35;
 const PROTECTED_AREA_CORNER_MIN_TURN_RADIANS = Math.PI / 18;
 const PROTECTED_AREA_CORNER_CURVE_SEGMENTS = 6;
 type ProtectedAreaGeometry = Polygon | MultiPolygon;
 type ProtectedAreaCollection = FeatureCollection<ProtectedAreaGeometry>;
-type ProtectedAreaMapQuery = {
-  scope: 'all' | 'view';
-  bbox: [number, number, number, number] | null;
-  toleranceMeters: number;
-  key: string;
-};
-
-function getProtectedAreaMapQuery(map: MapLibreMap): ProtectedAreaMapQuery | null {
-  const zoom = map.getZoom();
-  if (zoom <= PROTECTED_AREA_FULL_LAYER_MAX_ZOOM) {
-    return {
-      scope: 'all',
-      bbox: null,
-      toleranceMeters: PROTECTED_AREA_FULL_LAYER_TOLERANCE_METERS,
-      key: 'all',
-    };
-  }
-
-  const bounds = map.getBounds();
-  const west = Math.max(-180, bounds.getWest());
-  const south = Math.max(-90, bounds.getSouth());
-  const east = Math.min(180, bounds.getEast());
-  const north = Math.min(90, bounds.getNorth());
-  if (west >= east || south >= north) return null;
-
-  const latitude = map.getCenter().lat * Math.PI / 180;
-  const metersPerPixel = 78271.51696402048 * Math.cos(latitude) / (2 ** zoom);
-  const toleranceMeters = Math.max(
-    PROTECTED_AREA_MIN_QUERY_TOLERANCE_METERS,
-    Math.min(PROTECTED_AREA_MAX_QUERY_TOLERANCE_METERS, Math.round(metersPerPixel)),
-  );
-  const tileZoom = Math.floor(zoom);
-  const tileCount = 2 ** tileZoom;
-  const longitudeToTileX = (longitude: number) => ((longitude + 180) / 360) * tileCount;
-  const latitudeToTileY = (value: number) => {
-    const clampedLatitude = Math.max(-85.05112878, Math.min(85.05112878, value));
-    const radians = clampedLatitude * Math.PI / 180;
-    return ((1 - Math.asinh(Math.tan(radians)) / Math.PI) / 2) * tileCount;
-  };
-  const minTileX = Math.floor(longitudeToTileX(west));
-  const maxTileX = Math.ceil(longitudeToTileX(east)) - 1;
-  const minTileY = Math.floor(latitudeToTileY(north));
-  const maxTileY = Math.ceil(latitudeToTileY(south)) - 1;
-  const tileXToLongitude = (x: number) => (x / tileCount) * 360 - 180;
-  const tileYToLatitude = (y: number) => (
-    Math.atan(Math.sinh(Math.PI * (1 - 2 * y / tileCount))) * 180 / Math.PI
-  );
-  const bbox: [number, number, number, number] = [
-    tileXToLongitude(minTileX),
-    tileYToLatitude(maxTileY + 1),
-    tileXToLongitude(maxTileX + 1),
-    tileYToLatitude(minTileY),
-  ];
-
-  return {
-    scope: 'view',
-    bbox,
-    toleranceMeters,
-    key: `${tileZoom}:${minTileX}:${minTileY}:${maxTileX}:${maxTileY}:${toleranceMeters}`,
-  };
-}
 
 function projectToHk1980(longitude: number, latitude: number) {
   const [easting, northing] = proj4(WGS84_PROJECTION, HK1980_PROJECTION, [longitude, latitude]);
@@ -467,164 +399,6 @@ function isProtectedAreaFeatureCollection(value: unknown): value is ProtectedAre
     ));
 }
 
-type ProjectedPosition = ReturnType<typeof projectToHk1980>;
-
-function getSquaredDistanceToSegment(
-  point: ProjectedPosition,
-  start: ProjectedPosition,
-  end: ProjectedPosition,
-) {
-  const deltaX = end.easting - start.easting;
-  const deltaY = end.northing - start.northing;
-  const segmentLengthSquared = deltaX * deltaX + deltaY * deltaY;
-  if (segmentLengthSquared === 0) {
-    const pointDeltaX = point.easting - start.easting;
-    const pointDeltaY = point.northing - start.northing;
-    return pointDeltaX * pointDeltaX + pointDeltaY * pointDeltaY;
-  }
-
-  const fraction = Math.max(0, Math.min(
-    1,
-    ((point.easting - start.easting) * deltaX
-      + (point.northing - start.northing) * deltaY) / segmentLengthSquared,
-  ));
-  const nearestEasting = start.easting + fraction * deltaX;
-  const nearestNorthing = start.northing + fraction * deltaY;
-  const pointDeltaX = point.easting - nearestEasting;
-  const pointDeltaY = point.northing - nearestNorthing;
-  return pointDeltaX * pointDeltaX + pointDeltaY * pointDeltaY;
-}
-
-function simplifyProjectedPath(points: ProjectedPosition[], toleranceMeters: number) {
-  if (points.length <= 2) return points.map((_, index) => index);
-
-  const kept = new Uint8Array(points.length);
-  kept[0] = 1;
-  kept[points.length - 1] = 1;
-  const stack: [number, number][] = [[0, points.length - 1]];
-  const toleranceSquared = toleranceMeters * toleranceMeters;
-  while (stack.length > 0) {
-    const [startIndex, endIndex] = stack.pop()!;
-    let furthestIndex = -1;
-    let furthestDistanceSquared = toleranceSquared;
-    for (let index = startIndex + 1; index < endIndex; index += 1) {
-      const distanceSquared = getSquaredDistanceToSegment(
-        points[index],
-        points[startIndex],
-        points[endIndex],
-      );
-      if (distanceSquared > furthestDistanceSquared) {
-        furthestDistanceSquared = distanceSquared;
-        furthestIndex = index;
-      }
-    }
-
-    if (furthestIndex !== -1) {
-      kept[furthestIndex] = 1;
-      stack.push([startIndex, furthestIndex], [furthestIndex, endIndex]);
-    }
-  }
-
-  return Array.from(kept, (isKept, index) => (isKept ? index : -1))
-    .filter((index) => index !== -1);
-}
-
-function getSignedRingArea(points: ProjectedPosition[]) {
-  return points.reduce((area, point, index) => {
-    const next = points[(index + 1) % points.length];
-    return area + point.easting * next.northing - next.easting * point.northing;
-  }, 0) / 2;
-}
-
-function simplifyProtectedAreaRing(coordinates: Position[]): Position[] {
-  const firstPosition = coordinates[0];
-  const lastPosition = coordinates.at(-1);
-  const isClosed = firstPosition !== undefined
-    && lastPosition !== undefined
-    && firstPosition[0] === lastPosition[0]
-    && firstPosition[1] === lastPosition[1];
-  const ring = isClosed ? coordinates.slice(0, -1) : coordinates;
-  if (ring.length < 4) return coordinates;
-
-  const projectedRing = ring.map((position) => projectToHk1980(position[0], position[1]));
-  let splitIndex = 1;
-  let farthestDistanceSquared = 0;
-  for (let index = 1; index < projectedRing.length; index += 1) {
-    const deltaEasting = projectedRing[index].easting - projectedRing[0].easting;
-    const deltaNorthing = projectedRing[index].northing - projectedRing[0].northing;
-    const distanceSquared = deltaEasting * deltaEasting + deltaNorthing * deltaNorthing;
-    if (distanceSquared > farthestDistanceSquared) {
-      farthestDistanceSquared = distanceSquared;
-      splitIndex = index;
-    }
-  }
-
-  const secondArcIndices = [
-    ...Array.from(
-      { length: ring.length - splitIndex },
-      (_, index) => splitIndex + index,
-    ),
-    0,
-  ];
-  const simplifiedIndices = [
-    ...simplifyProjectedPath(
-      projectedRing.slice(0, splitIndex + 1),
-      PROTECTED_AREA_SIMPLIFICATION_TOLERANCE_METERS,
-    ),
-    ...simplifyProjectedPath(
-      secondArcIndices.map((index) => projectedRing[index]),
-      PROTECTED_AREA_SIMPLIFICATION_TOLERANCE_METERS,
-    )
-      .slice(1, -1)
-      .map((index) => secondArcIndices[index]),
-  ];
-  if (simplifiedIndices.length < 3) return coordinates;
-
-  const originalArea = getSignedRingArea(projectedRing);
-  const simplifiedArea = getSignedRingArea(
-    simplifiedIndices.map((index) => projectedRing[index]),
-  );
-  if (
-    Math.abs(originalArea) < 1
-    || Math.sign(originalArea) !== Math.sign(simplifiedArea)
-    || Math.abs(simplifiedArea - originalArea) / Math.abs(originalArea)
-      > PROTECTED_AREA_SIMPLIFICATION_MAX_AREA_CHANGE
-  ) {
-    return coordinates;
-  }
-
-  const simplifiedRing = simplifiedIndices.map((index) => ring[index]);
-  return [...simplifiedRing, [...simplifiedRing[0]]];
-}
-
-function simplifyProtectedAreaCollection(collection: ProtectedAreaCollection): ProtectedAreaCollection {
-  return {
-    ...collection,
-    features: collection.features.map((feature) => {
-      const { geometry } = feature;
-      if (geometry.type === 'Polygon') {
-        return {
-          ...feature,
-          geometry: {
-            ...geometry,
-            coordinates: geometry.coordinates.map(simplifyProtectedAreaRing),
-          },
-        };
-      }
-
-      return {
-        ...feature,
-        geometry: {
-          ...geometry,
-          coordinates: geometry.coordinates.map((polygon) => (
-            polygon.map(simplifyProtectedAreaRing)
-          )),
-        },
-      };
-    }),
-  };
-}
-
 function interpolatePosition(start: Position, end: Position, fraction: number): Position {
   return start.map((coordinate, index) => (
     coordinate + ((end[index] ?? coordinate) - coordinate) * fraction
@@ -717,8 +491,9 @@ function smoothProtectedAreaRing(coordinates: Position[]): Position[] {
   return [...smoothedRing, [...smoothedRing[0]]];
 }
 
-function smoothProtectedAreaCollection(collection: ProtectedAreaCollection): ProtectedAreaCollection {
-  // Smooth only the rendered geometry; the API continues to return official boundaries.
+function smoothProtectedAreaCollection(
+  collection: ProtectedAreaCollection,
+): ProtectedAreaCollection {
   return {
     ...collection,
     features: collection.features.map((feature) => {
@@ -2358,12 +2133,6 @@ export default function MapPageClient() {
   const protectedAreaFullDataRef = useRef<
     Partial<Record<ProtectedAreaLayerId, FeatureCollection>>
   >({});
-  const protectedAreaViewCacheRef = useRef<
-    Partial<Record<ProtectedAreaLayerId, {
-      entries: Record<string, FeatureCollection>;
-      keys: string[];
-    }>>
-  >({});
   const protectedAreaRequestControllersRef = useRef<
     Partial<Record<ProtectedAreaLayerId, AbortController>>
   >({});
@@ -2421,9 +2190,8 @@ export default function MapPageClient() {
   const isGlaZoomedIn = mapZoom >= GLA_LAYER_MIN_ZOOM;
   const loadProtectedArea = useCallback((
     layer: (typeof PROTECTED_AREA_LAYERS)[number],
-    query: ProtectedAreaMapQuery,
   ) => {
-    const requestKey = `${query.scope}:${query.key}`;
+    const requestKey = 'local';
     const activeController = protectedAreaRequestControllersRef.current[layer.id];
     if (
       activeController
@@ -2438,16 +2206,8 @@ export default function MapPageClient() {
       setProtectedAreaData(nextData);
     };
     const fullData = protectedAreaFullDataRef.current[layer.id];
-    if (query.scope === 'all' && fullData) {
+    if (fullData) {
       updateLayerData(fullData);
-      return;
-    }
-
-    const cachedView = protectedAreaViewCacheRef.current[layer.id];
-    const cachedData = query.scope === 'view' ? cachedView?.entries[query.key] : undefined;
-    if (cachedData && cachedView) {
-      cachedView.keys = [...cachedView.keys.filter((key) => key !== query.key), query.key];
-      updateLayerData(cachedData);
       return;
     }
 
@@ -2463,45 +2223,27 @@ export default function MapPageClient() {
 
     void (async () => {
       try {
-        const params = new URLSearchParams({
-          layer: layer.id,
-          scope: query.scope,
-          tolerance: String(query.toleranceMeters),
-        });
-        if (query.bbox) params.set('bbox', query.bbox.join(','));
-        const response = await fetch(`/api/map/protected-areas?${params}`, {
-          signal: controller.signal,
-        });
+        const response = await fetch(
+          `/data/conservation-layers/simplified-5m/compressed/${layer.id}.geojson.br`,
+          {
+            signal: controller.signal,
+          },
+        );
         if (!response.ok) {
-          throw new Error(`Protected-area GeoJSON request failed (${response.status})`);
+          throw new Error(`Local protected-area GeoJSON request failed (${response.status})`);
         }
         const collection: unknown = await response.json();
         if (!isProtectedAreaFeatureCollection(collection)) {
-          throw new Error(`Invalid protected-area GeoJSON returned for ${layer.id}`);
+          throw new Error(`Invalid local protected-area GeoJSON for ${layer.id}`);
         }
 
-        const simplifiedCollection = simplifyProtectedAreaCollection(collection);
-        const smoothedCollection = smoothProtectedAreaCollection(simplifiedCollection);
         if (
           controller.signal.aborted
           || protectedAreaRequestControllersRef.current[layer.id] !== controller
         ) return;
 
-        if (query.scope === 'all') {
-          protectedAreaFullDataRef.current[layer.id] = smoothedCollection;
-        } else {
-          const cache = protectedAreaViewCacheRef.current[layer.id] ?? {
-            entries: {},
-            keys: [],
-          };
-          cache.entries[query.key] = smoothedCollection;
-          cache.keys = [...cache.keys.filter((key) => key !== query.key), query.key];
-          while (cache.keys.length > PROTECTED_AREA_VIEW_CACHE_SIZE) {
-            const oldestKey = cache.keys.shift();
-            if (oldestKey) delete cache.entries[oldestKey];
-          }
-          protectedAreaViewCacheRef.current[layer.id] = cache;
-        }
+        const smoothedCollection = smoothProtectedAreaCollection(collection);
+        protectedAreaFullDataRef.current[layer.id] = smoothedCollection;
         updateLayerData(smoothedCollection);
       } catch (error) {
         if (!controller.signal.aborted) {
@@ -2526,34 +2268,16 @@ export default function MapPageClient() {
   }, [protectedAreaSelection]);
 
   useEffect(() => {
-    const map = mapReady ? mapRef.current?.getMap() : null;
-    if (!map) return;
-
     const requestControllers = protectedAreaRequestControllersRef.current;
-    let moveEndTimeout: number | null = null;
-    const updateProtectedAreas = () => {
-      const query = getProtectedAreaMapQuery(map);
-      if (!query) return;
-
+    if (mapReady) {
       for (const layer of PROTECTED_AREA_LAYERS) {
         if (protectedAreaSelectionRef.current.has(layer.id)) {
-          loadProtectedArea(layer, query);
+          loadProtectedArea(layer);
         }
       }
-    };
-    const scheduleProtectedAreaUpdate = () => {
-      if (moveEndTimeout !== null) window.clearTimeout(moveEndTimeout);
-      moveEndTimeout = window.setTimeout(() => {
-        moveEndTimeout = null;
-        updateProtectedAreas();
-      }, 200);
-    };
+    }
 
-    updateProtectedAreas();
-    map.on('moveend', scheduleProtectedAreaUpdate);
     return () => {
-      map.off('moveend', scheduleProtectedAreaUpdate);
-      if (moveEndTimeout !== null) window.clearTimeout(moveEndTimeout);
       for (const layer of PROTECTED_AREA_LAYERS) {
         requestControllers[layer.id]?.abort();
       }
@@ -2573,12 +2297,10 @@ export default function MapPageClient() {
       }
     }
 
-    const map = mapReady ? mapRef.current?.getMap() : null;
-    const query = map ? getProtectedAreaMapQuery(map) : null;
-    if (!query) return;
+    if (!mapReady) return;
 
     for (const layer of newlySelectedLayers) {
-      loadProtectedArea(layer, query);
+      loadProtectedArea(layer);
     }
   }, [loadProtectedArea, mapReady, protectedAreaSelection]);
   const [demSourceId, setDemSourceId] = useState<DemSourceId>('mapterhorn');
@@ -5971,8 +5693,8 @@ export default function MapPageClient() {
                       icon="info"
                       wide
                       message={language === 'zh'
-                        ? '聲明：以下的自然保育圖層邊界參考自 HKBIS，邊界經過重新繪製及簡化，它們並非相關邊界的法定範圍，僅供識別及參考。如需原始邊界資料，請諮詢相關部門。'
-                        : 'Disclaimer: The boundaries of the following conservation layers reference HKBIS and have been redrawn and simplified. They are not the statutory boundaries and are for identification and reference only. Please consult the relevant departments for original boundary data.'}
+                        ? '聲明：以下的自然保育圖層邊界參考自 AFCD HKBIH，邊界經過重新繪製及簡化，它們並非相關邊界的法定範圍，僅供識別及參考。如需原始邊界資料，請諮詢相關部門。'
+                        : 'Disclaimer: The boundaries of the following conservation layers reference AFCD HKBIH and have been redrawn and simplified. They are not the statutory boundaries and are for identification and reference only. Please consult the relevant departments for original boundary data.'}
                     />
                   </div>
                   <ul className="space-y-1">

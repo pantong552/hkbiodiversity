@@ -30,10 +30,16 @@ export const PROTECTED_AREA_LAYERS = [
     color: '#38c8e8',
   },
   {
-    id: 'country-parks-special-areas',
+    id: 'country-parks',
     arcgisLayerId: 7,
-    name: { zh: '郊野公園及特別地區', en: 'Country Parks & Special Areas' },
+    name: { zh: '郊野公園', en: 'Country Parks' },
     color: '#557d35',
+  },
+  {
+    id: 'special-areas',
+    arcgisLayerId: 7,
+    name: { zh: '特別地區', en: 'Special Areas' },
+    color: '#34501f',
   },
   {
     id: 'marine-parks-reserve',
@@ -54,7 +60,8 @@ const PROTECTED_AREA_NAME_FIELDS: Record<
   'conservation-areas': { en: ['LAYER', 'PLAN_NO'], zh: ['DESC_CHT', 'PLAN_NO'] },
   'priority-sites': { en: ['NAME', 'CNAME'], zh: ['CNAME', 'NAME'] },
   'coastal-protection-areas': { en: ['desc_eng', 'plan_no'], zh: ['desc_cht', 'plan_no'] },
-  'country-parks-special-areas': { en: ['CP_En', 'CP_Ch'], zh: ['CP_Ch', 'CP_En'] },
+  'country-parks': { en: ['CP_En', 'CP_Ch'], zh: ['CP_Ch', 'CP_En'] },
+  'special-areas': { en: ['CP_En', 'CP_Ch'], zh: ['CP_Ch', 'CP_En'] },
   'marine-parks-reserve': { en: ['NAME', 'CNAME'], zh: ['CNAME', 'NAME'] },
 };
 
