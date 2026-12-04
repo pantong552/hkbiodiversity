@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
-import { ChevronDown, Info, X } from 'lucide-react';
+import { ChevronDown, Info, Search, X } from 'lucide-react';
 import { TaxonomyLevel } from '../types/species';
 import { useLanguage } from '../context/LanguageContext';
 import { useTaxonomy } from '../context/TaxonomyContext';
@@ -23,6 +23,7 @@ interface SidebarFilterProps {
   onClose: () => void;
   onFilterChange: (filters: SelectedFilters) => void;
   onSearchSubmit: (value: string) => void;
+  onSearchQueryChange?: (value: string) => void;
   onSearchPageSubmit?: (value: string) => void;
   searchQuery?: string;
   selectedFilters?: SelectedFilters;
@@ -69,6 +70,7 @@ export default function SidebarFilter({
   onClose,
   onFilterChange,
   onSearchSubmit,
+  onSearchQueryChange,
   onSearchPageSubmit,
   searchQuery = '',
   selectedFilters,
@@ -724,7 +726,9 @@ export default function SidebarFilter({
             initialValue={searchQuery}
             placeholder={language === 'zh' ? '搜尋中英文名或學名...' : 'Search Chinese, English or scientific names...'}
             onSubmit={onSearchSubmit}
+            onValueChange={onSearchQueryChange}
             onSearchPageSubmit={onSearchPageSubmit}
+            showSearchButton={!isMapPage}
             taxaType={activeTaxaType || 'fauna'}
             selectionMode={isMapPage ? 'map' : 'default'}
             suggestionFilters={suggestionFilters}
@@ -984,6 +988,16 @@ export default function SidebarFilter({
               </div>
             )}
           </div>
+          {isMapPage && onSearchPageSubmit && (
+            <button
+              type="button"
+              onClick={() => onSearchPageSubmit(searchQuery)}
+              className="mt-6 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white shadow-sm transition-colors hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 motion-reduce:transition-none"
+            >
+              <Search className="h-4 w-4" aria-hidden="true" />
+              {language === 'zh' ? '搜尋' : 'Search'}
+            </button>
+          )}
         </div>
       </aside>
       <IUCNInfoModal

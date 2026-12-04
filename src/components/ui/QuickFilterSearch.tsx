@@ -15,9 +15,11 @@ interface QuickFilterSearchProps {
   initialValue?: string;
   placeholder?: string;
   onSubmit: (value: string) => void;
+  onValueChange?: (value: string) => void;
   onSearchPageSubmit?: (value: string) => void;
   onClear?: () => void;
   className?: string;
+  showSearchButton?: boolean;
   taxaType?: 'fauna' | 'flora' | 'fungi' | 'all';
   selectionMode?: 'default' | 'map';
   suggestionFilters?: SelectedFilters;
@@ -72,9 +74,11 @@ export default function QuickFilterSearch({
   initialValue = '',
   placeholder,
   onSubmit,
+  onValueChange,
   onSearchPageSubmit,
   onClear,
   className = '',
+  showSearchButton = true,
   taxaType = 'all',
   selectionMode = 'default',
   suggestionFilters,
@@ -108,6 +112,7 @@ export default function QuickFilterSearch({
 
   const handleInputChange = (newVal: string) => {
     setLocalValue(newVal);
+    onValueChange?.(newVal);
     // 當使用者手動將字串清空 (delete/backspace 到 0 個字元) 且先前曾執行過搜尋時
     if (newVal === '' && activeSearchRef.current !== '') {
       activeSearchRef.current = '';
@@ -223,6 +228,7 @@ export default function QuickFilterSearch({
       : (item.common_name_eng || item.scientific_name)) || localValue;
 
     setLocalValue(selectedName);
+    onValueChange?.(selectedName);
     activeSearchRef.current = selectedName;
     onSubmit(selectedName);
     if (selectionMode === 'map') {
@@ -266,6 +272,7 @@ export default function QuickFilterSearch({
 
   const handleReset = () => {
     setLocalValue('');
+    onValueChange?.('');
     activeSearchRef.current = '';
     setShowSuggestions(false);
     setIsFocused(false);
@@ -301,15 +308,17 @@ export default function QuickFilterSearch({
 
   return (
     <div ref={containerRef} className={`relative group flex items-center ${className}`}>
-      <button 
-        type="button"
-        onClick={submitSearch}
-        aria-label={language === 'zh' ? '搜尋' : 'Search'}
-        className="absolute left-2 p-2.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 rounded-xl transition-all active:scale-95 z-10 cursor-pointer"
-        title={language === 'zh' ? '搜尋' : 'Search'}
-      >
-        <Search className="w-5 h-5 group-focus-within:text-emerald-500" />
-      </button>
+      {showSearchButton && (
+        <button
+          type="button"
+          onClick={submitSearch}
+          aria-label={language === 'zh' ? '搜尋' : 'Search'}
+          className="absolute left-2 p-2.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 rounded-xl transition-all active:scale-95 z-10 cursor-pointer"
+          title={language === 'zh' ? '搜尋' : 'Search'}
+        >
+          <Search className="w-5 h-5 group-focus-within:text-emerald-500" aria-hidden="true" />
+        </button>
+      )}
       
       <input 
         ref={inputRef}
@@ -342,7 +351,7 @@ export default function QuickFilterSearch({
         }}
         onKeyDown={handleKeyDown}
         suppressHydrationWarning={true}
-        className={`w-full pl-12 pr-12 py-4 bg-emerald-50/30 border-2 border-transparent rounded-2xl text-emerald-900 placeholder:text-slate-400 focus:bg-white focus:border-emerald-200 focus:ring-4 focus:ring-emerald-50/50 transition-all outline-none text-sm ${selectionMode === 'map' ? 'cursor-text' : 'cursor-pointer'}`}
+        className={`w-full ${showSearchButton ? 'pl-12' : 'pl-4'} pr-12 py-4 bg-emerald-50/30 border-2 border-transparent rounded-2xl text-emerald-900 placeholder:text-slate-400 focus:bg-white focus:border-emerald-200 focus:ring-4 focus:ring-emerald-50/50 transition-all outline-none text-sm ${selectionMode === 'map' ? 'cursor-text' : 'cursor-pointer'}`}
       />
 
       {isSuggestLoading && (

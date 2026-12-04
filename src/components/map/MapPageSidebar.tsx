@@ -196,6 +196,7 @@ export default function MapPageSidebar({
         onClose={() => setIsOpen(false)}
         onFilterChange={setFilters}
         onSearchSubmit={setSearchQuery}
+        onSearchQueryChange={setSearchQuery}
         onSearchPageSubmit={handleSearchPageSubmit}
         searchQuery={searchQuery}
         selectedFilters={filters}
