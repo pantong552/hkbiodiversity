@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef, type ReactNode } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { ChevronDown, Info, X } from 'lucide-react';
 import { TaxonomyLevel } from '../types/species';
 import { useLanguage } from '../context/LanguageContext';
@@ -32,7 +32,6 @@ interface SidebarFilterProps {
   isMapSidebarCollapsed?: boolean;
   suggestionFilters?: SelectedFilters;
   onSpeciesSelect?: (item: SuggestionItem) => void;
-  selectionSummary?: ReactNode;
   plantFilters?: EmbeddedPlantFilters;
 }
 
@@ -79,7 +78,6 @@ export default function SidebarFilter({
   isMapSidebarCollapsed = false,
   suggestionFilters,
   onSpeciesSelect,
-  selectionSummary,
   plantFilters,
 }: SidebarFilterProps) {
   const { language, t } = useLanguage();
@@ -733,7 +731,6 @@ export default function SidebarFilter({
             onSpeciesSelect={onSpeciesSelect}
             className="mb-6"
           />
-          {selectionSummary}
           {isMapPage && taxonomyOptionsError && (
             <p role="alert" className="mb-4 rounded-xl bg-rose-50 px-3 py-2 text-xs leading-relaxed text-rose-800">
               {language === 'zh'

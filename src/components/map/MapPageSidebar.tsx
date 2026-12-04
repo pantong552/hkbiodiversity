@@ -2,22 +2,15 @@
 
 import { useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { AlertCircle, ArrowLeft, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, LoaderCircle, RotateCcw, Search, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, LoaderCircle, Search } from 'lucide-react';
 import SidebarFilter, { type SelectedFilters } from '@/components/SidebarFilter';
 import type { SuggestionItem } from '@/app/api/species/suggest/route';
 import { useLanguage } from '@/context/LanguageContext';
-import {
-  getSpeciesDistributionKey,
-  type SpeciesDistributionGridState,
-} from '@/utils/speciesDistributionGrid';
 
 interface MapPageSidebarProps {
   selectedSpecies: SuggestionItem[];
-  gridStatesBySpeciesKey: Record<string, SpeciesDistributionGridState>;
   isDesktopCollapsed: boolean;
   onSpeciesSelect: (species: SuggestionItem) => void;
-  onClearSpecies: () => void;
-  onRetryGrid: (species: SuggestionItem) => void;
   onDesktopCollapseChange: (collapsed: boolean) => void;
 }
 
@@ -62,11 +55,8 @@ type SortDirection = 'ascending' | 'descending';
 
 export default function MapPageSidebar({
   selectedSpecies,
-  gridStatesBySpeciesKey,
   isDesktopCollapsed,
   onSpeciesSelect,
-  onClearSpecies,
-  onRetryGrid,
   onDesktopCollapseChange,
 }: MapPageSidebarProps) {
   const { language } = useLanguage();
@@ -199,90 +189,6 @@ export default function MapPageSidebar({
   const hasSearchCriteria = searchQuery.trim().length > 0 || hasActiveFilters(filters);
   const resultPageTitle = language === 'zh' ? '搜尋結果' : 'Search results';
 
-  const selectionSummary = selectedSpecies.length > 0 ? (
-    <section className="mb-6 rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50/90 to-white p-4 shadow-sm" aria-live="polite">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <p className="text-[10px] font-black uppercase tracking-[0.16em] text-emerald-700">
-            {language === 'zh' ? '地圖分布物種' : 'Species on map'}
-          </p>
-          <p className="mt-1 text-xs font-semibold text-slate-600">
-            {selectedSpecies.length} {language === 'zh' ? '個物種' : 'species selected'}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onClearSpecies}
-          aria-label={language === 'zh' ? '清除所有所選物種' : 'Clear all selected species'}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-500 transition hover:bg-white hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
-      </div>
-
-      <ul className="mt-3 max-h-56 space-y-2 overflow-y-auto">
-        {selectedSpecies.map((species) => {
-          const speciesKey = getSpeciesDistributionKey(species);
-          const currentGridState = gridStatesBySpeciesKey[speciesKey]
-            ?? { status: 'loading' as const, speciesKey };
-          return (
-            <li key={speciesKey} className="rounded-xl border border-emerald-100/80 bg-white/80 p-3">
-              <p className="truncate text-xs font-bold text-slate-900">
-                {language === 'zh'
-                  ? species.common_name_chi || species.scientific_name
-                  : species.common_name_eng || species.scientific_name}
-              </p>
-              <p className="mt-0.5 truncate text-[11px] italic text-slate-500">{species.scientific_name}</p>
-              {currentGridState.status === 'loading' && (
-                <p role="status" className="mt-2 flex items-center gap-2 text-[11px] font-medium text-slate-600">
-                  <LoaderCircle className="h-3.5 w-3.5 animate-spin text-emerald-600" aria-hidden="true" />
-                  {language === 'zh' ? '正在載入分布網格…' : 'Loading distribution grid…'}
-                </p>
-              )}
-              {currentGridState.status === 'sensitive' && (
-                <p role="status" className="mt-2 text-[11px] leading-relaxed text-amber-800">
-                  {language === 'zh'
-                    ? '位置已隱藏以保護受威脅物種。'
-                    : 'Locations hidden to protect this threatened species.'}
-                </p>
-              )}
-              {currentGridState.status === 'error' && (
-                <div role="alert" className="mt-2 text-[11px] text-rose-800">
-                  <p className="flex items-center gap-1 font-semibold">
-                    <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    {language === 'zh' ? '分布資料載入失敗' : 'Could not load distribution data'}
-                  </p>
-                  <p className="mt-1 break-words leading-relaxed">{currentGridState.message}</p>
-                  <button
-                    type="button"
-                    onClick={() => onRetryGrid(species)}
-                    className="mt-1 inline-flex min-h-8 items-center gap-1 rounded-lg px-1.5 font-bold text-rose-800 underline-offset-2 hover:bg-rose-100 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600"
-                  >
-                    <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                    {language === 'zh' ? '重試' : 'Retry'}
-                  </button>
-                </div>
-              )}
-              {currentGridState.status === 'ready' && (
-                currentGridState.data.features.length > 0
-                  ? <p className="mt-2 text-[11px] font-semibold text-emerald-800">
-                    {language === 'zh'
-                      ? `顯示 ${currentGridState.data.features.length} 個分布網格`
-                      : `Showing ${currentGridState.data.features.length} distribution grids`}
-                  </p>
-                  : <p className="mt-2 text-[11px] leading-relaxed text-slate-600">
-                    {language === 'zh'
-                      ? '目前沒有可顯示的本地分布網格。'
-                      : 'No local distribution grids are available for this species.'}
-                  </p>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  ) : null;
-
   return (
     <>
       <SidebarFilter
@@ -298,7 +204,6 @@ export default function MapPageSidebar({
         isMapPage
         suggestionFilters={filters}
         onSpeciesSelect={handleSpeciesSelect}
-        selectionSummary={selectionSummary}
         isMapSidebarCollapsed={sidebarView === 'results' || isDesktopCollapsed}
       />
       {sidebarView === 'filters' && (

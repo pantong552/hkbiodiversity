@@ -60,10 +60,25 @@ const HONG_KONG_SEARCH_BOUNDS = {
   east: 114.52,
   north: 22.58,
 };
+const HONG_KONG_VIEW_INSET_KM = 10;
+const HONG_KONG_KM_PER_LATITUDE_DEGREE = 111.32;
+const HONG_KONG_VIEW_CENTER_LATITUDE = (
+  (HONG_KONG_SEARCH_BOUNDS.south + HONG_KONG_SEARCH_BOUNDS.north) / 2
+) * Math.PI / 180;
+const HONG_KONG_VIEW_LONGITUDE_INSET = HONG_KONG_VIEW_INSET_KM
+  / (HONG_KONG_KM_PER_LATITUDE_DEGREE * Math.cos(HONG_KONG_VIEW_CENTER_LATITUDE));
+const HONG_KONG_VIEW_LATITUDE_INSET = HONG_KONG_VIEW_INSET_KM
+  / HONG_KONG_KM_PER_LATITUDE_DEGREE;
+const INITIAL_HONG_KONG_VIEW_BOUNDS = {
+  west: HONG_KONG_SEARCH_BOUNDS.west + HONG_KONG_VIEW_LONGITUDE_INSET,
+  south: HONG_KONG_SEARCH_BOUNDS.south + HONG_KONG_VIEW_LATITUDE_INSET,
+  east: HONG_KONG_SEARCH_BOUNDS.east - HONG_KONG_VIEW_LONGITUDE_INSET,
+  north: HONG_KONG_SEARCH_BOUNDS.north - HONG_KONG_VIEW_LATITUDE_INSET,
+};
 const INITIAL_VIEW_STATE = {
   bounds: [
-    [HONG_KONG_SEARCH_BOUNDS.west, HONG_KONG_SEARCH_BOUNDS.south],
-    [HONG_KONG_SEARCH_BOUNDS.east, HONG_KONG_SEARCH_BOUNDS.north],
+    [INITIAL_HONG_KONG_VIEW_BOUNDS.west, INITIAL_HONG_KONG_VIEW_BOUNDS.south],
+    [INITIAL_HONG_KONG_VIEW_BOUNDS.east, INITIAL_HONG_KONG_VIEW_BOUNDS.north],
   ] as [[number, number], [number, number]],
   fitBoundsOptions: { padding: 48 },
 };
@@ -4332,6 +4347,9 @@ export default function MapPageClient() {
           if (map) {
             ensureRouteDirectionImage(map);
             setRouteDirectionImageStyleId(currentStyleId);
+            if (window.matchMedia('(max-width: 639px)').matches) {
+              map.jumpTo({ zoom: Math.min(map.getZoom() + 0.2, map.getMaxZoom()) });
+            }
           }
           isStyleReadyRef.current = true;
           if (!window.isSecureContext || !('geolocation' in navigator)) {
@@ -5073,21 +5091,32 @@ export default function MapPageClient() {
           aria-label={language === 'zh' ? '物種分布圖例' : 'Species distribution legend'}
           className="pointer-events-auto absolute bottom-12 left-3 z-30 w-fit max-w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg shadow-slate-900/10 backdrop-blur-md"
         >
-          <button
-            type="button"
-            aria-expanded={isSpeciesGridLegendOpen}
-            aria-controls="map-species-grid-legend"
-            onClick={() => setIsSpeciesGridLegendOpen((open) => !open)}
-            className="flex min-h-10 w-full items-center justify-between gap-4 px-3 text-xs font-bold text-slate-800 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 motion-reduce:transition-none"
-          >
-            <span className="flex items-center gap-2">
-              <Layers className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-              {language === 'zh' ? '物種網格分布' : 'Species grid'}
-            </span>
-            {isSpeciesGridLegendOpen
-              ? <ChevronDown className="h-4 w-4 text-slate-500" aria-hidden="true" />
-              : <ChevronUp className="h-4 w-4 text-slate-500" aria-hidden="true" />}
-          </button>
+          <div className="flex min-h-10 items-center gap-1 px-2">
+            <button
+              type="button"
+              aria-expanded={isSpeciesGridLegendOpen}
+              aria-controls="map-species-grid-legend"
+              onClick={() => setIsSpeciesGridLegendOpen((open) => !open)}
+              className="flex min-h-10 min-w-0 flex-1 items-center justify-between gap-3 px-1 text-xs font-bold text-slate-800 transition-colors hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 motion-reduce:transition-none"
+            >
+              <span className="flex items-center gap-2">
+                <Layers className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                {language === 'zh' ? '物種網格分布' : 'Species grid'}
+              </span>
+              {isSpeciesGridLegendOpen
+                ? <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+                : <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />}
+            </button>
+            <button
+              type="button"
+              onClick={clearSelectedSpecies}
+              aria-label={language === 'zh' ? '清除地圖上所有物種' : 'Clear all species from map'}
+              title={language === 'zh' ? '清除所有物種' : 'Clear all species'}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 motion-reduce:transition-none"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
           {isSpeciesGridLegendOpen && (
             <ul id="map-species-grid-legend" className="max-h-64 space-y-1 overflow-y-auto border-t border-slate-100 p-2">
               {speciesGridLayers.map((layer) => {
@@ -5157,9 +5186,25 @@ export default function MapPageClient() {
                         style={{ backgroundColor: layer.color }}
                       />
                     </button>
-                    <span className="min-w-5 shrink-0 text-right text-[10px] font-medium text-slate-500">
-                      {gridCountLabel}
-                    </span>
+                    {layer.gridState.status === 'error'
+                      ? (
+                        <button
+                          type="button"
+                          onClick={() => retrySpeciesGrid(layer.species)}
+                          aria-label={language === 'zh'
+                            ? `重試載入 ${layer.species.scientific_name} 分布資料`
+                            : `Retry loading ${layer.species.scientific_name} distribution`}
+                          title={`${gridCountLabel}: ${layer.gridState.message}`}
+                          className="flex h-8 w-7 shrink-0 items-center justify-center rounded-md text-rose-600 transition-colors hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 motion-reduce:transition-none"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      )
+                      : (
+                        <span className="min-w-5 shrink-0 text-right text-[10px] font-medium text-slate-500">
+                          {gridCountLabel}
+                        </span>
+                      )}
                     <button
                       type="button"
                       onClick={() => toggleSpeciesGridVisibility(layer.speciesKey)}
@@ -5275,11 +5320,8 @@ export default function MapPageClient() {
       )}
       <MapPageSidebar
         selectedSpecies={selectedSpeciesGrids.map(({ species }) => species)}
-        gridStatesBySpeciesKey={speciesGridStates}
         isDesktopCollapsed={isMapSidebarCollapsed}
         onSpeciesSelect={handleSpeciesSelect}
-        onClearSpecies={clearSelectedSpecies}
-        onRetryGrid={retrySpeciesGrid}
         onDesktopCollapseChange={setIsMapSidebarCollapsed}
       />
       <div className={`pointer-events-auto absolute left-3 top-3 z-30 overflow-hidden rounded-lg transition-[width] duration-300 ease-in-out ${isLocationSearchExpanded ? 'w-[min(24rem,calc(100vw-5.5rem))]' : 'w-11'}`}>
