@@ -27,7 +27,14 @@ import {
 import type { FeatureCollection, MultiPolygon, Polygon, Position } from 'geojson';
 import mlcontour from 'maplibre-contour';
 import proj4 from 'proj4';
-import { AnimatePresence, motion, useDragControls, useSpring, useTransform } from 'framer-motion';
+import {
+  AnimatePresence,
+  motion,
+  useDragControls,
+  useReducedMotion,
+  useSpring,
+  useTransform,
+} from 'framer-motion';
 import { HexColorInput, HexColorPicker } from 'react-colorful';
 import Image from 'next/image';
 import CustomDropdown from '@/components/ui/CustomDropdown';
@@ -2202,6 +2209,7 @@ function ThreeDModeControl({ language, isEnabled, onToggle }: ThreeDModeControlP
 
 export default function MapPageClient() {
   const { language, setLanguage } = useLanguage();
+  const prefersReducedMotion = useReducedMotion();
   const offlineRouting = useOfflineRouting();
   const calculateOfflineRoute = offlineRouting.calculateRoute;
   const [selectedSpeciesGrids, setSelectedSpeciesGrids] = useState<SelectedSpeciesGrid[]>([]);
@@ -2626,15 +2634,6 @@ export default function MapPageClient() {
   ));
   const appliedBasemapId = useRef(DEFAULT_BASEMAP_ID);
   const appliedLocalizedBasemapLanguage = useRef(language);
-  const clearSelectedSpecies = useCallback(() => {
-    speciesGridRequestsRef.current.forEach((controller) => controller.abort());
-    speciesGridRequestsRef.current.clear();
-    setSelectedSpeciesGrid(null);
-    setHoveredSpeciesGrid(null);
-    setSpeciesColorPicker(null);
-    setSelectedSpeciesGrids([]);
-    setSpeciesGridStates({});
-  }, []);
 
   useEffect(() => {
     const requests = speciesGridRequestsRef.current;
@@ -4829,16 +4828,29 @@ export default function MapPageClient() {
         )}
         <ScaleControl position="bottom-left" />
       </Map>
+      <AnimatePresence>
       {selectedSpeciesGridFeature && activeGridSelection && (
         <motion.aside
           aria-label={language === 'zh' ? '網格觀測紀錄' : 'Grid observation details'}
-          drag
+          initial={isMobileViewport ? { y: '100%' } : false}
+          animate={isMobileViewport ? { y: 0 } : { opacity: 1, x: 0, scale: 1 }}
+          exit={isMobileViewport ? { y: '100%' } : { opacity: 0, x: 20, scale: 0.95 }}
+          transition={{ type: 'spring', damping: 25, stiffness: 220 }}
+          drag={isMobileViewport ? 'y' : true}
           dragControls={speciesGridPanelDragControls}
           dragListener={false}
-          dragConstraints={speciesGridPanelBoundsRef}
+          dragConstraints={isMobileViewport ? { top: 0, bottom: 0 } : speciesGridPanelBoundsRef}
           dragMomentum={false}
-          dragElastic={0.04}
-          className="pointer-events-auto absolute left-auto right-3 top-4 z-40 flex max-h-[min(80vh,calc(100%_-_32px))] w-[calc(100%_-_24px)] max-w-[25rem] flex-col overflow-hidden rounded-3xl border border-white/80 bg-white shadow-2xl shadow-slate-950/25 sm:right-4 min-[1101px]:max-w-[18.75rem]"
+          dragElastic={isMobileViewport ? { top: 0.05, bottom: 0.8 } : 0.04}
+          onDragEnd={(_, info) => {
+            if (isMobileViewport && (info.offset.y > 80 || info.velocity.y > 250)) {
+              setSelectedSpeciesGrid(null);
+            }
+          }}
+          onWheel={(event) => event.stopPropagation()}
+          className={isMobileViewport
+            ? 'pointer-events-auto fixed inset-x-0 bottom-0 z-50 flex max-h-[82dvh] flex-col overflow-hidden rounded-t-[2.5rem] border-t border-slate-200/80 bg-white shadow-2xl shadow-slate-950/25'
+            : 'pointer-events-auto absolute left-auto right-3 top-4 z-40 flex max-h-[min(80vh,calc(100%_-_32px))] w-[calc(100%_-_24px)] max-w-[25rem] flex-col overflow-hidden rounded-3xl border border-white/80 bg-white shadow-2xl shadow-slate-950/25 sm:right-4 min-[1101px]:max-w-[18.75rem]'}
         >
           <header
             onPointerDown={(event) => {
@@ -4846,41 +4858,56 @@ export default function MapPageClient() {
               event.stopPropagation();
               speciesGridPanelDragControls.start(event);
             }}
-            className="flex shrink-0 touch-none select-none cursor-grab active:cursor-grabbing items-center justify-between gap-3 bg-emerald-800 px-4 py-4 text-white sm:px-5"
+            className={`flex shrink-0 touch-none cursor-grab select-none bg-emerald-800 px-4 text-white active:cursor-grabbing ${
+              isMobileViewport
+                ? 'flex-col rounded-t-[2.5rem] pb-4 pt-2'
+                : 'items-center justify-between gap-3 rounded-t-3xl py-4 sm:px-5'
+            }`}
           >
-            <div className="min-w-0">
-              <h2 className="flex items-center gap-2 text-base font-extrabold tracking-tight sm:text-lg">
-                <MapPin className="h-4 w-4 shrink-0 text-emerald-300" aria-hidden="true" />
-                {language === 'zh' ? '網格' : 'Grid'} {selectedSpeciesGridFeature.properties.grid_id}
-                <span className="truncate text-[10px] font-medium text-emerald-200">
-                  (ID: {selectedSpeciesGridFeature.properties.grid_id})
-                </span>
-              </h2>
-              <p className="mt-0.5 truncate text-[11px] italic font-medium text-emerald-200">
-                {activeGridSelection.species.scientific_name}
-              </p>
-              <p className="mt-1 text-[11px] font-medium text-emerald-100 sm:text-xs">
-                {[
-                  selectedSpeciesGridFeature.properties.inatCount > 0
-                    ? `iNat: ${selectedSpeciesGridFeature.properties.inatCount.toLocaleString()} ${language === 'zh' ? '筆' : 'records'}`
-                    : null,
-                  selectedSpeciesGridFeature.properties.bgisCount > 0
-                    ? `BGIS: ${selectedSpeciesGridFeature.properties.bgisCount.toLocaleString()} ${language === 'zh' ? '筆' : 'records'}`
-                    : null,
-                  selectedSpeciesGridFeature.properties.ebirdCount > 0
-                    ? `eBird: ${selectedSpeciesGridFeature.properties.ebirdCount.toLocaleString()} ${language === 'zh' ? '個觀測點' : 'locations'}`
-                    : null,
-                ].filter(Boolean).join(' | ') || (language === 'zh' ? '沒有觀測記錄' : 'No records')}
-              </p>
+            {isMobileViewport && (
+              <div
+                aria-hidden="true"
+                className="mx-auto mb-2 h-1.5 w-12 shrink-0 rounded-full bg-white/40"
+              />
+            )}
+            <div className="flex w-full items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="flex min-w-0 items-center gap-1 whitespace-nowrap text-base font-extrabold tracking-tight sm:text-lg">
+                  <MapPin className="h-4 w-4 shrink-0 text-emerald-300" aria-hidden="true" />
+                  <span className="shrink-0">{language === 'zh' ? '網格' : 'Grid'}</span>
+                  <span className="min-w-0 truncate">
+                    {selectedSpeciesGridFeature.properties.grid_id}
+                  </span>
+                  <span className="shrink-0 text-[10px] font-medium text-emerald-200">
+                    (ID: {selectedSpeciesGridFeature.properties.grid_id})
+                  </span>
+                </h2>
+                <p className="mt-0.5 truncate text-[11px] italic font-medium text-emerald-200">
+                  {activeGridSelection.species.scientific_name}
+                </p>
+                <p className="mt-1 text-[11px] font-medium text-emerald-100 sm:text-xs">
+                  {[
+                    selectedSpeciesGridFeature.properties.inatCount > 0
+                      ? `iNat: ${selectedSpeciesGridFeature.properties.inatCount.toLocaleString()} ${language === 'zh' ? '筆' : 'records'}`
+                      : null,
+                    selectedSpeciesGridFeature.properties.bgisCount > 0
+                      ? `BGIS: ${selectedSpeciesGridFeature.properties.bgisCount.toLocaleString()} ${language === 'zh' ? '筆' : 'records'}`
+                      : null,
+                    selectedSpeciesGridFeature.properties.ebirdCount > 0
+                      ? `eBird: ${selectedSpeciesGridFeature.properties.ebirdCount.toLocaleString()} ${language === 'zh' ? '個觀測點' : 'locations'}`
+                      : null,
+                  ].filter(Boolean).join(' | ') || (language === 'zh' ? '沒有觀測記錄' : 'No records')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedSpeciesGrid(null)}
+                aria-label={language === 'zh' ? '關閉網格資料' : 'Close grid details'}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white motion-reduce:transition-none"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setSelectedSpeciesGrid(null)}
-              aria-label={language === 'zh' ? '關閉網格資料' : 'Close grid details'}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white motion-reduce:transition-none"
-            >
-              <X className="h-5 w-5" aria-hidden="true" />
-            </button>
           </header>
 
           {hasMultipleSpeciesInSelectedGrid && (
@@ -4958,7 +4985,9 @@ export default function MapPageClient() {
             aria-labelledby={hasMultipleSpeciesInSelectedGrid
               ? `species-grid-detail-tab-${activeGridSelection.colorIndex}`
               : undefined}
-            className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4"
+            className={`min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 ${
+              isMobileViewport ? 'pb-[calc(1rem_+_env(safe-area-inset-bottom))]' : ''
+            }`}
           >
             {selectedSpeciesGridFeature.properties.bgisCount > 0 && (
               <section className="rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5 shadow-sm">
@@ -5085,6 +5114,7 @@ export default function MapPageClient() {
           </div>
         </motion.aside>
       )}
+      </AnimatePresence>
 
       {selectedSpeciesGrids.length > 0 && (
         <section
@@ -5097,7 +5127,7 @@ export default function MapPageClient() {
               aria-expanded={isSpeciesGridLegendOpen}
               aria-controls="map-species-grid-legend"
               onClick={() => setIsSpeciesGridLegendOpen((open) => !open)}
-              className="flex min-h-10 min-w-0 flex-1 items-center justify-between gap-3 px-1 text-xs font-bold text-slate-800 transition-colors hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 motion-reduce:transition-none"
+              className="flex min-h-10 min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 px-1 text-xs font-bold text-slate-800 transition-colors hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 motion-reduce:transition-none"
             >
               <span className="flex items-center gap-2">
                 <Layers className="h-4 w-4 text-emerald-700" aria-hidden="true" />
@@ -5107,18 +5137,23 @@ export default function MapPageClient() {
                 ? <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
                 : <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />}
             </button>
-            <button
-              type="button"
-              onClick={clearSelectedSpecies}
-              aria-label={language === 'zh' ? '清除地圖上所有物種' : 'Clear all species from map'}
-              title={language === 'zh' ? '清除所有物種' : 'Clear all species'}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 motion-reduce:transition-none"
-            >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-            </button>
           </div>
-          {isSpeciesGridLegendOpen && (
-            <ul id="map-species-grid-legend" className="max-h-64 space-y-1 overflow-y-auto border-t border-slate-100 p-2">
+          <div
+            id="map-species-grid-legend"
+            aria-hidden={!isSpeciesGridLegendOpen}
+            inert={!isSpeciesGridLegendOpen}
+            className="grid min-w-0 overflow-hidden"
+            style={{
+              gridTemplateColumns: isSpeciesGridLegendOpen ? 'minmax(0, 1fr)' : 'minmax(0, 0fr)',
+              gridTemplateRows: isSpeciesGridLegendOpen ? 'minmax(0, 1fr)' : 'minmax(0, 0fr)',
+              opacity: isSpeciesGridLegendOpen ? 1 : 0,
+              transitionProperty: 'grid-template-columns, grid-template-rows, opacity',
+              transitionDuration: prefersReducedMotion ? '200ms' : '300ms',
+              transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            }}
+          >
+            <div className="min-h-0 min-w-0 overflow-hidden">
+              <ul className="max-h-64 min-w-0 space-y-1 overflow-x-hidden overflow-y-auto border-t border-slate-100 px-2 no-scrollbar">
               {speciesGridLayers.map((layer) => {
                 const gridCount = layer.gridState.status === 'ready'
                   ? layer.gridState.data.features.length
@@ -5135,7 +5170,7 @@ export default function MapPageClient() {
                 return (
                   <li
                     key={layer.speciesKey}
-                    className="flex items-center gap-1 rounded-xl px-1.5 py-2 transition-colors hover:bg-slate-50"
+                    className="flex items-center gap-0 rounded-xl px-1.5 py-1 transition-colors hover:bg-slate-50"
                   >
                     <div className="min-w-0 flex-auto">
                       <p className="truncate text-[11px] font-semibold italic text-slate-800">
@@ -5178,7 +5213,7 @@ export default function MapPageClient() {
                       title={language === 'zh'
                         ? '點擊以自訂此物種的網格顏色'
                         : 'Click to customize this species’ grid color'}
-                      className="ml-[5px] flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 motion-reduce:transform-none"
+                      className="ml-[5px] flex h-8 w-6 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 motion-reduce:transform-none"
                     >
                       <span
                         aria-hidden="true"
@@ -5201,42 +5236,45 @@ export default function MapPageClient() {
                         </button>
                       )
                       : (
-                        <span className="min-w-5 shrink-0 text-right text-[10px] font-medium text-slate-500">
+                        <span className="min-w-5 shrink-0 whitespace-nowrap text-right text-[10px] font-medium text-slate-500">
                           {gridCountLabel}
                         </span>
                       )}
-                    <button
-                      type="button"
-                      onClick={() => toggleSpeciesGridVisibility(layer.speciesKey)}
-                      aria-label={layer.visible
-                        ? (language === 'zh'
-                          ? `隱藏 ${layer.species.scientific_name} 網格`
-                          : `Hide ${layer.species.scientific_name} grid`)
-                        : (language === 'zh'
-                          ? `顯示 ${layer.species.scientific_name} 網格`
-                          : `Show ${layer.species.scientific_name} grid`)}
-                      aria-pressed={layer.visible}
-                      className="flex h-8 w-7 shrink-0 items-center justify-center text-slate-500 transition-colors hover:text-emerald-700 focus-visible:rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-                    >
-                      {layer.visible
-                        ? <Eye className="h-4 w-4" aria-hidden="true" />
-                        : <EyeOff className="h-4 w-4" aria-hidden="true" />}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => removeSelectedSpecies(layer.speciesKey)}
-                      aria-label={language === 'zh'
-                        ? `移除 ${layer.species.scientific_name}`
-                        : `Remove ${layer.species.scientific_name}`}
-                      className="flex h-8 w-7 shrink-0 items-center justify-center text-slate-500 transition-colors hover:text-rose-600 focus-visible:rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
-                    >
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    </button>
+                    <div className="ml-[5px] flex shrink-0 items-center gap-0">
+                      <button
+                        type="button"
+                        onClick={() => toggleSpeciesGridVisibility(layer.speciesKey)}
+                        aria-label={layer.visible
+                          ? (language === 'zh'
+                            ? `隱藏 ${layer.species.scientific_name} 網格`
+                            : `Hide ${layer.species.scientific_name} grid`)
+                          : (language === 'zh'
+                            ? `顯示 ${layer.species.scientific_name} 網格`
+                            : `Show ${layer.species.scientific_name} grid`)}
+                        aria-pressed={layer.visible}
+                        className="flex h-8 w-6 shrink-0 cursor-pointer items-center justify-center text-slate-500 transition-colors hover:text-emerald-700 focus-visible:rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                      >
+                        {layer.visible
+                          ? <Eye className="h-4 w-4" aria-hidden="true" />
+                          : <EyeOff className="h-4 w-4" aria-hidden="true" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeSelectedSpecies(layer.speciesKey)}
+                        aria-label={language === 'zh'
+                          ? `移除 ${layer.species.scientific_name}`
+                          : `Remove ${layer.species.scientific_name}`}
+                        className="flex h-8 w-6 shrink-0 cursor-pointer items-center justify-center text-slate-500 transition-colors hover:text-rose-600 focus-visible:rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
                   </li>
                 );
               })}
-            </ul>
-          )}
+              </ul>
+            </div>
+          </div>
         </section>
       )}
       {speciesColorPicker && activeSpeciesColorPickerLayer && typeof document !== 'undefined' && createPortal(
