@@ -65,6 +65,12 @@ const PROTECTED_AREA_NAME_FIELDS: Record<
   'marine-parks-reserve': { en: ['NAME', 'CNAME'], zh: ['CNAME', 'NAME'] },
 };
 
+function formatEnglishProtectedAreaName(name: string) {
+  return name
+    .toLowerCase()
+    .replace(/(^|[^a-z'])[a-z]/g, (letter) => letter.toUpperCase());
+}
+
 export function getProtectedAreaName(
   layerId: ProtectedAreaLayerId,
   properties: Record<string, unknown> | null,
@@ -76,13 +82,21 @@ export function getProtectedAreaName(
     .map((field) => properties?.[field])
     .find((value): value is string => typeof value === 'string' && value.trim().length > 0)
     ?.trim();
+  const displayName = name && language === 'en'
+    ? formatEnglishProtectedAreaName(name)
+    : name;
 
-  if (name && (layerId === 'conservation-areas' || layerId === 'coastal-protection-areas')) {
+  if (
+    displayName
+    && (layerId === 'conservation-areas' || layerId === 'coastal-protection-areas')
+  ) {
     const planNumber = properties?.[layerId === 'conservation-areas' ? 'PLAN_NO' : 'plan_no'];
-    if (typeof planNumber === 'string' && planNumber.trim()) return `${name} (${planNumber.trim()})`;
+    if (typeof planNumber === 'string' && planNumber.trim()) {
+      return `${displayName} (${planNumber.trim()})`;
+    }
   }
 
-  if (name) return name;
+  if (displayName) return displayName;
   if (layerId === 'ramsar-site') {
     return language === 'zh' ? '米埔內后海灣拉姆薩爾濕地' : 'Mai Po Inner Deep Bay Ramsar Site';
   }

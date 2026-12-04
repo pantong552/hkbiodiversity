@@ -4455,14 +4455,15 @@ export default function MapPageClient() {
             className="habitat-tooltip-popup"
             longitude={protectedAreaHover.coordinates[0]}
             latitude={protectedAreaHover.coordinates[1]}
-            anchor="top-left"
             offset={14}
+            maxWidth="min(32rem, calc(100vw - 2rem))"
+            padding={{ top: 16, right: 16, bottom: 16, left: 16 }}
             closeButton={false}
             closeOnClick={false}
           >
             <div
               role="tooltip"
-              className="whitespace-nowrap rounded-xl border border-slate-200/90 bg-white/95 px-3 py-2 text-sm font-semibold text-slate-800 shadow-lg shadow-slate-900/10 ring-1 ring-white/70 backdrop-blur-md"
+              className="max-w-full whitespace-normal [overflow-wrap:anywhere] rounded-xl border border-slate-200/90 bg-white/95 px-3 py-2 text-sm font-semibold text-slate-800 shadow-lg shadow-slate-900/10 ring-1 ring-white/70 backdrop-blur-md"
             >
               {protectedAreaHover.name}
             </div>
