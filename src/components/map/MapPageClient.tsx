@@ -4758,18 +4758,18 @@ export default function MapPageClient() {
           >
             <div
               role="tooltip"
-              className="max-h-[min(60vh,24rem)] min-w-[180px] max-w-[min(18rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-white/10 bg-slate-900/95 px-3.5 py-2.5 text-white shadow-xl shadow-slate-950/25 backdrop-blur-md"
+              className="max-h-[min(60vh,24rem)] min-w-[180px] max-w-[min(18rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-slate-200/90 bg-white/95 px-3.5 py-2.5 text-slate-800 shadow-lg shadow-slate-900/10 backdrop-blur-md"
             >
-              <p className="border-b border-white/10 pb-1.5 text-xs font-bold text-emerald-300">
+              <p className="border-b border-slate-200 pb-1.5 text-xs font-bold text-emerald-700">
                 {language === 'zh' ? '網格' : 'Grid'} {hoveredSpeciesGrid.gridId}
-                <span className="ml-1.5 font-mono text-[10px] font-medium text-slate-400">
+                <span className="ml-1.5 font-mono text-[10px] font-medium text-slate-500">
                   (ID: {hoveredSpeciesGrid.gridId})
                 </span>
               </p>
               <div className="space-y-2 pt-1.5">
                 {hoveredSpeciesGrid.species.map((species) => (
-                  <section key={species.speciesKey} className="border-t border-white/10 pt-2 first:border-0 first:pt-0">
-                    <p className="mb-1 flex min-w-0 items-center gap-1.5 truncate text-[10px] font-medium italic text-slate-300">
+                  <section key={species.speciesKey} className="border-t border-slate-200 pt-2 first:border-0 first:pt-0">
+                    <p className="mb-1 flex min-w-0 items-center gap-1.5 truncate text-[10px] font-medium italic text-slate-700">
                       <span
                         aria-hidden="true"
                         className="h-2 w-2 shrink-0 rounded-sm"
@@ -4779,19 +4779,19 @@ export default function MapPageClient() {
                     </p>
                     <div className="space-y-1 text-xs font-semibold">
                       {species.inatCount > 0 && (
-                        <p className="flex items-center justify-between gap-4 text-emerald-300">
+                        <p className="flex items-center justify-between gap-4 text-emerald-700">
                           <span>iNat</span>
                           <span>{species.inatCount.toLocaleString()} {language === 'zh' ? '筆' : 'records'}</span>
                         </p>
                       )}
                       {species.bgisCount > 0 && (
-                        <p className="flex items-center justify-between gap-4 text-teal-200">
+                        <p className="flex items-center justify-between gap-4 text-teal-700">
                           <span>BGIS</span>
                           <span>{species.bgisCount.toLocaleString()} {language === 'zh' ? '筆' : 'records'}</span>
                         </p>
                       )}
                       {species.ebirdCount > 0 && (
-                        <p className="flex items-center justify-between gap-4 text-sky-300">
+                        <p className="flex items-center justify-between gap-4 text-sky-700">
                           <span>eBird</span>
                           <span>{species.ebirdCount.toLocaleString()} {language === 'zh' ? '個觀測點' : 'locations'}</span>
                         </p>
@@ -4888,7 +4888,7 @@ export default function MapPageClient() {
           onWheel={(event) => event.stopPropagation()}
           className={isMobileViewport
             ? 'pointer-events-auto fixed inset-x-0 bottom-0 z-50 flex max-h-[82dvh] flex-col overflow-hidden rounded-t-[2.5rem] border-t border-slate-200/80 bg-white shadow-2xl shadow-slate-950/25'
-            : 'pointer-events-auto absolute left-auto right-3 top-4 z-40 flex max-h-[min(80vh,calc(100%_-_32px))] w-[calc(100%_-_24px)] max-w-[25rem] flex-col overflow-hidden rounded-3xl border border-white/80 bg-white shadow-2xl shadow-slate-950/25 sm:right-4 min-[1101px]:max-w-[18.75rem]'}
+            : 'pointer-events-auto absolute left-auto right-3 top-4 z-40 flex max-h-[min(80vh,calc(100%_-_32px))] w-[calc(100%_-_24px)] max-w-[28.125rem] flex-col overflow-hidden rounded-3xl border border-white/80 bg-white shadow-2xl shadow-slate-950/25 sm:right-4 min-[1101px]:max-w-[21.875rem]'}
         >
           <header
             onPointerDown={(event) => {

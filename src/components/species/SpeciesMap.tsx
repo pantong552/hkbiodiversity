@@ -2300,31 +2300,31 @@ export default function SpeciesMap({ taxonId, scientificName, hkbihScientificNam
               left: hoveredGrid.x + 12,
               top: hoveredGrid.y + 12
             }}
-            className="absolute z-50 pointer-events-none bg-slate-900/90 backdrop-blur-md text-white px-3.5 py-2 rounded-2xl shadow-xl border border-white/10 flex flex-col gap-1 min-w-[120px]"
+            className="absolute z-50 pointer-events-none bg-white/95 backdrop-blur-md text-slate-800 px-3.5 py-2 rounded-2xl shadow-lg border border-slate-200/90 flex flex-col gap-1 min-w-[120px]"
           >
             {isAdmin && (
-              <div className="text-[10px] font-bold text-emerald-400 uppercase tracking-tight flex items-center gap-1 border-b border-white/10 pb-1">
+              <div className="text-[10px] font-bold text-emerald-700 uppercase tracking-tight flex items-center gap-1 border-b border-slate-200 pb-1">
                 <span>{t.gridId} {hoveredGrid.id}</span>
-                <span className="opacity-75 font-mono text-[9px] text-slate-300">
+                <span className="opacity-75 font-mono text-[9px] text-slate-500">
                   (ID: {hoveredGrid.id})
                 </span>
               </div>
             )}
             <div className="text-xs font-bold space-y-0.5 pt-0.5">
               {showInat && hoveredGrid.count > 0 && (
-                <div className="flex items-center justify-between gap-3 text-emerald-300">
+                <div className="flex items-center justify-between gap-3 text-emerald-700">
                   <span className="text-[10px] opacity-80">iNat:</span>
                   <span>{hoveredGrid.count} {getRecordUnit(hoveredGrid.count)}</span>
                 </div>
               )}
               {showBgis && (hoveredGrid.bgisCount || 0) > 0 && (
-                <div className="flex items-center justify-between gap-3 text-teal-200">
+                <div className="flex items-center justify-between gap-3 text-teal-700">
                   <span className="text-[10px] opacity-80">BGIS:</span>
                   <span>{hoveredGrid.bgisCount} {getRecordUnit(hoveredGrid.bgisCount || 0)}</span>
                 </div>
               )}
               {isBirdGroup && showEbird && (hoveredGrid.ebirdCount || 0) > 0 && (
-                <div className="flex items-center justify-between gap-3 text-sky-300">
+                <div className="flex items-center justify-between gap-3 text-sky-700">
                   <span className="text-[10px] opacity-80">eBird:</span>
                   <span>{hoveredGrid.ebirdCount} {language === 'zh' ? '個觀測點' : `${(hoveredGrid.ebirdCount || 0) === 1 ? 'loc' : 'locs'}`}</span>
                 </div>
@@ -2332,7 +2332,7 @@ export default function SpeciesMap({ taxonId, scientificName, hkbihScientificNam
               {((!showInat || hoveredGrid.count === 0) &&
                 (!showBgis || (hoveredGrid.bgisCount || 0) === 0) &&
                 (!isBirdGroup || !showEbird || (hoveredGrid.ebirdCount || 0) === 0)) && (
-                  <div className="text-[10px] text-slate-400 font-medium py-0.5">
+                  <div className="text-[10px] text-slate-500 font-medium py-0.5">
                     {!showInat && !showBgis && (!isBirdGroup || !showEbird)
                       ? (language === 'zh' ? '未勾選來源' : 'No Source Selected')
                       : (language === 'zh' ? '無觀測記錄' : 'No Records')}
