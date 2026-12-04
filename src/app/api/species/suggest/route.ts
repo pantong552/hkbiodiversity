@@ -62,6 +62,9 @@ const TAXONOMY_LEVELS: TaxonomyLevel[] = [
   'informal_group_eng',
 ];
 
+const MAX_MAP_SUGGESTIONS = 1000;
+const MAX_AUTOCOMPLETE_SUGGESTIONS = 20;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -121,8 +124,9 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const q = searchParams.get('q')?.trim() || '';
   const type = searchParams.get('type') || 'all'; // fauna, flora, fungi, all
-  const limit = Math.min(parseInt(searchParams.get('limit') || '8', 10), 20);
   const mapMode = searchParams.get('map') === '1';
+  const maxResults = mapMode ? MAX_MAP_SUGGESTIONS : MAX_AUTOCOMPLETE_SUGGESTIONS;
+  const limit = Math.min(parseInt(searchParams.get('limit') || '8', 10), maxResults);
   const mapFilters = mapMode ? parseMapSuggestionFilters(searchParams.get('filters')) : null;
 
   if (mapMode && (!mapFilters || hasUnsupportedMapFilters(type, mapFilters))) {

@@ -103,7 +103,7 @@ export default function MapPageSidebar({
       const params = new URLSearchParams({
         q: query,
         type: activeTaxaType,
-        limit: '20',
+        limit: '1000',
         map: '1',
         filters: JSON.stringify(filters),
       });
@@ -385,12 +385,12 @@ export default function MapPageSidebar({
                                 onClick={() => handleSpeciesSelect(species)}
                                 aria-label={`${language === 'zh' ? '在地圖顯示' : 'Show on map'}: ${species.scientific_name}`}
                                 aria-pressed={isSelected}
-                                className="grid min-h-10 w-full grid-cols-[57%_1fr] items-stretch text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 motion-reduce:transition-none"
+                                className="grid min-h-8 w-full grid-cols-[57%_1fr] items-stretch text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 motion-reduce:transition-none"
                               >
-                                <span className="flex items-center px-3 py-1.5 text-xs font-semibold italic leading-snug text-slate-800">
+                                <span className="flex items-center px-3 py-1 text-xs font-semibold italic leading-snug text-slate-800">
                                   <span className="line-clamp-2">{species.scientific_name}</span>
                                 </span>
-                                <span className={`flex items-center px-3 py-1.5 text-xs leading-snug ${
+                                <span className={`flex items-center px-3 py-1 text-xs leading-snug ${
                                   isSelected ? 'font-semibold text-emerald-800' : 'text-slate-600'
                                 }`}>
                                   <span className="line-clamp-2">{commonName || '—'}</span>
