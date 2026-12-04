@@ -376,7 +376,7 @@ function CursorCoordinatesControl({
           </button>
         ))}
       </div>
-      <span className="whitespace-nowrap font-mono text-[10px] leading-4 text-slate-800">
+      <span className="whitespace-nowrap text-[10px] leading-4 text-slate-800">
         {cursorCoordinates
           ? formatMapCoordinates(cursorCoordinates.longitude, cursorCoordinates.latitude, coordinateSystem)
           : '--'}
@@ -5116,9 +5116,20 @@ export default function MapPageClient() {
       )}
       </AnimatePresence>
 
-      {selectedSpeciesGrids.length > 0 && (
-        <section
+      <AnimatePresence initial={false}>
+        {selectedSpeciesGrids.length > 0 && (
+        <motion.section
+          key="species-grid-legend-panel"
           aria-label={language === 'zh' ? '物種分布圖例' : 'Species distribution legend'}
+          initial={false}
+          animate={{ opacity: 1 }}
+          exit={{ width: 0, height: 0, opacity: 0, borderWidth: 0 }}
+          transition={{
+            width: { duration: prefersReducedMotion ? 0.2 : 0.3, ease: [0.22, 1, 0.36, 1] },
+            height: { duration: prefersReducedMotion ? 0.2 : 0.3, ease: [0.22, 1, 0.36, 1] },
+            opacity: { duration: prefersReducedMotion ? 0.2 : 0.3 },
+            borderWidth: { duration: prefersReducedMotion ? 0.2 : 0.3 },
+          }}
           className="pointer-events-auto absolute bottom-12 left-3 z-30 w-fit max-w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg shadow-slate-900/10 backdrop-blur-md"
         >
           <div className="flex min-h-10 items-center gap-1 px-2">
@@ -5154,6 +5165,7 @@ export default function MapPageClient() {
           >
             <div className="min-h-0 min-w-0 overflow-hidden">
               <ul className="max-h-64 min-w-0 space-y-1 overflow-x-hidden overflow-y-auto border-t border-slate-100 px-2 no-scrollbar">
+              <AnimatePresence initial={false}>
               {speciesGridLayers.map((layer) => {
                 const gridCount = layer.gridState.status === 'ready'
                   ? layer.gridState.data.features.length
@@ -5168,9 +5180,18 @@ export default function MapPageClient() {
                         ? (language === 'zh' ? '載入失敗' : 'Load failed')
                         : (language === 'zh' ? '尚無資料' : 'No data');
                 return (
-                  <li
+                  <motion.li
                     key={layer.speciesKey}
-                    className="flex items-center gap-0 rounded-xl px-1.5 py-1 transition-colors hover:bg-slate-50"
+                    initial={false}
+                    exit={{ height: 0, opacity: 0, marginTop: 0, paddingTop: 0, paddingBottom: 0 }}
+                    transition={{
+                      height: { duration: prefersReducedMotion ? 0.2 : 0.28, ease: [0.22, 1, 0.36, 1] },
+                      opacity: { duration: prefersReducedMotion ? 0.16 : 0.2 },
+                      marginTop: { duration: prefersReducedMotion ? 0.2 : 0.28 },
+                      paddingTop: { duration: prefersReducedMotion ? 0.2 : 0.28 },
+                      paddingBottom: { duration: prefersReducedMotion ? 0.2 : 0.28 },
+                    }}
+                    className="flex items-center gap-0 overflow-hidden rounded-xl px-1.5 py-1 transition-colors hover:bg-slate-50"
                   >
                     <div className="min-w-0 flex-auto">
                       <p className="truncate text-[11px] font-semibold italic text-slate-800">
@@ -5269,14 +5290,16 @@ export default function MapPageClient() {
                         <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
-                  </li>
+                  </motion.li>
                 );
               })}
+              </AnimatePresence>
               </ul>
             </div>
           </div>
-        </section>
-      )}
+        </motion.section>
+        )}
+      </AnimatePresence>
       {speciesColorPicker && activeSpeciesColorPickerLayer && typeof document !== 'undefined' && createPortal(
         <div
           ref={speciesColorPickerRef}
@@ -5362,7 +5385,7 @@ export default function MapPageClient() {
         onSpeciesSelect={handleSpeciesSelect}
         onDesktopCollapseChange={setIsMapSidebarCollapsed}
       />
-      <div className={`pointer-events-auto absolute left-3 top-3 z-30 overflow-hidden rounded-lg transition-[width] duration-300 ease-in-out ${isLocationSearchExpanded ? 'w-[min(24rem,calc(100vw-5.5rem))]' : 'w-11'}`}>
+      <div className={`map-location-search pointer-events-auto absolute left-3 top-3 z-30 overflow-hidden rounded-lg transition-[width] duration-300 ease-in-out ${isLocationSearchExpanded ? 'w-[min(24rem,calc(100vw-5.5rem))]' : 'w-11'}`}>
         <div className={`flex h-11 w-full items-center border border-slate-200 bg-white px-2 text-slate-800 shadow-lg shadow-slate-900/15 ${isLocationSearchExpanded ? 'gap-3' : ''}`}>
           <button
             type="button"

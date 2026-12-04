@@ -62,6 +62,19 @@
   color: #64748b;
 }
 
+.map-page .maplibregl-ctrl-cursor-coordinates,
+.map-page .maplibregl-ctrl-scale {
+  font-family: var(--font-work-sans), sans-serif;
+}
+
+.map-page .map-location-search input {
+  cursor: text !important;
+}
+
+.map-page .map-location-search button {
+  cursor: pointer !important;
+}
+
 .map-page .maplibregl-ctrl-bottom-left:has(> .maplibregl-ctrl-cursor-coordinates) {
   display: flex;
   align-items: flex-end;

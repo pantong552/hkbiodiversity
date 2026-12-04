@@ -305,7 +305,7 @@ export default function QuickFilterSearch({
         type="button"
         onClick={submitSearch}
         aria-label={language === 'zh' ? '搜尋' : 'Search'}
-        className="absolute left-2 p-2.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 rounded-xl transition-all active:scale-95 z-10"
+        className="absolute left-2 p-2.5 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 rounded-xl transition-all active:scale-95 z-10 cursor-pointer"
         title={language === 'zh' ? '搜尋' : 'Search'}
       >
         <Search className="w-5 h-5 group-focus-within:text-emerald-500" />
@@ -342,7 +342,7 @@ export default function QuickFilterSearch({
         }}
         onKeyDown={handleKeyDown}
         suppressHydrationWarning={true}
-        className="w-full pl-12 pr-12 py-4 bg-emerald-50/30 border-2 border-transparent rounded-2xl text-emerald-900 placeholder:text-slate-400 focus:bg-white focus:border-emerald-200 focus:ring-4 focus:ring-emerald-50/50 transition-all outline-none text-sm cursor-pointer"
+        className={`w-full pl-12 pr-12 py-4 bg-emerald-50/30 border-2 border-transparent rounded-2xl text-emerald-900 placeholder:text-slate-400 focus:bg-white focus:border-emerald-200 focus:ring-4 focus:ring-emerald-50/50 transition-all outline-none text-sm ${selectionMode === 'map' ? 'cursor-text' : 'cursor-pointer'}`}
       />
 
       {isSuggestLoading && (
