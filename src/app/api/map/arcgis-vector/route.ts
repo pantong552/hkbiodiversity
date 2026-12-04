@@ -77,6 +77,17 @@ export async function GET(request: Request) {
     }
   }
 
+  // 確保最底層有不透明背景圖層，避免 MapLibre 3D 地形貼圖半透明而透視出相鄰瓦片的垂直裙邊（skirt）
+  if (!style.layers.some((layer) => isRecord(layer) && layer.type === 'background')) {
+    style.layers.unshift({
+      id: 'arcgis-background',
+      type: 'background',
+      paint: {
+        'background-color': '#f1f5f9',
+      },
+    });
+  }
+
   const sourceConfig = Object.fromEntries(
     Object.entries(source).filter(([key]) => key !== 'url'),
   );

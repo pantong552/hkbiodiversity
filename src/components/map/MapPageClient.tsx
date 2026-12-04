@@ -1477,6 +1477,32 @@ function getBasemapStyle(
   };
 }
 
+function getFirstWaterLayerId(layers: StyleSpecification['layers']): string | undefined {
+  return layers.find((layer) => {
+    if (layer.type === 'symbol') return false;
+    const sourceLayer = 'source-layer' in layer && typeof layer['source-layer'] === 'string'
+      ? layer['source-layer']
+      : '';
+    return /water|hydro|river|stream|canal|reservoir|lake|pond|sea/i.test(`${layer.id} ${sourceLayer}`);
+  })?.id;
+}
+
+function getHillshadeBeforeLayerId(
+  style: StyleSpecification | undefined,
+  styleId?: string,
+): string | undefined {
+  if (!style) return undefined;
+  const metadata = isRecord(style.metadata) ? style.metadata : undefined;
+  const metadataBeforeId = typeof metadata?.hillshadeBeforeLayerId === 'string'
+    ? metadata.hillshadeBeforeLayerId
+    : undefined;
+  if (metadataBeforeId && style.layers.some((layer) => layer.id === metadataBeforeId)) {
+    return metadataBeforeId;
+  }
+  const isOpenMapTiles = styleId === 'openmaptiles-bright' || 'openmaptiles' in style.sources;
+  return isOpenMapTiles ? getFirstWaterLayerId(style.layers) : undefined;
+}
+
 function preserveTerrainLayers(
   previousStyle: StyleSpecification | undefined,
   nextStyle: StyleSpecification,
@@ -1499,7 +1525,18 @@ function preserveTerrainLayers(
       || layer.id === LIBERTY_BUILDING_LAYER_ID
     ))
     .filter((layer) => !existingLayerIds.has(layer.id));
+  const hillshadeLayers = terrainLayers.filter((layer) => layer.id.startsWith('terrain-hillshade-'));
+  const otherTerrainLayers = terrainLayers.filter((layer) => !layer.id.startsWith('terrain-hillshade-'));
   const layers = [...nextStyle.layers];
+  const hillshadeBeforeId = getHillshadeBeforeLayerId(nextStyle);
+  const hillshadeInsertIndex = hillshadeBeforeId
+    ? layers.findIndex((layer) => layer.id === hillshadeBeforeId)
+    : -1;
+  if (hillshadeLayers.length > 0 && hillshadeInsertIndex !== -1) {
+    layers.splice(hillshadeInsertIndex, 0, ...hillshadeLayers);
+  } else if (hillshadeLayers.length > 0) {
+    otherTerrainLayers.unshift(...hillshadeLayers);
+  }
   const firstLandsdLabelLayerIndex = layers.findIndex((layer) => (
     'source' in layer
     && typeof layer.source === 'string'
@@ -1511,7 +1548,7 @@ function preserveTerrainLayers(
       ? firstLandsdLabelLayerIndex
       : firstSymbolLayerIndex === -1 ? layers.length : firstSymbolLayerIndex,
     0,
-    ...terrainLayers,
+    ...otherTerrainLayers,
   );
 
   return {
@@ -2362,10 +2399,11 @@ export default function MapPageClient() {
       loadProtectedArea(layer);
     }
   }, [loadProtectedArea, mapReady, protectedAreaSelection]);
-  const [hillshadeSourceId, setHillshadeSourceId] = useState<HillshadeSourceId>('mapterhorn');
+  const [hillshadeSourceId, setHillshadeSourceId] = useState<HillshadeSourceId>('arcgisWorldHillshade');
   const [contourDemSourceId, setContourDemSourceId] = useState<DemSourceId>('mapterhorn');
   const [terrainReady, setTerrainReady] = useState(false);
   const [routeDirectionImageStyleId, setRouteDirectionImageStyleId] = useState<string | null>(null);
+  const [hillshadeBeforeId, setHillshadeBeforeId] = useState<string | undefined>(undefined);
   const [isMobileViewport, setIsMobileViewport] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
   const [locationSearchQuery, setLocationSearchQuery] = useState('');
@@ -3919,10 +3957,15 @@ export default function MapPageClient() {
     const map = mapRef.current?.getMap();
     if (!mapReady || !map) return;
 
+    const syncHillshadeBeforeId = () => {
+      setHillshadeBeforeId(getHillshadeBeforeLayerId(map.getStyle(), currentStyleId));
+    };
     const onStyleLoad = () => {
       ensureRouteDirectionImage(map);
       setRouteDirectionImageStyleId(currentStyleId);
+      syncHillshadeBeforeId();
     };
+    syncHillshadeBeforeId();
     map.on('style.load', onStyleLoad);
     return () => {
       map.off('style.load', onStyleLoad);
@@ -4429,6 +4472,7 @@ export default function MapPageClient() {
               id={`terrain-hillshade-${hillshadeSourceId}`}
               type="raster"
               source={hillshadeSourceMapId}
+              beforeId={hillshadeBeforeId}
               paint={{
                 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 9, 1, 16, 0.4],
               }}
@@ -4450,6 +4494,7 @@ export default function MapPageClient() {
               id={`terrain-hillshade-${hillshadeSourceId}`}
               type="hillshade"
               source={hillshadeSourceMapId}
+              beforeId={hillshadeBeforeId}
               paint={{ 'hillshade-exaggeration': 0.25 }}
             />
           </Source>
@@ -4468,7 +4513,7 @@ export default function MapPageClient() {
               type="line"
               source={`terrain-contours-${contourDemSourceId}`}
               source-layer="contours"
-              filter={['all', ['!=', ['get', 'ele'], 0], ['!=', ['get', 'ele'], 10]]}
+              filter={['all', ['>', ['get', 'ele'], 0], ['!=', ['get', 'ele'], 10]]}
               paint={{
                 'line-color': isSatelliteBasemap ? '#ffffff' : 'rgb(126, 124, 121)',
                 'line-opacity': isSatelliteBasemap ? 0.7 : 0.3,
@@ -4485,7 +4530,7 @@ export default function MapPageClient() {
               type="line"
               source={`terrain-contours-${contourDemSourceId}`}
               source-layer="contours"
-              filter={['all', ['==', ['%', ['get', 'ele'], 50], 0], ['!=', ['get', 'ele'], 0], ['!=', ['get', 'ele'], 10]]}
+              filter={['all', ['==', ['%', ['get', 'ele'], 50], 0], ['>', ['get', 'ele'], 0], ['!=', ['get', 'ele'], 10]]}
               paint={{
                 'line-color': isSatelliteBasemap ? '#52525b' : 'rgb(105, 103, 101)',
                 'line-opacity': isSatelliteBasemap ? 0.9 : 0.55,
@@ -4502,7 +4547,7 @@ export default function MapPageClient() {
               type="symbol"
               source={`terrain-contours-${contourDemSourceId}`}
               source-layer="contours"
-              filter={['all', ['>', ['get', 'level'], 0], ['!=', ['get', 'ele'], 0], ['!=', ['get', 'ele'], 10]]}
+              filter={['all', ['>', ['get', 'level'], 0], ['>', ['get', 'ele'], 0], ['!=', ['get', 'ele'], 10]]}
               layout={{
                 'symbol-placement': 'line',
                 'text-anchor': 'center',

@@ -55,6 +55,15 @@ async function fetchStyle(url: string | URL): Promise<StyleDocument> {
   return style;
 }
 
+function isLandsdTerrainBaseLayer(layerId: string): boolean {
+  return (
+    layerId.startsWith('mainland_mask/')
+    || /(?:^|\/)(?:OG,\s*(?:LAF|SEF)|(?:19|17)_HYDRPOLY_50K|13_HYDRPOLY_Seafill_200K)$/i.test(layerId)
+    || /(?:ContourPoly_|Elevation[_ ]Polygon_TintLayer|ELEVPOLY_)/i.test(layerId)
+    || /^Lv17-Lv18\/(?:49_HydrographyLine_5K|48_RailLine_5K|47_RoadPoly_5K)\//i.test(layerId)
+  );
+}
+
 export async function GET(request: Request) {
   try {
     const requestUrl = new URL(request.url);
@@ -126,8 +135,8 @@ export async function GET(request: Request) {
     });
 
     const layerIds = new Set<string>();
-    const layers = [...basemapStyle.layers];
-    for (const layer of layers) {
+    const validatedBasemapLayers: JsonRecord[] = [];
+    for (const layer of basemapStyle.layers) {
       if (!isRecord(layer) || typeof layer.id !== 'string') {
         throw new Error('LandsD basemap style has an invalid layer');
       }
@@ -138,6 +147,29 @@ export async function GET(request: Request) {
         throw new Error(`LandsD basemap layer references an unknown source: ${layer.source}`);
       }
       layerIds.add(layer.id);
+      validatedBasemapLayers.push(layer);
+    }
+
+    // 將各縮放層級的陸地／海拔分層設色底層集中至前段，水體、建物、道路與橋樑按原順序置於後段，
+    // 讓 Hillshade 可插在兩者之間：覆蓋陸地、被水體遮擋，且保留道路與橋樑在水體上方的原始順序。
+    let layers: JsonRecord[];
+    let hillshadeBeforeLayerId: string | undefined;
+    if (!rasterBasemap) {
+      const terrainBaseLayers: JsonRecord[] = [];
+      const overlayLayers: JsonRecord[] = [];
+      for (const layer of validatedBasemapLayers) {
+        if (typeof layer.id === 'string' && isLandsdTerrainBaseLayer(layer.id)) {
+          terrainBaseLayers.push(layer);
+        } else {
+          overlayLayers.push(layer);
+        }
+      }
+      layers = [...terrainBaseLayers, ...overlayLayers];
+      if (typeof overlayLayers[0]?.id === 'string') {
+        hillshadeBeforeLayerId = overlayLayers[0].id;
+      }
+    } else {
+      layers = validatedBasemapLayers;
     }
 
     for (const layer of labelStyle.layers) {
@@ -175,8 +207,12 @@ export async function GET(request: Request) {
       }),
       ...labelSourceEntries,
     ]);
+    const existingMetadata = isRecord(basemapStyle.metadata) ? basemapStyle.metadata : {};
     const style = {
       ...basemapStyle,
+      ...(hillshadeBeforeLayerId
+        ? { metadata: { ...existingMetadata, hillshadeBeforeLayerId } }
+        : {}),
       sources,
       layers,
       glyphs: labelGlyphUrl,
