@@ -52,9 +52,10 @@ async function fetchAllInatObservationsUncached(
   options?: { includeObscured?: boolean }
 ): Promise<InatObservation[]> {
   const allObservations: InatObservation[] = [];
-  let page = 1;
   let totalResults = 0;
   const perPage = 200;
+  const maxConcurrentPages = 3;
+  const maxPages = 50;
 
   try {
     // Hong Kong place_id is 6903
@@ -75,30 +76,30 @@ async function fetchAllInatObservationsUncached(
     }
 
 
-    while (true) {
+    const fetchPage = async (page: number) => {
       const response = await fetch(`${baseUrl}?${baseParams.toString()}&page=${page}`);
-
       if (!response.ok) {
         throw new Error(`iNaturalist API error: ${response.statusText}`);
       }
 
       const data = await response.json();
-      const results = data.results || [];
-      // v2 API total_results is usually outside results
-      totalResults = data.total_results || totalResults;
+      return {
+        results: (data.results || []) as InatObservation[],
+        totalResults: data.total_results || 0,
+      };
+    };
 
-      allObservations.push(...results);
-
+    const logPage = (page: number, results: InatObservation[], apiTotalResults: number) => {
       console.debug('[iNat fetch] page response', {
         taxonId,
         page,
         pageResults: results.length,
-        apiTotalResults: data.total_results,
+        apiTotalResults,
         accumulatedResults: allObservations.length,
         pageMissingLocation: results.filter((observation: InatObservation) => !observation.location).length,
-          pageMissingDate: results.filter((observation: InatObservation) => !observation.observed_on_details?.date).length,
-          pageAccuracyOver1km: results.filter((observation: InatObservation) => Number(observation.positional_accuracy) > 1000).length,
-          pageThreatened: results.filter((observation: InatObservation) => String(observation.taxon?.threatened ?? observation.threatened).toLowerCase() === 'true').length,
+        pageMissingDate: results.filter((observation: InatObservation) => !observation.observed_on_details?.date).length,
+        pageAccuracyOver1km: results.filter((observation: InatObservation) => Number(observation.positional_accuracy) > 1000).length,
+        pageThreatened: results.filter((observation: InatObservation) => String(observation.taxon?.threatened ?? observation.threatened).toLowerCase() === 'true').length,
         filters: {
           place_id: baseParams.get('place_id'),
           quality_grade: baseParams.get('quality_grade'),
@@ -107,23 +108,48 @@ async function fetchAllInatObservationsUncached(
           acc_below_or_equal: baseParams.get('acc_below_or_equal')
         }
       });
+    };
 
-      if (onProgress) {
-        onProgress(allObservations.length, totalResults);
+    const firstPage = await fetchPage(1);
+    totalResults = firstPage.totalResults;
+    allObservations.push(...firstPage.results);
+    logPage(1, firstPage.results, firstPage.totalResults);
+
+    if (onProgress) {
+      onProgress(allObservations.length, totalResults);
+    }
+
+    let hasMoreResults = firstPage.results.length === perPage && allObservations.length < totalResults;
+    let nextPage = 2;
+
+    while (hasMoreResults && nextPage <= maxPages) {
+      const pageNumbers = Array.from(
+        { length: Math.min(maxConcurrentPages, maxPages - nextPage + 1) },
+        (_, index) => nextPage + index
+      );
+      const pages = await Promise.allSettled(pageNumbers.map(page => fetchPage(page)));
+
+      for (let index = 0; index < pages.length; index++) {
+        const pageResult = pages[index];
+        if (pageResult.status === 'rejected') {
+          throw pageResult.reason;
+        }
+
+        const page = pageResult.value;
+        allObservations.push(...page.results);
+        logPage(pageNumbers[index], page.results, page.totalResults);
+
+        if (onProgress) {
+          onProgress(allObservations.length, totalResults);
+        }
+
+        if (page.results.length < perPage || allObservations.length >= totalResults) {
+          hasMoreResults = false;
+          break;
+        }
       }
 
-      // Break if no more results or reached total
-      if (results.length < perPage || allObservations.length >= totalResults) {
-        break;
-      }
-
-      page++;
-
-      // Safety limit to avoid infinite loops
-      if (page > 50) break;
-
-      // Small delay to be nice to the API
-      await new Promise(resolve => setTimeout(resolve, 300));
+      nextPage += pageNumbers.length;
     }
 
     console.debug('[iNat fetch] complete', {
