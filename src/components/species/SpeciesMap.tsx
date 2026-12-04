@@ -1092,7 +1092,6 @@ const translations = {
     noInatId: '無 iNaturalist ID',
     mapReady: '正在準備地圖渲染引擎...',
     tooltipObs: '筆觀測',
-    basemapTitle: '底圖切換',
     layers: '圖層',
     bgisTitle: 'BGIS/HKBIH',
     bgisTotal: '共',
@@ -1129,7 +1128,6 @@ const translations = {
     noInatId: 'No iNaturalist ID',
     mapReady: 'Preparing map engine...',
     tooltipObs: 'observations',
-    basemapTitle: 'Basemap',
     layers: 'Layers',
     bgisTitle: 'BGIS/HKBIH',
     bgisTotal: 'Total',
@@ -1187,8 +1185,6 @@ export default function SpeciesMap({ taxonId, scientificName, hkbihScientificNam
   const [hoveredGrid, setHoveredGrid] = useState<{ id: string, count: number, bgisCount?: number, ebirdCount?: number, x: number, y: number } | null>(null);
   const [mapLoaded, setMapLoaded] = useState(false);
   const [cursorStyle, setCursorStyle] = useState<string>('auto');
-  const [currentStyleId, setCurrentStyleId] = useState('carto-light');
-  const [isBasemapPanelOpen, setIsBasemapPanelOpen] = useState(false);
   const [isBgisCreditOpen, setIsBgisCreditOpen] = useState(false);
   const [showAttribution, setShowAttribution] = useState(false);
   const [showObscuredInfo, setShowObscuredInfo] = useState(false);
@@ -1235,12 +1231,12 @@ export default function SpeciesMap({ taxonId, scientificName, hkbihScientificNam
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [showAttribution, isMobile]);
 
-  const currentBasemap = BASEMAPS.find(m => m.id === currentStyleId) || BASEMAPS[0];
-  const currentStyle = currentBasemap.styleUrl
-    ? `${currentBasemap.styleUrl}?language=${language}`
-    : currentBasemap.style;
-  if (!currentStyle) {
-    throw new Error(`Basemap ${currentBasemap.id} does not have a style`);
+  const defaultBasemap = BASEMAPS.find((basemap) => basemap.id === 'carto-light') || BASEMAPS[0];
+  const defaultStyle = defaultBasemap.styleUrl
+    ? `${defaultBasemap.styleUrl}?language=${language}`
+    : defaultBasemap.style;
+  if (!defaultStyle) {
+    throw new Error(`Basemap ${defaultBasemap.id} does not have a style`);
   }
   const threatenedInatCount = observations.filter(isInatThreatened).length;
   const obscuredInatCount = observations.filter(observation => !isInatThreatened(observation) && isInatObscured(observation)).length;
@@ -1892,7 +1888,7 @@ export default function SpeciesMap({ taxonId, scientificName, hkbihScientificNam
           latitude: 22.365,
           zoom: 10
         }}
-        mapStyle={currentStyle}
+        mapStyle={defaultStyle}
         onClick={onMapClick}
         onMouseMove={onMouseMove}
         onMouseLeave={onMouseLeave}
@@ -1968,64 +1964,6 @@ export default function SpeciesMap({ taxonId, scientificName, hkbihScientificNam
           </div>
         </div>
       )}
-
-      {/* Basemap Switcher Panel */}
-      <div className={`absolute ${isMobile ? 'top-[54px]' : 'top-[130px]'} right-[22px] z-40`}>
-        <div className="relative">
-          <button
-            onClick={() => setIsBasemapPanelOpen(!isBasemapPanelOpen)}
-            className={`w-[29px] h-[29px] flex items-center justify-center rounded-lg shadow-md border transition-all duration-300 ${isBasemapPanelOpen ? 'bg-emerald-500 border-emerald-400 text-white' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-              }`}
-            title={t.basemapTitle}
-          >
-            <Layers className="w-4 h-4" />
-          </button>
-
-          <AnimatePresence>
-            {isBasemapPanelOpen && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.9, y: 0, x: 10 }}
-                animate={{ opacity: 1, scale: 1, y: 0, x: 0 }}
-                exit={{ opacity: 0, scale: 0.9, y: 0, x: 10 }}
-                className="absolute top-0 right-10 w-64 bg-white/95 backdrop-blur-xl border border-slate-200 shadow-2xl rounded-2xl p-3 max-h-[440px] overflow-y-auto custom-scrollbar"
-              >
-                <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3 px-1">{t.basemapTitle}</h4>
-                <div className="grid grid-cols-1 gap-2">
-                  {BASEMAPS.map((basemap) => (
-                    <button
-                      key={basemap.id}
-                      onClick={() => {
-                        setCurrentStyleId(basemap.id);
-                        setIsBasemapPanelOpen(false);
-                      }}
-                      className={`flex items-center gap-3 p-2 rounded-xl transition-all border ${currentStyleId === basemap.id
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700 font-bold'
-                        : 'bg-transparent border-transparent text-slate-600 hover:bg-slate-50 hover:border-slate-100'
-                        }`}
-                    >
-                      <div className={`w-12 h-12 rounded-lg overflow-hidden flex-shrink-0 bg-slate-100 border relative ${currentStyleId === basemap.id ? 'border-emerald-300' : 'border-slate-200'
-                        }`}>
-                        {/* Map Preview Image */}
-                        <div
-                          className="absolute inset-0 bg-cover bg-center"
-                          style={{ backgroundImage: `url(${basemap.preview})` }}
-                        />
-                        {/* Overlay if needed */}
-                        {currentStyleId === basemap.id && (
-                          <div className="absolute inset-0 bg-emerald-500/10 flex items-center justify-center">
-                            <div className="w-2 h-2 bg-emerald-500 rounded-full shadow-glow animate-pulse" />
-                          </div>
-                        )}
-                      </div>
-                      <span className="text-xs truncate">{basemap.name[language === 'zh' ? 'zh' : 'en']}</span>
-                    </button>
-                  ))}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-      </div>
 
       {/* Selected Grid Popup Drawer / Mobile Bottom Sheet */}
       <AnimatePresence>
@@ -2414,9 +2352,9 @@ export default function SpeciesMap({ taxonId, scientificName, hkbihScientificNam
                   </button>
                 </div>
 
-                {/* Line 2: Dynamic Basemap Attribution */}
+                {/* Line 2: Default Basemap Attribution */}
                 <div className="text-slate-300 text-[9px] opacity-80 font-mono">
-                  {(BASEMAPS.find(m => m.id === currentStyleId) || BASEMAPS[0]).attributionText}
+                  {defaultBasemap.attributionText}
                 </div>
               </motion.div>
             )}

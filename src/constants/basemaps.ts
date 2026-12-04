@@ -12,6 +12,7 @@ type Basemap = {
 
 const CARTO_API_KEY = process.env.NEXT_PUBLIC_CARTO_API_KEY || '';
 const CARTO_KEY_PARAM = CARTO_API_KEY ? `?key=${CARTO_API_KEY}` : '';
+const ARCGIS_VECTOR_STYLE_URL = '/api/map/arcgis-vector';
 
 const MAP_SOURCES = {
   osm: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -77,6 +78,13 @@ export const BASEMAPS: Basemap[] = [
     attributionText: '© OpenMapTiles | © OpenStreetMap | © MapTiler',
     style: createRasterStyle([{ id: 'openmaptiles-bright-preview', tiles: [MAP_SOURCES.osm], attribution: '&copy; OpenStreetMap' }]),
     styleUrl: '/api/map/osm-bright',
+  },
+  {
+    id: 'arcgis-vector',
+    name: { zh: 'ArcGIS 向量地圖', en: 'ArcGIS Vector Map' },
+    previewStyleUrl: ARCGIS_VECTOR_STYLE_URL,
+    attributionText: '© Esri, TomTom, Garmin, FAO, NOAA, USGS, OpenStreetMap contributors, and the GIS User Community | MapLibre',
+    styleUrl: ARCGIS_VECTOR_STYLE_URL,
   },
   {
     id: 'esri-sat',

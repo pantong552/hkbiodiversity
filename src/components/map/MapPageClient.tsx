@@ -3585,7 +3585,7 @@ export default function MapPageClient() {
     }
 
     if (
-      currentStyleId === 'landsd-vector'
+      (currentStyleId === 'landsd-vector' || currentStyleId === 'arcgis-vector')
       && appliedLocalizedBasemapLanguage.current !== language
     ) {
       appliedLocalizedBasemapLanguage.current = language;
@@ -5495,6 +5495,7 @@ export default function MapPageClient() {
             <div className="custom-scrollbar grid max-h-[min(55vh,28rem)] grid-cols-2 gap-2 overflow-y-auto p-1">
               {BASEMAPS.map((basemap) => {
                 const isSelected = currentStyleId === basemap.id;
+                const previewStyleUrl = basemap.previewStyleUrl;
                 return (
                   <button
                     key={basemap.id}
@@ -5513,14 +5514,14 @@ export default function MapPageClient() {
                       className="relative h-20 overflow-hidden bg-slate-100"
                       style={basemap.preview ? { backgroundImage: `url("${basemap.preview}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
                     >
-                      {basemap.previewStyleUrl && (
+                      {previewStyleUrl && (
                         <Map
                           initialViewState={{
                             longitude: BASEMAP_PREVIEW_CENTER[0],
                             latitude: BASEMAP_PREVIEW_CENTER[1],
                             zoom: 11,
                           }}
-                          mapStyle={getLocalizedStyleUrl(basemap.previewStyleUrl, language)}
+                          mapStyle={getLocalizedStyleUrl(previewStyleUrl, language)}
                           attributionControl={false}
                           interactive={false}
                           style={{ width: '100%', height: '100%' }}
