@@ -39,11 +39,12 @@ import { HexColorInput, HexColorPicker } from 'react-colorful';
 import Image from 'next/image';
 import CustomDropdown from '@/components/ui/CustomDropdown';
 import useOfflineRouting from '@/hooks/useOfflineRouting';
-import { Building2, Calendar, Camera, Check, ChevronDown, ChevronLeft, ChevronUp, CircleAlert, Eye, EyeOff, ExternalLink, Info, Layers, LoaderCircle, Map as MapIcon, MapPin, Mountain, Plus, RefreshCw, Route as RouteIcon, Search, Download, Trash2, X } from 'lucide-react';
+import { Bug, Building2, Calendar, Camera, Check, ChevronDown, ChevronLeft, ChevronUp, CircleAlert, Eye, EyeOff, ExternalLink, Info, Layers, Leaf, LoaderCircle, Map as MapIcon, MapPin, Mountain, Plus, RefreshCw, Route as RouteIcon, Search, Download, Sparkles, Trash2, X } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { BASEMAPS } from '@/constants/basemaps';
 import MapPageSidebar from '@/components/map/MapPageSidebar';
 import type { SuggestionItem } from '@/app/api/species/suggest/route';
+import { useInaturalistPhoto } from '@/hooks/useInaturalistPhoto';
 import {
   type DistributionGridDetails,
   getSpeciesDistributionKey,
@@ -112,6 +113,43 @@ interface HoveredSpeciesGrid {
   gridId: string;
   species: HoveredSpeciesGridSpecies[];
   coordinates: RoutePoint;
+}
+
+function SpeciesLegendPhoto({ species, language }: { species: SuggestionItem; language: 'zh' | 'en' }) {
+  const { imageUrl, isLoading } = useInaturalistPhoto(species.inat_id || undefined, 'square', true);
+  const [imgError, setImgError] = useState(false);
+
+  if (imageUrl && !imgError) {
+    return (
+      <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-xl border border-slate-100 bg-slate-100 shadow-sm">
+        <Image
+          src={imageUrl}
+          alt={language === 'zh'
+            ? `${species.common_name_chi || species.scientific_name} 照片`
+            : `Photo of ${species.scientific_name}`}
+          fill
+          sizes="36px"
+          unoptimized
+          onError={() => setImgError(true)}
+          className="object-cover"
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-100 bg-emerald-50 text-emerald-600">
+      {isLoading ? (
+        <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+      ) : species.taxa_group === 'FLORA' ? (
+        <Leaf className="h-4 w-4" aria-hidden="true" />
+      ) : species.taxa_group === 'FUNGI' ? (
+        <Sparkles className="h-4 w-4 text-purple-600" aria-hidden="true" />
+      ) : (
+        <Bug className="h-4 w-4" aria-hidden="true" />
+      )}
+    </div>
+  );
 }
 
 const SPECIES_GRID_COLOR_PRESETS = [
@@ -5191,8 +5229,9 @@ export default function MapPageClient() {
                       paddingTop: { duration: prefersReducedMotion ? 0.2 : 0.28 },
                       paddingBottom: { duration: prefersReducedMotion ? 0.2 : 0.28 },
                     }}
-                    className="flex items-center gap-0 overflow-hidden rounded-xl px-1.5 py-1 transition-colors hover:bg-slate-50"
+                    className="flex items-center gap-2 overflow-hidden rounded-xl px-1.5 py-1 transition-colors hover:bg-slate-50"
                   >
+                    <SpeciesLegendPhoto species={layer.species} language={language} />
                     <div className="min-w-0 flex-auto">
                       <p className="truncate text-[11px] font-semibold italic text-slate-800">
                         {layer.species.scientific_name}
