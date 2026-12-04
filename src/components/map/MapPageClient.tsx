@@ -2208,7 +2208,7 @@ function ThreeDModeControl({ language, isEnabled, onToggle }: ThreeDModeControlP
 }
 
 export default function MapPageClient() {
-  const { language, setLanguage } = useLanguage();
+  const { language } = useLanguage();
   const prefersReducedMotion = useReducedMotion();
   const offlineRouting = useOfflineRouting();
   const calculateOfflineRoute = offlineRouting.calculateRoute;
@@ -5729,30 +5729,6 @@ export default function MapPageClient() {
               <h2 className="text-sm font-black text-slate-900">
                 {language === 'zh' ? '選擇地圖底圖' : 'Choose a basemap'}
               </h2>
-              <div className="flex items-center rounded-full border border-slate-200 bg-slate-50 p-0.5">
-                <button
-                  type="button"
-                  aria-label="中文"
-                  aria-pressed={language === 'zh'}
-                  onClick={() => setLanguage('zh')}
-                  className={`rounded-full px-2 py-1 text-xs font-bold transition ${
-                    language === 'zh' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
-                  }`}
-                >
-                  中
-                </button>
-                <button
-                  type="button"
-                  aria-label="English"
-                  aria-pressed={language === 'en'}
-                  onClick={() => setLanguage('en')}
-                  className={`rounded-full px-2 py-1 text-xs font-bold transition ${
-                    language === 'en' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
-                  }`}
-                >
-                  英
-                </button>
-              </div>
             </div>
             <div className="custom-scrollbar grid max-h-[min(55vh,28rem)] grid-cols-2 gap-2 overflow-y-auto p-1">
               {BASEMAPS.map((basemap) => {

@@ -82,7 +82,7 @@ export default function SidebarFilter({
   onSpeciesSelect,
   plantFilters,
 }: SidebarFilterProps) {
-  const { language, t } = useLanguage();
+  const { language, setLanguage, t } = useLanguage();
   const { getTaxonomyChi } = useTaxonomy();
   useMobileBackHandler(isOpen, onClose);
 
@@ -704,8 +704,35 @@ export default function SidebarFilter({
             </div>
 
             <div className="flex shrink-0 items-center gap-1">
-              {activeCount > 0 && (
+              {isMapPage && (
+                <div className="flex items-center rounded-full border border-slate-200 bg-slate-50 p-0.5">
+                  <button
+                    type="button"
+                    aria-label="中文"
+                    aria-pressed={language === 'zh'}
+                    onClick={() => setLanguage('zh')}
+                    className={`rounded-full px-2 py-1 text-xs font-bold transition ${
+                      language === 'zh' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                    }`}
+                  >
+                    中
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="English"
+                    aria-pressed={language === 'en'}
+                    onClick={() => setLanguage('en')}
+                    className={`rounded-full px-2 py-1 text-xs font-bold transition ${
+                      language === 'en' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                    }`}
+                  >
+                    英
+                  </button>
+                </div>
+              )}
+              {activeCount > 0 && !isMapPage && (
                 <button
+                  type="button"
                   onClick={clearFilters}
                   className="min-h-11 rounded-xl bg-emerald-50 px-3 text-xs font-bold text-emerald-700 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
                 >
@@ -989,14 +1016,25 @@ export default function SidebarFilter({
             )}
           </div>
           {isMapPage && onSearchPageSubmit && (
-            <button
-              type="button"
-              onClick={() => onSearchPageSubmit(searchQuery)}
-              className="mt-6 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white shadow-sm transition-colors hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 motion-reduce:transition-none"
-            >
-              <Search className="h-4 w-4" aria-hidden="true" />
-              {language === 'zh' ? '搜尋' : 'Search'}
-            </button>
+            <div className="mt-6 flex gap-2">
+              <button
+                type="button"
+                onClick={() => onSearchPageSubmit(searchQuery)}
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white shadow-sm transition-colors hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 motion-reduce:transition-none"
+              >
+                <Search className="h-4 w-4" aria-hidden="true" />
+                {language === 'zh' ? '搜尋' : 'Search'}
+              </button>
+              {activeCount > 0 && (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="min-h-11 shrink-0 rounded-xl bg-emerald-50 px-3 text-xs font-bold text-emerald-700 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+                >
+                  {t('filter.reset')}
+                </button>
+              )}
+            </div>
           )}
         </div>
       </aside>
