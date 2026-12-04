@@ -701,16 +701,30 @@ const DEM_SOURCES = {
     name: { zh: 'Mapterhorn', en: 'Mapterhorn' },
     url: 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp',
     maxzoom: 12,
+    tileSize: 512,
     attribution: 'Elevation data © Mapterhorn',
   },
   awsTerrain: {
     name: { zh: 'Mapzen', en: 'Mapzen' },
     url: '/api/map/dem/aws/{z}/{x}/{y}.png',
     maxzoom: 15,
+    tileSize: 256,
     attribution: '<a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">AWS Terrain Tiles (Mapzen)</a> | SRTM and GMTED2010 data courtesy of USGS | <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Data source attributions</a>',
   },
 } as const;
 type DemSourceId = keyof typeof DEM_SOURCES;
+const HILLSHADE_SOURCES = {
+  ...DEM_SOURCES,
+  arcgisWorldHillshade: {
+    name: { zh: 'ArcGIS World Hillshade', en: 'ArcGIS World Hillshade' },
+    url: 'https://services.arcgisonline.com/arcgis/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}',
+    maxzoom: 16,
+    attribution: '<a href="https://www.esri.com/" target="_blank" rel="noopener">© Esri</a> | Sources: Esri, Vantor, Airbus DS, USGS, NGA, NASA, CGIAR, N Robinson, NCEAS, NLS, OS, NMA, Geodatastyrelsen, Rijkswaterstaat, GSA, Geoland, FEMA, Intermap, and the GIS user community',
+  },
+} as const;
+type HillshadeSourceId = keyof typeof HILLSHADE_SOURCES;
+const ARCGIS_HILLSHADE_PROTOCOL = 'arcgis-hillshade';
+const ARCGIS_HILLSHADE_TILE_URL = HILLSHADE_SOURCES.arcgisWorldHillshade.url;
 const LIBERTY_BUILDING_SOURCE_ID = 'liberty-buildings';
 type RoutePoint = [number, number];
 type RouteCoordinate = [number, number] | [number, number, number];
@@ -1337,6 +1351,7 @@ function downloadRouteGpx(points: RouteCoordinate[]) {
 }
 const LIBERTY_BUILDING_LAYER_ID = 'liberty-buildings-3d';
 const THREE_D_TERRAIN_SOURCE_ID = 'terrain-dem-3d';
+const THREE_D_DEM_SOURCE_ID: DemSourceId = 'mapterhorn';
 const THREE_D_TERRAIN_EXAGGERATION = 1.25;
 const THREE_D_TRANSITION_DURATION_MS = 500;
 const originalTileZoomFunctions = new WeakMap<
@@ -1369,6 +1384,49 @@ function getContourDemSource(id: DemSourceId) {
 function initializeContourDemSources() {
   (Object.keys(DEM_SOURCES) as DemSourceId[]).forEach(getContourDemSource);
 }
+
+function initializeArcgisHillshadeProtocol() {
+  addProtocol(ARCGIS_HILLSHADE_PROTOCOL, async (request, abortController) => {
+    const tileUrl = request.url.replace(
+      `${ARCGIS_HILLSHADE_PROTOCOL}://`,
+      'https://',
+    );
+    const response = await fetch(tileUrl, { signal: abortController.signal });
+    if (!response.ok) {
+      throw new Error(`ArcGIS hillshade tile request failed (${response.status}): ${tileUrl}`);
+    }
+
+    const bitmap = await createImageBitmap(await response.blob());
+    try {
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const context = canvas.getContext('2d');
+      if (!context) {
+        throw new Error('Unable to create a canvas context for ArcGIS hillshade tiles');
+      }
+
+      context.drawImage(bitmap, 0, 0);
+      const image = context.getImageData(0, 0, bitmap.width, bitmap.height);
+      // Use darkness as alpha to reproduce ArcGIS's Multiply blend on grayscale tiles.
+      for (let index = 0; index < image.data.length; index += 4) {
+        const luminance = 0.2126 * image.data[index]
+          + 0.7152 * image.data[index + 1]
+          + 0.0722 * image.data[index + 2];
+        image.data[index] = 0;
+        image.data[index + 1] = 0;
+        image.data[index + 2] = 0;
+        image.data[index + 3] = Math.round(image.data[index + 3] * (1 - luminance / 255));
+      }
+      context.putImageData(image, 0, 0);
+
+      const transparentTile = await canvas.convertToBlob({ type: 'image/png' });
+      return { data: await transparentTile.arrayBuffer() };
+    } finally {
+      bitmap.close();
+    }
+  });
+}
+
+initializeArcgisHillshadeProtocol();
 
 function updateTileZoomForAllSources(map: MapLibreMap, enabled: boolean) {
   const { sources } = map.getStyle();
@@ -1428,6 +1486,7 @@ function preserveTerrainLayers(
   const terrainSources = Object.fromEntries(
     Object.entries(previousStyle.sources).filter(([id]) => (
       id.startsWith('terrain-dem-')
+      || id.startsWith('terrain-hillshade-source-')
       || id.startsWith('terrain-contours-')
       || id === LIBERTY_BUILDING_SOURCE_ID
     )),
@@ -2303,7 +2362,8 @@ export default function MapPageClient() {
       loadProtectedArea(layer);
     }
   }, [loadProtectedArea, mapReady, protectedAreaSelection]);
-  const [demSourceId, setDemSourceId] = useState<DemSourceId>('mapterhorn');
+  const [hillshadeSourceId, setHillshadeSourceId] = useState<HillshadeSourceId>('mapterhorn');
+  const [contourDemSourceId, setContourDemSourceId] = useState<DemSourceId>('mapterhorn');
   const [terrainReady, setTerrainReady] = useState(false);
   const [routeDirectionImageStyleId, setRouteDirectionImageStyleId] = useState<string | null>(null);
   const [isMobileViewport, setIsMobileViewport] = useState(false);
@@ -3546,10 +3606,20 @@ export default function MapPageClient() {
   const hoveredHabitat = habitatHover
     ? HABITAT_TYPES.find(({ id }) => id === habitatHover.type)
     : undefined;
-  const demSourceConfig = DEM_SOURCES[demSourceId];
-  const demSource = terrainReady ? getContourDemSource(demSourceId) : null;
-  const contourTiles = areContoursEnabled && terrainReady && demSource
-    ? demSource.contourProtocolUrl({
+  const contourDemSourceConfig = DEM_SOURCES[contourDemSourceId];
+  const contourDemSource = terrainReady ? getContourDemSource(contourDemSourceId) : null;
+  const hillshadeDemSourceId: DemSourceId | null = hillshadeSourceId === 'arcgisWorldHillshade'
+    ? null
+    : hillshadeSourceId;
+  const hillshadeDemSourceConfig = hillshadeDemSourceId
+    ? DEM_SOURCES[hillshadeDemSourceId]
+    : null;
+  const hillshadeDemSource = terrainReady && hillshadeDemSourceId
+    ? getContourDemSource(hillshadeDemSourceId)
+    : null;
+  const hillshadeSourceMapId = `terrain-hillshade-source-${hillshadeSourceId}`;
+  const contourTiles = areContoursEnabled && terrainReady && contourDemSource
+    ? contourDemSource.contourProtocolUrl({
       multiplier: 1,
       thresholds: CONTOUR_THRESHOLDS,
       elevationKey: 'ele',
@@ -3627,7 +3697,7 @@ export default function MapPageClient() {
     const map = mapRef.current?.getMap();
     if (!mapReady || !map || !terrainReady) return;
 
-    const terrainDemSource = getContourDemSource(demSourceId);
+    const terrainDemSource = getContourDemSource(THREE_D_DEM_SOURCE_ID);
     let transitionFrame: number | null = null;
     let transitionStarted = false;
     let transitionCompleted = false;
@@ -3670,9 +3740,9 @@ export default function MapPageClient() {
             type: 'raster-dem',
             tiles: [terrainDemSource.sharedDemProtocolUrl],
             encoding: 'terrarium',
-            maxzoom: DEM_SOURCES[demSourceId].maxzoom,
-            tileSize: 256,
-            attribution: DEM_SOURCES[demSourceId].attribution,
+            maxzoom: DEM_SOURCES[THREE_D_DEM_SOURCE_ID].maxzoom,
+            tileSize: DEM_SOURCES[THREE_D_DEM_SOURCE_ID].tileSize,
+            attribution: DEM_SOURCES[THREE_D_DEM_SOURCE_ID].attribution,
           });
         }
 
@@ -3832,7 +3902,7 @@ export default function MapPageClient() {
       map.off('styledata', apply3DModeAfterStyleData);
       if (transitionFrame !== null) cancelAnimationFrame(transitionFrame);
     };
-  }, [are3DBuildingsEnabled, currentStyleId, demSourceId, is3DModeEnabled, mapReady, terrainReady]);
+  }, [are3DBuildingsEnabled, currentStyleId, is3DModeEnabled, mapReady, terrainReady]);
 
   useEffect(() => {
     const map = mapRef.current?.getMap();
@@ -4342,40 +4412,61 @@ export default function MapPageClient() {
             <Layer id="route-insert-preview-label" type="symbol" layout={{ 'text-field': '+', 'text-size': 14, 'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'], 'text-allow-overlap': true }} paint={{ 'text-color': '#2563eb' }} />
           </Source>
         )}
-        {isHillshadeEnabled && demSource && (
+        {isHillshadeEnabled && hillshadeSourceId === 'arcgisWorldHillshade' && (
           <Source
-            key={`terrain-dem-${demSourceId}`}
-            id={`terrain-dem-${demSourceId}`}
-            type="raster-dem"
-            tiles={[demSource.sharedDemProtocolUrl]}
-            encoding="terrarium"
-            maxzoom={demSourceConfig.maxzoom}
+            key={hillshadeSourceMapId}
+            id={hillshadeSourceMapId}
+            type="raster"
+            tiles={[ARCGIS_HILLSHADE_TILE_URL.replace(
+              /^https:\/\//,
+              `${ARCGIS_HILLSHADE_PROTOCOL}://`,
+            )]}
+            maxzoom={HILLSHADE_SOURCES.arcgisWorldHillshade.maxzoom}
             tileSize={256}
-            attribution={demSourceConfig.attribution}
+            attribution={HILLSHADE_SOURCES.arcgisWorldHillshade.attribution}
           >
-            {isHillshadeEnabled && (
-              <Layer
-                id={`terrain-hillshade-${demSourceId}`}
-                type="hillshade"
-                source={`terrain-dem-${demSourceId}`}
-                paint={{ 'hillshade-exaggeration': 0.25 }}
-              />
-            )}
+            <Layer
+              id={`terrain-hillshade-${hillshadeSourceId}`}
+              type="raster"
+              source={hillshadeSourceMapId}
+              paint={{
+                'raster-opacity': ['interpolate', ['linear'], ['zoom'], 9, 1, 16, 0.4],
+              }}
+            />
+          </Source>
+        )}
+        {isHillshadeEnabled && hillshadeDemSource && hillshadeDemSourceConfig && (
+          <Source
+            key={hillshadeSourceMapId}
+            id={hillshadeSourceMapId}
+            type="raster-dem"
+            tiles={[hillshadeDemSource.sharedDemProtocolUrl]}
+            encoding="terrarium"
+            maxzoom={hillshadeDemSourceConfig.maxzoom}
+            tileSize={hillshadeDemSourceConfig.tileSize}
+            attribution={hillshadeDemSourceConfig.attribution}
+          >
+            <Layer
+              id={`terrain-hillshade-${hillshadeSourceId}`}
+              type="hillshade"
+              source={hillshadeSourceMapId}
+              paint={{ 'hillshade-exaggeration': 0.25 }}
+            />
           </Source>
         )}
         {contourTiles && (
           <Source
-            key={`terrain-contours-${demSourceId}`}
-            id={`terrain-contours-${demSourceId}`}
+            key={`terrain-contours-${contourDemSourceId}`}
+            id={`terrain-contours-${contourDemSourceId}`}
             type="vector"
             tiles={[contourTiles]}
             maxzoom={16}
-            attribution={demSourceConfig.attribution}
+            attribution={contourDemSourceConfig.attribution}
           >
             <Layer
-              id={`terrain-contour-lines-${demSourceId}`}
+              id={`terrain-contour-lines-${contourDemSourceId}`}
               type="line"
-              source={`terrain-contours-${demSourceId}`}
+              source={`terrain-contours-${contourDemSourceId}`}
               source-layer="contours"
               filter={['all', ['!=', ['get', 'ele'], 0], ['!=', ['get', 'ele'], 10]]}
               paint={{
@@ -4390,9 +4481,9 @@ export default function MapPageClient() {
               }}
             />
             <Layer
-              id={`terrain-contour-index-lines-${demSourceId}`}
+              id={`terrain-contour-index-lines-${contourDemSourceId}`}
               type="line"
-              source={`terrain-contours-${demSourceId}`}
+              source={`terrain-contours-${contourDemSourceId}`}
               source-layer="contours"
               filter={['all', ['==', ['%', ['get', 'ele'], 50], 0], ['!=', ['get', 'ele'], 0], ['!=', ['get', 'ele'], 10]]}
               paint={{
@@ -4407,9 +4498,9 @@ export default function MapPageClient() {
               }}
             />
             <Layer
-              id={`terrain-contour-labels-${demSourceId}`}
+              id={`terrain-contour-labels-${contourDemSourceId}`}
               type="symbol"
-              source={`terrain-contours-${demSourceId}`}
+              source={`terrain-contours-${contourDemSourceId}`}
               source-layer="contours"
               filter={['all', ['>', ['get', 'level'], 0], ['!=', ['get', 'ele'], 0], ['!=', ['get', 'ele'], 10]]}
               layout={{
@@ -5588,45 +5679,58 @@ export default function MapPageClient() {
                 </h2>
                 <div className="space-y-2">
                   <div className="space-y-1">
-                    <span className="block px-2 pb-1 text-xs font-bold uppercase tracking-wide text-slate-500">
-                      {language === 'zh' ? '高程資料來源' : 'Elevation data'}
-                    </span>
-                    <CustomDropdown
-                      options={(Object.keys(DEM_SOURCES) as DemSourceId[]).map((id) => ({
-                        value: id,
-                        label: DEM_SOURCES[id].name[language],
-                      }))}
-                      value={demSourceId}
-                      onChange={(value) => setDemSourceId(value as DemSourceId)}
-                      appearance="map"
-                      ariaLabel={language === 'zh' ? '高程資料來源' : 'Elevation data'}
-                    />
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={isHillshadeEnabled}
+                      onClick={() => setIsHillshadeEnabled((enabled) => !enabled)}
+                      className="flex w-full items-center justify-between rounded-xl px-2 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      <span>{language === 'zh' ? '陰影地形' : 'Hillshade'}</span>
+                      <span className={`relative h-5 w-9 rounded-full transition ${isHillshadeEnabled ? 'bg-emerald-600' : 'bg-slate-300'}`}>
+                        <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${isHillshadeEnabled ? 'left-[18px]' : 'left-0.5'}`} />
+                      </span>
+                    </button>
+                    {isHillshadeEnabled && (
+                      <CustomDropdown
+                        options={(Object.keys(HILLSHADE_SOURCES) as HillshadeSourceId[]).map((id) => ({
+                          value: id,
+                          label: HILLSHADE_SOURCES[id].name[language],
+                        }))}
+                        value={hillshadeSourceId}
+                        onChange={(value) => setHillshadeSourceId(value as HillshadeSourceId)}
+                        appearance="map"
+                        ariaLabel={language === 'zh' ? '陰影地形高程資料' : 'Hillshade elevation data'}
+                      />
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={isHillshadeEnabled}
-                    onClick={() => setIsHillshadeEnabled((enabled) => !enabled)}
-                    className="flex w-full items-center justify-between rounded-xl px-2 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                  >
-                    <span>{language === 'zh' ? '陰影地形' : 'Hillshade'}</span>
-                    <span className={`relative h-5 w-9 rounded-full transition ${isHillshadeEnabled ? 'bg-emerald-600' : 'bg-slate-300'}`}>
-                      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${isHillshadeEnabled ? 'left-[18px]' : 'left-0.5'}`} />
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={areContoursEnabled}
-                    aria-label={language === 'zh' ? '等高線' : 'Contour lines'}
-                    onClick={() => setAreContoursEnabled((enabled) => !enabled)}
-                    className="flex w-full items-center justify-between rounded-xl px-2 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                  >
-                    <span>{language === 'zh' ? '等高線' : 'Contour lines'}</span>
-                    <span className={`relative h-5 w-9 rounded-full transition ${areContoursEnabled ? 'bg-emerald-600' : 'bg-slate-300'}`}>
-                      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${areContoursEnabled ? 'left-[18px]' : 'left-0.5'}`} />
-                    </span>
-                  </button>
+                  <div className="space-y-1">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={areContoursEnabled}
+                      aria-label={language === 'zh' ? '等高線' : 'Contour lines'}
+                      onClick={() => setAreContoursEnabled((enabled) => !enabled)}
+                      className="flex w-full items-center justify-between rounded-xl px-2 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      <span>{language === 'zh' ? '等高線' : 'Contour lines'}</span>
+                      <span className={`relative h-5 w-9 rounded-full transition ${areContoursEnabled ? 'bg-emerald-600' : 'bg-slate-300'}`}>
+                        <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${areContoursEnabled ? 'left-[18px]' : 'left-0.5'}`} />
+                      </span>
+                    </button>
+                    {areContoursEnabled && (
+                      <CustomDropdown
+                        options={(Object.keys(DEM_SOURCES) as DemSourceId[]).map((id) => ({
+                          value: id,
+                          label: DEM_SOURCES[id].name[language],
+                        }))}
+                        value={contourDemSourceId}
+                        onChange={(value) => setContourDemSourceId(value as DemSourceId)}
+                        appearance="map"
+                        ariaLabel={language === 'zh' ? '等高線高程資料' : 'Contour lines elevation data'}
+                      />
+                    )}
+                  </div>
                   <button
                     type="button"
                     role="switch"
