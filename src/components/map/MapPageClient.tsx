@@ -37,10 +37,12 @@ import {
 } from 'framer-motion';
 import { HexColorInput, HexColorPicker } from 'react-colorful';
 import Image from 'next/image';
+import Link from 'next/link';
 import CustomDropdown from '@/components/ui/CustomDropdown';
 import useOfflineRouting from '@/hooks/useOfflineRouting';
-import { Bug, Building2, Calendar, Camera, Check, ChevronDown, ChevronLeft, ChevronUp, CircleAlert, Eye, EyeOff, ExternalLink, Info, Layers, Leaf, LoaderCircle, Map as MapIcon, MapPin, Mountain, Plus, RefreshCw, Route as RouteIcon, Search, Download, Sparkles, Trash2, X } from 'lucide-react';
+import { Bug, Building2, Calendar, Camera, Check, ChevronDown, ChevronLeft, ChevronUp, CircleAlert, Eye, EyeOff, ExternalLink, Info, Layers, Leaf, LoaderCircle, Lock, Map as MapIcon, MapPin, Mountain, Plus, RefreshCw, Route as RouteIcon, Search, Download, Sparkles, Trash2, X } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
+import { useAuth } from '@/context/AuthContext';
 import { BASEMAP_CATEGORIES, BASEMAPS } from '@/constants/basemaps';
 import MapPageSidebar from '@/components/map/MapPageSidebar';
 import type { SuggestionItem } from '@/app/api/species/suggest/route';
@@ -338,9 +340,8 @@ function CursorCoordinatesControl({
             type="button"
             aria-pressed={coordinateSystem === system}
             onClick={() => onCoordinateSystemChange(system)}
-            className={`rounded px-1.5 py-0.5 text-[9px] font-bold leading-none transition ${
-              coordinateSystem === system ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500'
-            }`}
+            className={`rounded px-1.5 py-0.5 text-[9px] font-bold leading-none transition ${coordinateSystem === system ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500'
+              }`}
           >
             {system === 'wgs84' ? 'WGS84' : 'HK1980'}
           </button>
@@ -560,7 +561,7 @@ const BASEMAP_PREVIEW_TILE_COUNT = 2 ** BASEMAP_PREVIEW_TILE_ZOOM;
 const BASEMAP_PREVIEW_CENTER: [number, number] = [
   ((BASEMAP_PREVIEW_TILE_X + 0.5) / BASEMAP_PREVIEW_TILE_COUNT) * 360 - 180,
   Math.atan(Math.sinh(Math.PI * (1 - 2 * (BASEMAP_PREVIEW_TILE_Y + 0.5) / BASEMAP_PREVIEW_TILE_COUNT)))
-    * 180 / Math.PI,
+  * 180 / Math.PI,
 ];
 
 function getBasemapPreviewZoom(width: number) {
@@ -661,9 +662,8 @@ function ZoomRequirementNotice({
         onKeyDown={(event) => {
           if (event.key === 'Escape') setIsOpen(false);
         }}
-        className={`inline-flex shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-          icon === 'info' ? 'h-5 w-5' : 'h-4 w-4'
-        }`}
+        className={`inline-flex shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${icon === 'info' ? 'h-5 w-5' : 'h-4 w-4'
+          }`}
       >
         {icon === 'info'
           ? <Info aria-hidden="true" className="h-3.5 w-3.5" />
@@ -1166,9 +1166,8 @@ function RouteElevationPanel({
     <section
       ref={panelRef}
       aria-label={language === 'zh' ? '路線高度資料' : 'Route elevation profile'}
-      className={`absolute left-0 right-0 ${
-        isMapSidebarCollapsed ? 'min-[1101px]:left-0' : 'min-[1101px]:left-[340px]'
-      } ${isMobileViewport && isLocationTracking ? 'bottom-14' : 'bottom-0'} z-20 rounded-t-2xl border-t border-white/70 bg-white transition-[bottom,left] duration-300 ease-in-out ${isMobileViewport ? 'touch-pan-x overscroll-y-contain' : ''}`}
+      className={`absolute left-0 right-0 ${isMapSidebarCollapsed ? 'min-[1101px]:left-0' : 'min-[1101px]:left-[340px]'
+        } ${isMobileViewport && isLocationTracking ? 'bottom-14' : 'bottom-0'} z-20 rounded-t-2xl border-t border-white/70 bg-white transition-[bottom,left] duration-300 ease-in-out ${isMobileViewport ? 'touch-pan-x overscroll-y-contain' : ''}`}
     >
       <div className={`mx-auto max-w-screen-2xl px-3 pb-2 pt-0.5 sm:px-3 sm:pb-0 sm:pt-1 ${isCollapsed ? 'sm:pb-2' : ''}`}>
         <div className="flex flex-col items-center sm:flex-row sm:gap-2">
@@ -1249,93 +1248,93 @@ function RouteElevationPanel({
           transitionDuration: isDraggingHandle ? '0ms' : undefined,
         }}
       >
-      <div ref={panelContentRef} className="min-h-0 overflow-hidden">
-      {coordinates.length > 1 ? <div className="mx-auto grid max-w-screen-2xl grid-cols-1 gap-3 px-3 pb-3 sm:grid-cols-[112px_minmax(0,1fr)] sm:items-center sm:gap-0 sm:px-3 sm:pb-2">
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-1 sm:gap-2">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{labels.distance}</p>
-            <AnimatedMetric value={stats.distance} format={formatDistance} className="mt-0.5 text-sm font-bold text-slate-900" />
-          </div>
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{labels.ascent}</p>
-            <p className="mt-0.5 text-sm font-bold text-emerald-700">↗ <AnimatedMetric value={stats.ascent} format={(value) => `${Math.round(value)} m`} className="inline-block" /></p>
-          </div>
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{labels.descent}</p>
-            <p className="mt-0.5 text-sm font-bold text-sky-700">↘ <AnimatedMetric value={stats.descent} format={(value) => `${Math.round(value)} m`} className="inline-block" /></p>
-          </div>
-        </div>
-        <div className="min-w-0">
-          <div className="flex items-stretch">
-            <div aria-hidden="true" className="relative mr-1 h-24 w-9 shrink-0 sm:h-32">
-              <span className={`absolute left-0 top-1/2 -translate-y-1/2 whitespace-nowrap text-[9px] font-semibold text-slate-500 [writing-mode:vertical-rl] ${language === 'zh' ? '' : 'rotate-180'}`}>
-                {language === 'zh' ? '海拔（米）' : 'Altitude (m)'}
-              </span>
-              <div className="absolute inset-y-0 left-3 right-0 text-right text-[9px] leading-none text-slate-500">
-                <span className="absolute right-0 top-[17%] -translate-y-1/2">{Math.round(stats.maxElevation)}</span>
-                <span className="absolute right-0 top-1/2 -translate-y-1/2">{Math.round((stats.minElevation + stats.maxElevation) / 2)}</span>
-                <span className="absolute right-0 top-[83%] -translate-y-1/2">{Math.round(stats.minElevation)}</span>
+        <div ref={panelContentRef} className="min-h-0 overflow-hidden">
+          {coordinates.length > 1 ? <div className="mx-auto grid max-w-screen-2xl grid-cols-1 gap-3 px-3 pb-3 sm:grid-cols-[112px_minmax(0,1fr)] sm:items-center sm:gap-0 sm:px-3 sm:pb-2">
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-1 sm:gap-2">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{labels.distance}</p>
+                <AnimatedMetric value={stats.distance} format={formatDistance} className="mt-0.5 text-sm font-bold text-slate-900" />
+              </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{labels.ascent}</p>
+                <p className="mt-0.5 text-sm font-bold text-emerald-700">↗ <AnimatedMetric value={stats.ascent} format={(value) => `${Math.round(value)} m`} className="inline-block" /></p>
+              </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{labels.descent}</p>
+                <p className="mt-0.5 text-sm font-bold text-sky-700">↘ <AnimatedMetric value={stats.descent} format={(value) => `${Math.round(value)} m`} className="inline-block" /></p>
               </div>
             </div>
-            <div className="min-w-0 flex-1">
-              <svg ref={chartContainerRef} viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label={language === 'zh' ? '海拔對距離圖表，包含途經點位置' : 'Altitude by distance chart with waypoint positions'} className="h-24 w-full touch-none select-none overflow-visible sm:h-32" onPointerDown={(event) => {
-                event.currentTarget.setPointerCapture(event.pointerId);
-                handleChartPointerMove(event);
-              }} onPointerMove={handleChartPointerMove} onPointerUp={(event) => {
-                if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-                  event.currentTarget.releasePointerCapture(event.pointerId);
-                }
-              }} onPointerCancel={() => { setChartHover(null); onHoverRoutePoint(null); }} onPointerLeave={() => { setChartHover(null); onHoverRoutePoint(null); }}>
-                <defs><linearGradient id="route-elevation-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#38bdf8" stopOpacity="0.34" /><stop offset="100%" stopColor="#38bdf8" stopOpacity="0.04" /></linearGradient></defs>
-                {[18, 53, 88].map((y) => <line key={y} x1="0" x2="1000" y1={y} y2={y} stroke="#cbd5e1" strokeDasharray="3 5" strokeWidth="1" />)}
-                <AnimatePresence initial={false} mode="sync">
-                  <motion.g
-                    key={stats.linePath}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.35, ease: 'easeInOut' }}
-                  >
-                    <path d={stats.areaPath} fill="url(#route-elevation-fill)" />
-                    <path d={stats.linePath} fill="none" stroke="#0284c7" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" vectorEffect="non-scaling-stroke" />
-                    {stats.waypointMarks.map((mark) => <g key={mark.index}>
-                      <g transform={`translate(${mark.x} 0) scale(${chartSize.width > 0 ? (chartSize.height / chartSize.width) * (1000 / 100) : 1} 1) translate(${-mark.x} 0)`}>
-                        <line x1={mark.x} x2={mark.x} y1="12" y2="94" stroke="#64748b" strokeDasharray="3 4" strokeOpacity="0.65" vectorEffect="non-scaling-stroke" />
-                        <circle cx={mark.x} cy={mark.y} r="5" fill="#fff" stroke="#1d4ed8" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-                        <text x={mark.x} y="10" textAnchor="middle" fill="#1e3a8a" fontSize="10" fontWeight="700">{mark.index + 1}</text>
+            <div className="min-w-0">
+              <div className="flex items-stretch">
+                <div aria-hidden="true" className="relative mr-1 h-24 w-9 shrink-0 sm:h-32">
+                  <span className={`absolute left-0 top-1/2 -translate-y-1/2 whitespace-nowrap text-[9px] font-semibold text-slate-500 [writing-mode:vertical-rl] ${language === 'zh' ? '' : 'rotate-180'}`}>
+                    {language === 'zh' ? '海拔（米）' : 'Altitude (m)'}
+                  </span>
+                  <div className="absolute inset-y-0 left-3 right-0 text-right text-[9px] leading-none text-slate-500">
+                    <span className="absolute right-0 top-[17%] -translate-y-1/2">{Math.round(stats.maxElevation)}</span>
+                    <span className="absolute right-0 top-1/2 -translate-y-1/2">{Math.round((stats.minElevation + stats.maxElevation) / 2)}</span>
+                    <span className="absolute right-0 top-[83%] -translate-y-1/2">{Math.round(stats.minElevation)}</span>
+                  </div>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <svg ref={chartContainerRef} viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label={language === 'zh' ? '海拔對距離圖表，包含途經點位置' : 'Altitude by distance chart with waypoint positions'} className="h-24 w-full touch-none select-none overflow-visible sm:h-32" onPointerDown={(event) => {
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                    handleChartPointerMove(event);
+                  }} onPointerMove={handleChartPointerMove} onPointerUp={(event) => {
+                    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                      event.currentTarget.releasePointerCapture(event.pointerId);
+                    }
+                  }} onPointerCancel={() => { setChartHover(null); onHoverRoutePoint(null); }} onPointerLeave={() => { setChartHover(null); onHoverRoutePoint(null); }}>
+                    <defs><linearGradient id="route-elevation-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#38bdf8" stopOpacity="0.34" /><stop offset="100%" stopColor="#38bdf8" stopOpacity="0.04" /></linearGradient></defs>
+                    {[18, 53, 88].map((y) => <line key={y} x1="0" x2="1000" y1={y} y2={y} stroke="#cbd5e1" strokeDasharray="3 5" strokeWidth="1" />)}
+                    <AnimatePresence initial={false} mode="sync">
+                      <motion.g
+                        key={stats.linePath}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.35, ease: 'easeInOut' }}
+                      >
+                        <path d={stats.areaPath} fill="url(#route-elevation-fill)" />
+                        <path d={stats.linePath} fill="none" stroke="#0284c7" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" vectorEffect="non-scaling-stroke" />
+                        {stats.waypointMarks.map((mark) => <g key={mark.index}>
+                          <g transform={`translate(${mark.x} 0) scale(${chartSize.width > 0 ? (chartSize.height / chartSize.width) * (1000 / 100) : 1} 1) translate(${-mark.x} 0)`}>
+                            <line x1={mark.x} x2={mark.x} y1="12" y2="94" stroke="#64748b" strokeDasharray="3 4" strokeOpacity="0.65" vectorEffect="non-scaling-stroke" />
+                            <circle cx={mark.x} cy={mark.y} r="5" fill="#fff" stroke="#1d4ed8" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+                            <text x={mark.x} y="10" textAnchor="middle" fill="#1e3a8a" fontSize="10" fontWeight="700">{mark.index + 1}</text>
+                          </g>
+                        </g>)}
+                      </motion.g>
+                    </AnimatePresence>
+                    {chartHover && <g pointerEvents="none">
+                      <g transform={`translate(${chartHover.x} 0) scale(${chartSize.width > 0 ? (chartSize.height / chartSize.width) * (1000 / 100) : 1} 1) translate(${-chartHover.x} 0)`}>
+                        <line x1={chartHover.x} x2={chartHover.x} y1="12" y2="94" stroke="#f59e0b" strokeDasharray="3 3" strokeOpacity="0.8" vectorEffect="non-scaling-stroke" />
+                        <circle cx={chartHover.x} cy={chartHover.y} r="5" fill="#fff" stroke="#f59e0b" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+                        <text x={chartHover.x} y={Math.max(10, chartHover.y - 8)} textAnchor="middle" fill="#b45309" fontSize="10" fontWeight="700">{Math.round(chartHover.elevation)} m</text>
+                        <text x={chartHover.x} y="104" textAnchor={chartHover.x < 60 ? 'start' : chartHover.x > 940 ? 'end' : 'middle'} fill="#b45309" fontSize="10" fontWeight="700">{formatDistance(chartHover.distance)}</text>
                       </g>
-                    </g>)}
-                  </motion.g>
-                </AnimatePresence>
-                {chartHover && <g pointerEvents="none">
-                  <g transform={`translate(${chartHover.x} 0) scale(${chartSize.width > 0 ? (chartSize.height / chartSize.width) * (1000 / 100) : 1} 1) translate(${-chartHover.x} 0)`}>
-                    <line x1={chartHover.x} x2={chartHover.x} y1="12" y2="94" stroke="#f59e0b" strokeDasharray="3 3" strokeOpacity="0.8" vectorEffect="non-scaling-stroke" />
-                    <circle cx={chartHover.x} cy={chartHover.y} r="5" fill="#fff" stroke="#f59e0b" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
-                    <text x={chartHover.x} y={Math.max(10, chartHover.y - 8)} textAnchor="middle" fill="#b45309" fontSize="10" fontWeight="700">{Math.round(chartHover.elevation)} m</text>
-                    <text x={chartHover.x} y="104" textAnchor={chartHover.x < 60 ? 'start' : chartHover.x > 940 ? 'end' : 'middle'} fill="#b45309" fontSize="10" fontWeight="700">{formatDistance(chartHover.distance)}</text>
-                  </g>
-                </g>}
-              </svg>
-              <div className="relative h-3 text-[10px] font-medium text-slate-400">
-                <span className="absolute left-0 top-0">0 km</span>
-                {stats.waypointMarks
-                  .filter((mark) => mark.index > 0 && mark.index < anchors.length - 1)
-                  .map((mark) => (
-                    <span
-                      key={mark.index}
-                      className="absolute top-0 -translate-x-1/2 whitespace-nowrap"
-                      style={{ left: `${(mark.x / 1000) * 100}%` }}
-                    >
-                      {formatDistance(mark.distance)}
-                    </span>
-                  ))}
-                <span className="absolute right-0 top-0">{formatDistance(stats.distance)}</span>
+                    </g>}
+                  </svg>
+                  <div className="relative h-3 text-[10px] font-medium text-slate-400">
+                    <span className="absolute left-0 top-0">0 km</span>
+                    {stats.waypointMarks
+                      .filter((mark) => mark.index > 0 && mark.index < anchors.length - 1)
+                      .map((mark) => (
+                        <span
+                          key={mark.index}
+                          className="absolute top-0 -translate-x-1/2 whitespace-nowrap"
+                          style={{ left: `${(mark.x / 1000) * 100}%` }}
+                        >
+                          {formatDistance(mark.distance)}
+                        </span>
+                      ))}
+                    <span className="absolute right-0 top-0">{formatDistance(stats.distance)}</span>
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
+          </div> : <p className="px-4 pb-3 text-xs font-medium text-slate-500">{language === 'zh' ? '啟用路線規劃後，在地圖上點擊以新增途經點。' : 'Enable routing, then click the map to add waypoints.'}</p>}
         </div>
-      </div> : <p className="px-4 pb-3 text-xs font-medium text-slate-500">{language === 'zh' ? '啟用路線規劃後，在地圖上點擊以新增途經點。' : 'Enable routing, then click the map to add waypoints.'}</p>}
-      </div>
       </div>
     </section>
   );
@@ -2122,6 +2121,8 @@ function ThreeDModeControl({ language, isEnabled, onToggle }: ThreeDModeControlP
 
 export default function MapPageClient() {
   const { language } = useLanguage();
+  const { isAuthorized, isLoading: isAuthLoading, openAuthReminder, profile } = useAuth();
+  const isAdmin = profile?.role === 'admin';
   const prefersReducedMotion = useReducedMotion();
   const offlineRouting = useOfflineRouting();
   const calculateOfflineRoute = offlineRouting.calculateRoute;
@@ -4056,6 +4057,83 @@ export default function MapPageClient() {
     };
   }, [currentStyleId, mapReady]);
 
+  if (isAuthLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-950 text-xs font-bold uppercase tracking-widest text-slate-400">
+        <LoaderCircle className="mr-2 h-4 w-4 animate-spin text-emerald-500" aria-hidden="true" />
+        <span>{language === 'zh' ? '載入中...' : 'LOADING...'}</span>
+      </div>
+    );
+  }
+
+  // 權限管制防護：未登入或 user status !== 'active' 時顯示存取限制鎖定頁面
+  if (!isAuthorized) {
+    return (
+      <div className="relative min-h-screen overflow-hidden bg-slate-950 font-sans text-slate-900 selection:bg-emerald-100 selection:text-emerald-900">
+        {/* Background Ambience */}
+        <div className="pointer-events-none absolute inset-0 z-0">
+          <div className="absolute inset-0 z-10 bg-gradient-to-b from-slate-900/90 via-slate-900/95 to-slate-950" />
+          <Image
+            src="/cloudinary/dpvdoeoc0/image/upload/f_auto,q_auto/v1786118511/hero_bg/photo-1518173946687-a4c8892bbd9f.jpg"
+            alt="Nature Background"
+            fill
+            sizes="100vw"
+            unoptimized
+            className="h-full w-full scale-105 object-cover opacity-25 blur-md"
+          />
+        </div>
+
+        <div className="relative z-20 mx-auto flex min-h-[85vh] max-w-4xl items-center justify-center px-6 pb-20 pt-36">
+          <motion.div
+            initial={{ opacity: 0, y: 20, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            className="relative w-full overflow-hidden rounded-[3rem] border border-white/80 bg-white/95 p-8 text-center shadow-2xl backdrop-blur-2xl sm:p-12"
+          >
+            <div className="mx-auto mb-6 h-20 w-20 rounded-3xl bg-gradient-to-tr from-emerald-500 to-teal-400 p-0.5 shadow-xl shadow-emerald-500/20">
+              <div className="flex h-full w-full items-center justify-center rounded-[1.4rem] bg-white">
+                <Lock className="h-10 w-10 text-emerald-600" />
+              </div>
+            </div>
+
+            <h1 className="mb-3 text-2xl font-black tracking-tight text-slate-900 sm:text-4xl">
+              {language === 'zh' ? '生態地圖僅供已啟用會員存取' : 'Map Access Restricted'}
+            </h1>
+
+            <p className="mb-6 text-xs font-bold uppercase tracking-widest text-emerald-600">
+              {language === 'zh' ? '需要登入與 Active 帳號狀態' : 'Login & Active Account Required'}
+            </p>
+
+            <div className="mx-auto mb-8 max-w-md space-y-3 rounded-2xl border border-slate-100 bg-slate-50 p-5 text-left">
+              <p className="text-xs font-medium leading-relaxed text-slate-600">
+                {language === 'zh'
+                  ? '香港自然生態地圖包含物種分布網格、棲地分佈與地理圖層等研究數據。根據權限規範，互動式生態地圖功能僅開放予已登入且帳號狀態為 Active 的正式會員使用。'
+                  : 'The interactive biodiversity map, including species distribution grids, habitat layers, and spatial tools, is restricted to signed-in members with an Active account status.'}
+              </p>
+            </div>
+
+            <div className="mx-auto max-w-xs space-y-3">
+              <button
+                type="button"
+                onClick={() => openAuthReminder(language === 'zh' ? '互動式生態地圖' : 'Interactive Biodiversity Map')}
+                className="group flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-slate-900 px-6 py-4 text-sm font-bold text-white shadow-xl transition-all duration-300 hover:bg-emerald-600 hover:shadow-emerald-500/20 active:scale-[0.98]"
+              >
+                <Sparkles className="h-4 w-4 text-emerald-400" />
+                <span>{language === 'zh' ? '登入 / 註冊會員' : 'Sign In / Register'}</span>
+              </button>
+
+              <Link
+                href="/"
+                className="block w-full py-3 text-xs font-bold text-slate-400 transition-colors hover:text-slate-600"
+              >
+                {language === 'zh' ? '返回網站首頁' : 'Return to Home'}
+              </Link>
+            </div>
+          </motion.div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="map-page relative flex h-dvh w-full flex-col overflow-hidden bg-slate-100">
       {routeFailurePopup && <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-slate-950/40 p-4">
@@ -4114,1405 +4192,1411 @@ export default function MapPageClient() {
           <div className="absolute inset-y-0 w-2/5 bg-gradient-to-r from-emerald-400 via-sky-500 to-blue-600 shadow-[0_0_12px_rgba(14,165,233,0.65)]" style={{ animation: 'route-loading 1.25s ease-in-out infinite' }} />
         </div>
       </div>}
-      <div ref={speciesGridPanelBoundsRef} className={`relative min-h-0 flex-1 transition-[margin-left] duration-300 ease-in-out ${
-        isMapSidebarCollapsed ? 'min-[1101px]:ml-0' : 'min-[1101px]:ml-[340px]'
-      }`}>
-      <Map
-        ref={mapRef}
-        initialViewState={INITIAL_VIEW_STATE}
-        mapStyle={initialStyle}
-        attributionControl={false}
-        maxZoom={currentStyleId === 'landsd-vector' ? 18.9 : 18}
-        minZoom={3}
-        reuseMaps
-        interactiveLayerIds={[
-          ...(routeCoordinates.length > 1 ? [`planned-route-line-${activeRouteId}`] : []),
-          ...visibleSpeciesGridLayerIds,
-          ...(areHabitatsEnabled
-            ? HABITAT_TYPES
+      <div ref={speciesGridPanelBoundsRef} className={`relative min-h-0 flex-1 transition-[margin-left] duration-300 ease-in-out ${isMapSidebarCollapsed ? 'min-[1101px]:ml-0' : 'min-[1101px]:ml-[340px]'
+        }`}>
+        <Map
+          ref={mapRef}
+          initialViewState={INITIAL_VIEW_STATE}
+          mapStyle={initialStyle}
+          attributionControl={false}
+          maxZoom={currentStyleId === 'landsd-vector' ? 18.9 : 18}
+          minZoom={3}
+          reuseMaps
+          interactiveLayerIds={[
+            ...(routeCoordinates.length > 1 ? [`planned-route-line-${activeRouteId}`] : []),
+            ...visibleSpeciesGridLayerIds,
+            ...(areHabitatsEnabled
+              ? HABITAT_TYPES
+                .filter(({ id }) => (
+                  habitatDisplaySelection.has(id)
+                  && (habitatData[id]?.features.length ?? 0) > 0
+                ))
+                .map(({ id }) => `habitat-map-fills-${id}`)
+              : []),
+            ...PROTECTED_AREA_LAYERS
               .filter(({ id }) => (
-                habitatDisplaySelection.has(id)
-                && (habitatData[id]?.features.length ?? 0) > 0
+                protectedAreaSelection.has(id)
+                && (protectedAreaData[id]?.features.length ?? 0) > 0
               ))
-              .map(({ id }) => `habitat-map-fills-${id}`)
-            : []),
-          ...PROTECTED_AREA_LAYERS
-            .filter(({ id }) => (
-              protectedAreaSelection.has(id)
-              && (protectedAreaData[id]?.features.length ?? 0) > 0
-            ))
-            .map(({ id }) => `protected-area-fills-${id}`),
-        ]}
-        onClick={(event) => {
-          setIsRoutingPanelOpen(false);
-          if (ignoreNextRouteMapClickRef.current) {
-            ignoreNextRouteMapClickRef.current = false;
-            if (ignoreNextRouteMapClickTimerRef.current !== null) {
-              window.clearTimeout(ignoreNextRouteMapClickTimerRef.current);
-              ignoreNextRouteMapClickTimerRef.current = null;
+              .map(({ id }) => `protected-area-fills-${id}`),
+          ]}
+          onClick={(event) => {
+            setIsRoutingPanelOpen(false);
+            if (ignoreNextRouteMapClickRef.current) {
+              ignoreNextRouteMapClickRef.current = false;
+              if (ignoreNextRouteMapClickTimerRef.current !== null) {
+                window.clearTimeout(ignoreNextRouteMapClickTimerRef.current);
+                ignoreNextRouteMapClickTimerRef.current = null;
+              }
+              return;
             }
-            return;
-          }
-          setWaypointMenu(null);
-          setIsBasemapPickerOpen(false);
-          setIsTerrainPickerOpen(false);
-          setIsHabitatPickerOpen(false);
-          const clickedSpeciesGrid = !isRouting
-            ? event.features?.find((feature) => visibleSpeciesGridLayerIds.has(feature.layer.id))
-            : undefined;
-          const clickedSpeciesGridId = clickedSpeciesGrid?.properties?.grid_id;
-          const clickedGridSpeciesKeys = clickedSpeciesGridId !== undefined && clickedSpeciesGridId !== null
-            ? Array.from(new Set((event.features ?? [])
-              .filter((feature) => (
-                visibleSpeciesGridLayerIds.has(feature.layer.id)
-                && String(feature.properties?.grid_id) === String(clickedSpeciesGridId)
-              ))
-              .map((feature) => visibleSpeciesGridLayers.find(
-                ({ layerId }) => layerId === feature.layer.id,
-              )?.speciesKey)
-              .filter((speciesKey): speciesKey is string => speciesKey !== undefined)))
-            : [];
-          if (clickedSpeciesGridId !== undefined && clickedSpeciesGridId !== null && clickedGridSpeciesKeys.length > 0) {
-            setSelectedSpeciesGrid({
-              gridId: String(clickedSpeciesGridId),
-              speciesKeys: clickedGridSpeciesKeys,
-              activeSpeciesKey: clickedGridSpeciesKeys[0],
-            });
-          } else {
-            setSelectedSpeciesGrid(null);
-          }
-          setHoveredSpeciesGrid(null);
-          if (isRouting) {
-            const clickedRoute = event.features?.some((feature) => feature.layer.id === `planned-route-line-${activeRouteId}`);
-            if (clickedRoute && routeInsertPreview) {
-              setRouteAnchors((points) => [
-                ...points.slice(0, routeInsertPreview.index),
-                routeInsertPreview.point,
-                ...points.slice(routeInsertPreview.index),
-              ]);
-            } else {
-              setRouteAnchors((points) => [...points, [event.lngLat.lng, event.lngLat.lat]]);
-            }
-            setRouteInsertPreview(null);
-          }
-        }}
-        onMoveStart={(event) => {
-          setHoveredSpeciesGrid(null);
-          setHabitatHover(null);
-          setProtectedAreaHover(null);
-          if (event.originalEvent) setIsRoutingPanelOpen(false);
-        }}
-        onMouseMove={(event) => {
-          const speciesGridFeature = !isRouting && !selectedSpeciesGrid
-            ? event.features?.find((feature) => visibleSpeciesGridLayerIds.has(feature.layer.id))
-            : undefined;
-          const speciesGridId = speciesGridFeature?.properties?.grid_id;
-          const matchingSpeciesGridFeatures = speciesGridId !== undefined && speciesGridId !== null
-            ? (event.features ?? []).filter((feature) => (
-              visibleSpeciesGridLayerIds.has(feature.layer.id)
-              && String(feature.properties?.grid_id) === String(speciesGridId)
-            ))
-            : [];
-          const hoveredSpecies = matchingSpeciesGridFeatures.flatMap((feature) => {
-            const layer = visibleSpeciesGridLayers.find(({ layerId }) => layerId === feature.layer.id);
-            if (!layer) return [];
-            const properties = feature.properties ?? {};
-            return [{
-              speciesKey: layer.speciesKey,
-              scientificName: layer.species.scientific_name,
-              color: layer.color,
-              inatCount: Number(properties.inatCount ?? 0),
-              bgisCount: Number(properties.bgisCount ?? 0),
-              ebirdCount: Number(properties.ebirdCount ?? 0),
-            }];
-          }).filter((species, index, entries) => (
-            entries.findIndex(({ speciesKey }) => speciesKey === species.speciesKey) === index
-          ));
-          if (speciesGridFeature && speciesGridId !== undefined && speciesGridId !== null && hoveredSpecies.length > 0) {
-            setHoveredSpeciesGrid({
-              gridId: String(speciesGridId),
-              species: hoveredSpecies,
-              coordinates: [event.lngLat.lng, event.lngLat.lat],
-            });
-            setProtectedAreaHover(null);
-            setHabitatHover(null);
-            mapRef.current?.getMap().getCanvas().style.setProperty('cursor', 'pointer');
-          } else {
-            setHoveredSpeciesGrid(null);
-            mapRef.current?.getMap().getCanvas().style.removeProperty('cursor');
-          }
-
-          const protectedAreaFeature = event.features?.find(
-            (feature) => !speciesGridFeature && feature.layer.id.startsWith('protected-area-fills-'),
-          );
-          const protectedAreaLayer = protectedAreaFeature
-            ? PROTECTED_AREA_LAYERS.find(
-              ({ id }) => protectedAreaFeature.layer.id === `protected-area-fills-${id}`,
-            )
-            : undefined;
-          if (protectedAreaFeature && protectedAreaLayer) {
-            setProtectedAreaHover({
-              layerId: protectedAreaLayer.id,
-              name: getProtectedAreaName(
-                protectedAreaLayer.id,
-                protectedAreaFeature.properties,
-                language,
-              ),
-              coordinates: [event.lngLat.lng, event.lngLat.lat],
-            });
-            setHabitatHover(null);
-          } else {
-            setProtectedAreaHover(null);
-            const hoveredHabitatLayerId = speciesGridFeature
-              ? undefined
-              : event.features?.find((feature) => feature.layer.id.startsWith('habitat-map-fills-'))?.layer.id;
-            const hoveredHabitat = HABITAT_TYPES.find(
-              ({ id }) => hoveredHabitatLayerId === `habitat-map-fills-${id}`,
-            );
-            if (hoveredHabitat) {
-              setHabitatHover({
-                type: hoveredHabitat.id,
-                coordinates: [event.lngLat.lng, event.lngLat.lat],
+            setWaypointMenu(null);
+            setIsBasemapPickerOpen(false);
+            setIsTerrainPickerOpen(false);
+            setIsHabitatPickerOpen(false);
+            const clickedSpeciesGrid = !isRouting
+              ? event.features?.find((feature) => visibleSpeciesGridLayerIds.has(feature.layer.id))
+              : undefined;
+            const clickedSpeciesGridId = clickedSpeciesGrid?.properties?.grid_id;
+            const clickedGridSpeciesKeys = clickedSpeciesGridId !== undefined && clickedSpeciesGridId !== null
+              ? Array.from(new Set((event.features ?? [])
+                .filter((feature) => (
+                  visibleSpeciesGridLayerIds.has(feature.layer.id)
+                  && String(feature.properties?.grid_id) === String(clickedSpeciesGridId)
+                ))
+                .map((feature) => visibleSpeciesGridLayers.find(
+                  ({ layerId }) => layerId === feature.layer.id,
+                )?.speciesKey)
+                .filter((speciesKey): speciesKey is string => speciesKey !== undefined)))
+              : [];
+            if (clickedSpeciesGridId !== undefined && clickedSpeciesGridId !== null && clickedGridSpeciesKeys.length > 0) {
+              setSelectedSpeciesGrid({
+                gridId: String(clickedSpeciesGridId),
+                speciesKeys: clickedGridSpeciesKeys,
+                activeSpeciesKey: clickedGridSpeciesKeys[0],
               });
             } else {
+              setSelectedSpeciesGrid(null);
+            }
+            setHoveredSpeciesGrid(null);
+            if (isRouting) {
+              const clickedRoute = event.features?.some((feature) => feature.layer.id === `planned-route-line-${activeRouteId}`);
+              if (clickedRoute && routeInsertPreview) {
+                setRouteAnchors((points) => [
+                  ...points.slice(0, routeInsertPreview.index),
+                  routeInsertPreview.point,
+                  ...points.slice(routeInsertPreview.index),
+                ]);
+              } else {
+                setRouteAnchors((points) => [...points, [event.lngLat.lng, event.lngLat.lat]]);
+              }
+              setRouteInsertPreview(null);
+            }
+          }}
+          onMoveStart={(event) => {
+            setHoveredSpeciesGrid(null);
+            setHabitatHover(null);
+            setProtectedAreaHover(null);
+            if (event.originalEvent) setIsRoutingPanelOpen(false);
+          }}
+          onMouseMove={(event) => {
+            const speciesGridFeature = !isRouting && !selectedSpeciesGrid
+              ? event.features?.find((feature) => visibleSpeciesGridLayerIds.has(feature.layer.id))
+              : undefined;
+            const speciesGridId = speciesGridFeature?.properties?.grid_id;
+            const matchingSpeciesGridFeatures = speciesGridId !== undefined && speciesGridId !== null
+              ? (event.features ?? []).filter((feature) => (
+                visibleSpeciesGridLayerIds.has(feature.layer.id)
+                && String(feature.properties?.grid_id) === String(speciesGridId)
+              ))
+              : [];
+            const hoveredSpecies = matchingSpeciesGridFeatures.flatMap((feature) => {
+              const layer = visibleSpeciesGridLayers.find(({ layerId }) => layerId === feature.layer.id);
+              if (!layer) return [];
+              const properties = feature.properties ?? {};
+              return [{
+                speciesKey: layer.speciesKey,
+                scientificName: layer.species.scientific_name,
+                color: layer.color,
+                inatCount: Number(properties.inatCount ?? 0),
+                bgisCount: Number(properties.bgisCount ?? 0),
+                ebirdCount: Number(properties.ebirdCount ?? 0),
+              }];
+            }).filter((species, index, entries) => (
+              entries.findIndex(({ speciesKey }) => speciesKey === species.speciesKey) === index
+            ));
+            if (speciesGridFeature && speciesGridId !== undefined && speciesGridId !== null && hoveredSpecies.length > 0) {
+              setHoveredSpeciesGrid({
+                gridId: String(speciesGridId),
+                species: hoveredSpecies,
+                coordinates: [event.lngLat.lng, event.lngLat.lat],
+              });
+              setProtectedAreaHover(null);
               setHabitatHover(null);
+              mapRef.current?.getMap().getCanvas().style.setProperty('cursor', 'pointer');
+            } else {
+              setHoveredSpeciesGrid(null);
+              mapRef.current?.getMap().getCanvas().style.removeProperty('cursor');
             }
-          }
 
-          const overRoute = event.features?.some((feature) => feature.layer.id === `planned-route-line-${activeRouteId}`);
-          if (!isRouting || !overRoute || routeAnchors.length < 2 || routeCoordinates.length < 2) {
-            setRouteInsertPreview(null);
-            return;
-          }
-          const point: RoutePoint = closestRoutePoint([event.lngLat.lng, event.lngLat.lat], routeCoordinates);
-          setRouteInsertPreview({
-            point,
-            index: getRouteInsertionIndex(point, routeAnchors, routeCoordinates),
-          });
-        }}
-        onMouseLeave={() => {
-          setRouteInsertPreview(null);
-          setHoveredSpeciesGrid(null);
-          setHabitatHover(null);
-          setProtectedAreaHover(null);
-          mapRef.current?.getMap().getCanvas().style.removeProperty('cursor');
-        }}
-        onLoad={() => {
-          initializeContourDemSources();
-          const map = mapRef.current?.getMap();
-          if (map) {
-            ensureRouteDirectionImage(map);
-            setRouteDirectionImageStyleId(currentStyleId);
-            if (window.matchMedia('(max-width: 639px)').matches) {
-              map.jumpTo({ zoom: Math.min(map.getZoom() + 0.2, map.getMaxZoom()) });
+            const protectedAreaFeature = event.features?.find(
+              (feature) => !speciesGridFeature && feature.layer.id.startsWith('protected-area-fills-'),
+            );
+            const protectedAreaLayer = protectedAreaFeature
+              ? PROTECTED_AREA_LAYERS.find(
+                ({ id }) => protectedAreaFeature.layer.id === `protected-area-fills-${id}`,
+              )
+              : undefined;
+            if (protectedAreaFeature && protectedAreaLayer) {
+              setProtectedAreaHover({
+                layerId: protectedAreaLayer.id,
+                name: getProtectedAreaName(
+                  protectedAreaLayer.id,
+                  protectedAreaFeature.properties,
+                  language,
+                ),
+                coordinates: [event.lngLat.lng, event.lngLat.lat],
+              });
+              setHabitatHover(null);
+            } else {
+              setProtectedAreaHover(null);
+              const hoveredHabitatLayerId = speciesGridFeature
+                ? undefined
+                : event.features?.find((feature) => feature.layer.id.startsWith('habitat-map-fills-'))?.layer.id;
+              const hoveredHabitat = HABITAT_TYPES.find(
+                ({ id }) => hoveredHabitatLayerId === `habitat-map-fills-${id}`,
+              );
+              if (hoveredHabitat) {
+                setHabitatHover({
+                  type: hoveredHabitat.id,
+                  coordinates: [event.lngLat.lng, event.lngLat.lat],
+                });
+              } else {
+                setHabitatHover(null);
+              }
             }
-          }
-          isStyleReadyRef.current = true;
-          if (!window.isSecureContext || !('geolocation' in navigator)) {
-            setLocationError(language === 'zh'
-              ? '即時定位需要 HTTPS 安全連線及可用的瀏覽器定位服務。'
-              : 'Live location requires a secure HTTPS connection and browser location services.');
-          }
-          setTerrainReady(true);
-          setMapReady(true);
-        }}
-      >
-        {speciesGridLayers.map((layer) => layer.data && (
-          <Source key={layer.sourceId} id={layer.sourceId} type="geojson" data={layer.data}>
-            <Layer
-              id={layer.layerId}
-              type="fill"
-              layout={{ visibility: layer.visible ? 'visible' : 'none' }}
-              paint={{
-                'fill-color': [
-                  'interpolate',
-                  ['linear'],
-                  ['get', 'totalCount'],
-                  1, layer.colors[0],
-                  3, layer.colors[1],
-                  6, layer.colors[2],
-                  12, layer.colors[3],
-                  25, layer.colors[4],
-                ],
-                'fill-opacity': 0.62,
-              }}
-            />
-            <Layer
-              id={`${layer.layerId}-outline`}
-              type="line"
-              layout={{
-                visibility: layer.visible ? 'visible' : 'none',
-                'line-join': 'round',
-                'line-cap': 'round',
-              }}
-              paint={{
-                'line-color': layer.colors[4],
-                'line-opacity': 0.9,
-                'line-width': is3DModeEnabled ? 1.4 : 1,
-              }}
-            />
-          </Source>
-        ))}
-        {areLotsEnabled && isLotZoomedIn && (
-          <Source
-            id="lot-boundary-tiles"
-            type="raster"
-            tiles={['/api/map/land-layers?type=lot&z={z}&x={x}&y={y}']}
-            tileSize={256}
-            maxzoom={22}
-            attribution="© Lands Department (HKSAR)"
-          >
-            <Layer
-              id="lot-boundaries"
-              type="raster"
-              minzoom={LOT_LAYER_MIN_ZOOM}
-              paint={{ 'raster-opacity': 0.9, 'raster-fade-duration': 0 }}
-            />
-          </Source>
-        )}
-        {areGlaEnabled && (
-          <Source
-            id="gla-map-data"
-            type="geojson"
-            data={glaData}
-            attribution='<a href="https://www.map.gov.hk/gm/map/search/lot" target="_blank" rel="noopener">GeoInfo Map © Lands Department (HKSAR)</a>'
-          >
-            <Layer
-              id="gla-map-fills"
-              type="fill"
-              minzoom={GLA_LAYER_MIN_ZOOM}
-              paint={{
-                'fill-color': '#f59e0b',
-                'fill-opacity': 0.12,
-              }}
-            />
-            <Layer
-              id="gla-map-outlines"
-              type="line"
-              minzoom={GLA_LAYER_MIN_ZOOM}
-              paint={{
-                'line-color': '#b45309',
-                'line-opacity': 0.85,
-                'line-width': 1.2,
-              }}
-            />
-            <Layer
-              id="gla-map-labels"
-              type="symbol"
-              minzoom={GLA_LAYER_MIN_ZOOM}
-              layout={{
-                'text-field': ['coalesce', ['get', 'label'], ['to-string', ['get', 'glaid']]],
-                'text-font': ['Open Sans Regular', 'Arial Unicode MS Regular'],
-                'text-size': ['interpolate', ['linear'], ['zoom'], GLA_LAYER_MIN_ZOOM, 11, 18, 12],
-                'text-max-width': 10,
-                'text-allow-overlap': false,
-              }}
-              paint={{
-                'text-color': '#78350f',
-                'text-halo-color': '#fff7ed',
-                'text-halo-width': 1.2,
-              }}
-            />
-          </Source>
-        )}
-        {PROTECTED_AREA_LAYERS.map((layer) => {
-          const collection = protectedAreaData[layer.id];
-          if (!protectedAreaSelection.has(layer.id) || !collection) return null;
-          return (
-            <Source
-              key={layer.id}
-              id={`protected-area-${layer.id}`}
-              type="geojson"
-              data={collection}
-              attribution='<a href="https://bih.gov.hk/en/bgis/index.html" target="_blank" rel="noopener">HKBIH BGIS</a>'
-            >
+
+            const overRoute = event.features?.some((feature) => feature.layer.id === `planned-route-line-${activeRouteId}`);
+            if (!isRouting || !overRoute || routeAnchors.length < 2 || routeCoordinates.length < 2) {
+              setRouteInsertPreview(null);
+              return;
+            }
+            const point: RoutePoint = closestRoutePoint([event.lngLat.lng, event.lngLat.lat], routeCoordinates);
+            setRouteInsertPreview({
+              point,
+              index: getRouteInsertionIndex(point, routeAnchors, routeCoordinates),
+            });
+          }}
+          onMouseLeave={() => {
+            setRouteInsertPreview(null);
+            setHoveredSpeciesGrid(null);
+            setHabitatHover(null);
+            setProtectedAreaHover(null);
+            mapRef.current?.getMap().getCanvas().style.removeProperty('cursor');
+          }}
+          onLoad={() => {
+            initializeContourDemSources();
+            const map = mapRef.current?.getMap();
+            if (map) {
+              ensureRouteDirectionImage(map);
+              setRouteDirectionImageStyleId(currentStyleId);
+              if (window.matchMedia('(max-width: 639px)').matches) {
+                map.jumpTo({ zoom: Math.min(map.getZoom() + 0.2, map.getMaxZoom()) });
+              }
+            }
+            isStyleReadyRef.current = true;
+            if (!window.isSecureContext || !('geolocation' in navigator)) {
+              setLocationError(language === 'zh'
+                ? '即時定位需要 HTTPS 安全連線及可用的瀏覽器定位服務。'
+                : 'Live location requires a secure HTTPS connection and browser location services.');
+            }
+            setTerrainReady(true);
+            setMapReady(true);
+          }}
+        >
+          {speciesGridLayers.map((layer) => layer.data && (
+            <Source key={layer.sourceId} id={layer.sourceId} type="geojson" data={layer.data}>
               <Layer
-                id={`protected-area-fills-${layer.id}`}
+                id={layer.layerId}
                 type="fill"
+                layout={{ visibility: layer.visible ? 'visible' : 'none' }}
                 paint={{
-                  'fill-color': layer.color,
-                  'fill-opacity': 0.16,
+                  'fill-color': [
+                    'interpolate',
+                    ['linear'],
+                    ['get', 'totalCount'],
+                    1, layer.colors[0],
+                    3, layer.colors[1],
+                    6, layer.colors[2],
+                    12, layer.colors[3],
+                    25, layer.colors[4],
+                  ],
+                  'fill-opacity': 0.62,
                 }}
               />
               <Layer
-                id={`protected-area-outlines-${layer.id}`}
+                id={`${layer.layerId}-outline`}
                 type="line"
                 layout={{
+                  visibility: layer.visible ? 'visible' : 'none',
                   'line-join': 'round',
                   'line-cap': 'round',
                 }}
                 paint={{
-                  'line-color': layer.color,
+                  'line-color': layer.colors[4],
                   'line-opacity': 0.9,
-                  'line-width': 1.5,
-                  ...(layer.id === 'coastal-protection-areas' ? { 'line-dasharray': [2, 1] } : {}),
+                  'line-width': is3DModeEnabled ? 1.4 : 1,
                 }}
               />
             </Source>
-          );
-        })}
-        {areHabitatsEnabled && HABITAT_TYPES.map((habitat) => {
-          const collection = habitatData[habitat.id];
-          if (
-            !habitatDisplaySelection.has(habitat.id)
-            || !collection
-            || collection.features.length === 0
-          ) return null;
-          return (
-          <Source key={habitat.id} id={`habitat-map-${habitat.id}`} type="geojson" data={collection}>
-            <Layer
-              id={`habitat-map-fills-${habitat.id}`}
-              type="fill"
-              minzoom={HABITAT_MIN_ZOOM}
-              paint={{
-                'fill-color': habitat.color,
-                'fill-opacity': [
-                  'interpolate',
-                  ['linear'],
-                  ['zoom'],
-                  HABITAT_MIN_ZOOM,
-                  0.38,
-                  18,
-                  0.5,
-                ],
-              }}
-            />
-            <Layer
-              id={`habitat-map-outlines-${habitat.id}`}
-              type="line"
-              minzoom={HABITAT_MIN_ZOOM}
-              paint={{
-                'line-color': habitat.color,
-                'line-opacity': 0.85,
-                'line-width': 1,
-              }}
-            />
-          </Source>
-          );
-        })}
-        {routes.map((route, index) => route.coordinates.length > 1 && (
-          <Source key={route.id} id={`planned-route-${route.id}`} type="geojson" data={{
-            type: 'Feature',
-            properties: { routeId: route.id },
-            geometry: {
-              type: 'LineString',
-              coordinates: route.coordinates.map(([longitude, latitude, elevation]) => (
-                elevation === undefined
-                  ? [longitude, latitude]
-                  : [longitude, latitude, elevation]
-              )),
-            },
-          }}>
-            <Layer
-              id={`planned-route-line-${route.id}`}
-              type="line"
-              paint={{
-                'line-color': getRouteColor(route.id, activeRouteId, index),
-                'line-width': route.id === activeRouteId ? 6 : 4.5,
-                'line-opacity': route.id === activeRouteId ? 0.95 : 0.68,
-              }}
-              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-            />
-            {routeDirectionImageStyleId === currentStyleId && <Layer
-              id={`planned-route-arrows-${route.id}`}
-              type="symbol"
-              layout={{
-                'symbol-placement': 'line',
-                'symbol-spacing': 120,
-                'icon-image': ROUTE_DIRECTION_IMAGE_ID,
-                'icon-size': 0.75,
-                'icon-rotation-alignment': 'map',
-                'icon-keep-upright': false,
-                'icon-allow-overlap': true,
-                'icon-ignore-placement': true,
-              }}
-            />}
-          </Source>
-        ))}
-        {routeInsertPreview && isRouting && !isMobileViewport && (
-          <Source id="route-insert-preview" type="geojson" data={{
-            type: 'Feature',
-            properties: { label: '+' },
-            geometry: { type: 'Point', coordinates: routeInsertPreview.point },
-          }}>
-            <Layer id="route-insert-preview-circle" type="circle" paint={{ 'circle-radius': 9, 'circle-color': '#ffffff', 'circle-stroke-color': '#2563eb', 'circle-stroke-width': 2, 'circle-opacity': 0.95 }} />
-            <Layer id="route-insert-preview-label" type="symbol" layout={{ 'text-field': '+', 'text-size': 14, 'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'], 'text-allow-overlap': true }} paint={{ 'text-color': '#2563eb' }} />
-          </Source>
-        )}
-        {isHillshadeEnabled && hillshadeSourceId === 'arcgisWorldHillshade' && (
-          <Source
-            key={hillshadeSourceMapId}
-            id={hillshadeSourceMapId}
-            type="raster"
-            tiles={[ARCGIS_HILLSHADE_TILE_URL.replace(
-              /^https:\/\//,
-              `${ARCGIS_HILLSHADE_PROTOCOL}://`,
-            )]}
-            maxzoom={HILLSHADE_SOURCES.arcgisWorldHillshade.maxzoom}
-            tileSize={256}
-            attribution={HILLSHADE_SOURCES.arcgisWorldHillshade.attribution}
-          >
-            <Layer
-              id={`terrain-hillshade-${hillshadeSourceId}`}
+          ))}
+          {areLotsEnabled && isLotZoomedIn && (
+            <Source
+              id="lot-boundary-tiles"
               type="raster"
-              source={hillshadeSourceMapId}
-              beforeId={hillshadeBeforeId}
-              paint={{
-                'raster-opacity': ['interpolate', ['linear'], ['zoom'], 9, 1, 16, 0.4],
-              }}
-            />
-          </Source>
-        )}
-        {isHillshadeEnabled && hillshadeDemSource && hillshadeDemSourceConfig && (
-          <Source
-            key={hillshadeSourceMapId}
-            id={hillshadeSourceMapId}
-            type="raster-dem"
-            tiles={[hillshadeDemSource.sharedDemProtocolUrl]}
-            encoding="terrarium"
-            maxzoom={hillshadeDemSourceConfig.maxzoom}
-            tileSize={hillshadeDemSourceConfig.tileSize}
-            attribution={hillshadeDemSourceConfig.attribution}
-          >
-            <Layer
-              id={`terrain-hillshade-${hillshadeSourceId}`}
-              type="hillshade"
-              source={hillshadeSourceMapId}
-              beforeId={hillshadeBeforeId}
-              paint={{ 'hillshade-exaggeration': 0.25 }}
-            />
-          </Source>
-        )}
-        {contourTiles && (
-          <Source
-            key={`terrain-contours-${contourDemSourceId}`}
-            id={`terrain-contours-${contourDemSourceId}`}
-            type="vector"
-            tiles={[contourTiles]}
-            maxzoom={16}
-            attribution={contourDemSourceConfig.attribution}
-          >
-            <Layer
-              id={`terrain-contour-lines-${contourDemSourceId}`}
-              type="line"
-              source={`terrain-contours-${contourDemSourceId}`}
-              source-layer="contours"
-              filter={['all', ['>', ['get', 'ele'], 0], ['!=', ['get', 'ele'], 10]]}
-              paint={{
-                'line-color': isSatelliteBasemap ? '#ffffff' : 'rgb(126, 124, 121)',
-                'line-opacity': isSatelliteBasemap ? 0.7 : 0.3,
-                'line-width': 0.5,
-              }}
-              layout={{
-                'line-join': 'round',
-                'line-cap': 'round',
-                visibility: 'visible',
-              }}
-            />
-            <Layer
-              id={`terrain-contour-index-lines-${contourDemSourceId}`}
-              type="line"
-              source={`terrain-contours-${contourDemSourceId}`}
-              source-layer="contours"
-              filter={['all', ['==', ['%', ['get', 'ele'], 50], 0], ['>', ['get', 'ele'], 0], ['!=', ['get', 'ele'], 10]]}
-              paint={{
-                'line-color': isSatelliteBasemap ? '#52525b' : 'rgb(105, 103, 101)',
-                'line-opacity': isSatelliteBasemap ? 0.9 : 0.55,
-                'line-width': 0.5,
-              }}
-              layout={{
-                'line-join': 'round',
-                'line-cap': 'round',
-                visibility: 'visible',
-              }}
-            />
-            <Layer
-              id={`terrain-contour-labels-${contourDemSourceId}`}
-              type="symbol"
-              source={`terrain-contours-${contourDemSourceId}`}
-              source-layer="contours"
-              filter={['all', ['>', ['get', 'level'], 0], ['>', ['get', 'ele'], 0], ['!=', ['get', 'ele'], 10]]}
-              layout={{
-                'symbol-placement': 'line',
-                'text-anchor': 'center',
-                'text-size': ['interpolate', ['linear'], ['zoom'], 11, 6, 18, 10],
-                'text-allow-overlap': false,
-                'symbol-avoid-edges': true,
-                'text-ignore-placement': false,
-                'text-field': ['concat', ['to-string', ['get', 'ele']], 'm'],
-                'text-font': ['Noto Sans Bold'],
-                'text-padding': 0,
-                visibility: 'visible',
-              }}
-              paint={{
-                'text-color': isSatelliteBasemap ? '#ffffff' : '#5c5c5c',
-                'text-halo-color': isSatelliteBasemap ? 'rgba(15,23,42,0.85)' : 'rgba(255,255,255,0.85)',
-                'text-halo-width': 1.25,
-              }}
-            />
-          </Source>
-        )}
-        {habitatHover && hoveredHabitat && (
-          <Popup
-            className="habitat-tooltip-popup"
-            longitude={habitatHover.coordinates[0]}
-            latitude={habitatHover.coordinates[1]}
-            anchor="top-left"
-            offset={14}
-            closeButton={false}
-            closeOnClick={false}
-          >
-            <div
-              role="tooltip"
-              className="whitespace-nowrap rounded-xl border border-slate-200/90 bg-white/95 px-3 py-2 text-sm font-semibold text-slate-800 shadow-lg shadow-slate-900/10 ring-1 ring-white/70 backdrop-blur-md"
+              tiles={['/api/map/land-layers?type=lot&z={z}&x={x}&y={y}']}
+              tileSize={256}
+              maxzoom={22}
+              attribution="© Lands Department (HKSAR)"
             >
-              {hoveredHabitat.name[language]}
-            </div>
-          </Popup>
-        )}
-        {protectedAreaHover && (
-          <Popup
-            className="habitat-tooltip-popup"
-            longitude={protectedAreaHover.coordinates[0]}
-            latitude={protectedAreaHover.coordinates[1]}
-            offset={14}
-            maxWidth="min(32rem, calc(100vw - 2rem))"
-            padding={{ top: 16, right: 16, bottom: 16, left: 16 }}
-            closeButton={false}
-            closeOnClick={false}
-          >
-            <div
-              role="tooltip"
-              className="max-w-full whitespace-normal [overflow-wrap:anywhere] rounded-xl border border-slate-200/90 bg-white/95 px-3 py-2 text-sm font-semibold text-slate-800 shadow-lg shadow-slate-900/10 ring-1 ring-white/70 backdrop-blur-md"
+              <Layer
+                id="lot-boundaries"
+                type="raster"
+                minzoom={LOT_LAYER_MIN_ZOOM}
+                paint={{ 'raster-opacity': 0.9, 'raster-fade-duration': 0 }}
+              />
+            </Source>
+          )}
+          {areGlaEnabled && (
+            <Source
+              id="gla-map-data"
+              type="geojson"
+              data={glaData}
+              attribution='<a href="https://www.map.gov.hk/gm/map/search/lot" target="_blank" rel="noopener">GeoInfo Map © Lands Department (HKSAR)</a>'
             >
-              {protectedAreaHover.name}
-            </div>
-          </Popup>
-        )}
-        {hoveredSpeciesGrid && !selectedSpeciesGrid && (
-          <Popup
-            className="habitat-tooltip-popup"
-            longitude={hoveredSpeciesGrid.coordinates[0]}
-            latitude={hoveredSpeciesGrid.coordinates[1]}
-            anchor="top-left"
-            offset={14}
-            closeButton={false}
-            closeOnClick={false}
-          >
-            <div
-              role="tooltip"
-              className="max-h-[min(60vh,24rem)] min-w-[180px] max-w-[min(18rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-slate-200/90 bg-white/95 px-3.5 py-2.5 text-slate-800 shadow-lg shadow-slate-900/10 backdrop-blur-md"
+              <Layer
+                id="gla-map-fills"
+                type="fill"
+                minzoom={GLA_LAYER_MIN_ZOOM}
+                paint={{
+                  'fill-color': '#f59e0b',
+                  'fill-opacity': 0.12,
+                }}
+              />
+              <Layer
+                id="gla-map-outlines"
+                type="line"
+                minzoom={GLA_LAYER_MIN_ZOOM}
+                paint={{
+                  'line-color': '#b45309',
+                  'line-opacity': 0.85,
+                  'line-width': 1.2,
+                }}
+              />
+              <Layer
+                id="gla-map-labels"
+                type="symbol"
+                minzoom={GLA_LAYER_MIN_ZOOM}
+                layout={{
+                  'text-field': ['coalesce', ['get', 'label'], ['to-string', ['get', 'glaid']]],
+                  'text-font': ['Open Sans Regular', 'Arial Unicode MS Regular'],
+                  'text-size': ['interpolate', ['linear'], ['zoom'], GLA_LAYER_MIN_ZOOM, 11, 18, 12],
+                  'text-max-width': 10,
+                  'text-allow-overlap': false,
+                }}
+                paint={{
+                  'text-color': '#78350f',
+                  'text-halo-color': '#fff7ed',
+                  'text-halo-width': 1.2,
+                }}
+              />
+            </Source>
+          )}
+          {PROTECTED_AREA_LAYERS.map((layer) => {
+            const collection = protectedAreaData[layer.id];
+            if (!protectedAreaSelection.has(layer.id) || !collection) return null;
+            return (
+              <Source
+                key={layer.id}
+                id={`protected-area-${layer.id}`}
+                type="geojson"
+                data={collection}
+                attribution='<a href="https://bih.gov.hk/en/bgis/index.html" target="_blank" rel="noopener">HKBIH BGIS</a>'
+              >
+                <Layer
+                  id={`protected-area-fills-${layer.id}`}
+                  type="fill"
+                  paint={{
+                    'fill-color': layer.color,
+                    'fill-opacity': 0.16,
+                  }}
+                />
+                <Layer
+                  id={`protected-area-outlines-${layer.id}`}
+                  type="line"
+                  layout={{
+                    'line-join': 'round',
+                    'line-cap': 'round',
+                  }}
+                  paint={{
+                    'line-color': layer.color,
+                    'line-opacity': 0.9,
+                    'line-width': 1.5,
+                    ...(layer.id === 'coastal-protection-areas' ? { 'line-dasharray': [2, 1] } : {}),
+                  }}
+                />
+              </Source>
+            );
+          })}
+          {areHabitatsEnabled && HABITAT_TYPES.map((habitat) => {
+            const collection = habitatData[habitat.id];
+            if (
+              !habitatDisplaySelection.has(habitat.id)
+              || !collection
+              || collection.features.length === 0
+            ) return null;
+            return (
+              <Source key={habitat.id} id={`habitat-map-${habitat.id}`} type="geojson" data={collection}>
+                <Layer
+                  id={`habitat-map-fills-${habitat.id}`}
+                  type="fill"
+                  minzoom={HABITAT_MIN_ZOOM}
+                  paint={{
+                    'fill-color': habitat.color,
+                    'fill-opacity': [
+                      'interpolate',
+                      ['linear'],
+                      ['zoom'],
+                      HABITAT_MIN_ZOOM,
+                      0.38,
+                      18,
+                      0.5,
+                    ],
+                  }}
+                />
+                <Layer
+                  id={`habitat-map-outlines-${habitat.id}`}
+                  type="line"
+                  minzoom={HABITAT_MIN_ZOOM}
+                  paint={{
+                    'line-color': habitat.color,
+                    'line-opacity': 0.85,
+                    'line-width': 1,
+                  }}
+                />
+              </Source>
+            );
+          })}
+          {routes.map((route, index) => route.coordinates.length > 1 && (
+            <Source key={route.id} id={`planned-route-${route.id}`} type="geojson" data={{
+              type: 'Feature',
+              properties: { routeId: route.id },
+              geometry: {
+                type: 'LineString',
+                coordinates: route.coordinates.map(([longitude, latitude, elevation]) => (
+                  elevation === undefined
+                    ? [longitude, latitude]
+                    : [longitude, latitude, elevation]
+                )),
+              },
+            }}>
+              <Layer
+                id={`planned-route-line-${route.id}`}
+                type="line"
+                paint={{
+                  'line-color': getRouteColor(route.id, activeRouteId, index),
+                  'line-width': route.id === activeRouteId ? 6 : 4.5,
+                  'line-opacity': route.id === activeRouteId ? 0.95 : 0.68,
+                }}
+                layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+              />
+              {routeDirectionImageStyleId === currentStyleId && <Layer
+                id={`planned-route-arrows-${route.id}`}
+                type="symbol"
+                layout={{
+                  'symbol-placement': 'line',
+                  'symbol-spacing': 120,
+                  'icon-image': ROUTE_DIRECTION_IMAGE_ID,
+                  'icon-size': 0.75,
+                  'icon-rotation-alignment': 'map',
+                  'icon-keep-upright': false,
+                  'icon-allow-overlap': true,
+                  'icon-ignore-placement': true,
+                }}
+              />}
+            </Source>
+          ))}
+          {routeInsertPreview && isRouting && !isMobileViewport && (
+            <Source id="route-insert-preview" type="geojson" data={{
+              type: 'Feature',
+              properties: { label: '+' },
+              geometry: { type: 'Point', coordinates: routeInsertPreview.point },
+            }}>
+              <Layer id="route-insert-preview-circle" type="circle" paint={{ 'circle-radius': 9, 'circle-color': '#ffffff', 'circle-stroke-color': '#2563eb', 'circle-stroke-width': 2, 'circle-opacity': 0.95 }} />
+              <Layer id="route-insert-preview-label" type="symbol" layout={{ 'text-field': '+', 'text-size': 14, 'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'], 'text-allow-overlap': true }} paint={{ 'text-color': '#2563eb' }} />
+            </Source>
+          )}
+          {isHillshadeEnabled && hillshadeSourceId === 'arcgisWorldHillshade' && (
+            <Source
+              key={hillshadeSourceMapId}
+              id={hillshadeSourceMapId}
+              type="raster"
+              tiles={[ARCGIS_HILLSHADE_TILE_URL.replace(
+                /^https:\/\//,
+                `${ARCGIS_HILLSHADE_PROTOCOL}://`,
+              )]}
+              maxzoom={HILLSHADE_SOURCES.arcgisWorldHillshade.maxzoom}
+              tileSize={256}
+              attribution={HILLSHADE_SOURCES.arcgisWorldHillshade.attribution}
             >
-              <p className="border-b border-slate-200 pb-1.5 text-xs font-bold text-emerald-700">
-                {language === 'zh' ? '網格' : 'Grid'} {hoveredSpeciesGrid.gridId}
-                <span className="ml-1.5 font-mono text-[10px] font-medium text-slate-500">
-                  (ID: {hoveredSpeciesGrid.gridId})
-                </span>
-              </p>
-              <div className="space-y-2 pt-1.5">
-                {hoveredSpeciesGrid.species.map((species) => (
-                  <section key={species.speciesKey} className="border-t border-slate-200 pt-2 first:border-0 first:pt-0">
-                    <p className="mb-1 flex min-w-0 items-center gap-1.5 truncate text-[10px] font-medium italic text-slate-700">
-                      <span
-                        aria-hidden="true"
-                        className="h-2 w-2 shrink-0 rounded-sm"
-                        style={{ backgroundColor: species.color }}
-                      />
-                      <span className="truncate">{species.scientificName}</span>
+              <Layer
+                id={`terrain-hillshade-${hillshadeSourceId}`}
+                type="raster"
+                source={hillshadeSourceMapId}
+                beforeId={hillshadeBeforeId}
+                paint={{
+                  'raster-opacity': ['interpolate', ['linear'], ['zoom'], 9, 1, 16, 0.4],
+                }}
+              />
+            </Source>
+          )}
+          {isHillshadeEnabled && hillshadeDemSource && hillshadeDemSourceConfig && (
+            <Source
+              key={hillshadeSourceMapId}
+              id={hillshadeSourceMapId}
+              type="raster-dem"
+              tiles={[hillshadeDemSource.sharedDemProtocolUrl]}
+              encoding="terrarium"
+              maxzoom={hillshadeDemSourceConfig.maxzoom}
+              tileSize={hillshadeDemSourceConfig.tileSize}
+              attribution={hillshadeDemSourceConfig.attribution}
+            >
+              <Layer
+                id={`terrain-hillshade-${hillshadeSourceId}`}
+                type="hillshade"
+                source={hillshadeSourceMapId}
+                beforeId={hillshadeBeforeId}
+                paint={{ 'hillshade-exaggeration': 0.25 }}
+              />
+            </Source>
+          )}
+          {contourTiles && (
+            <Source
+              key={`terrain-contours-${contourDemSourceId}`}
+              id={`terrain-contours-${contourDemSourceId}`}
+              type="vector"
+              tiles={[contourTiles]}
+              maxzoom={16}
+              attribution={contourDemSourceConfig.attribution}
+            >
+              <Layer
+                id={`terrain-contour-lines-${contourDemSourceId}`}
+                type="line"
+                source={`terrain-contours-${contourDemSourceId}`}
+                source-layer="contours"
+                filter={['all', ['>', ['get', 'ele'], 0], ['!=', ['get', 'ele'], 10]]}
+                paint={{
+                  'line-color': isSatelliteBasemap ? '#ffffff' : 'rgb(126, 124, 121)',
+                  'line-opacity': isSatelliteBasemap ? 0.7 : 0.3,
+                  'line-width': 0.5,
+                }}
+                layout={{
+                  'line-join': 'round',
+                  'line-cap': 'round',
+                  visibility: 'visible',
+                }}
+              />
+              <Layer
+                id={`terrain-contour-index-lines-${contourDemSourceId}`}
+                type="line"
+                source={`terrain-contours-${contourDemSourceId}`}
+                source-layer="contours"
+                filter={['all', ['==', ['%', ['get', 'ele'], 50], 0], ['>', ['get', 'ele'], 0], ['!=', ['get', 'ele'], 10]]}
+                paint={{
+                  'line-color': isSatelliteBasemap ? '#52525b' : 'rgb(105, 103, 101)',
+                  'line-opacity': isSatelliteBasemap ? 0.9 : 0.55,
+                  'line-width': 0.5,
+                }}
+                layout={{
+                  'line-join': 'round',
+                  'line-cap': 'round',
+                  visibility: 'visible',
+                }}
+              />
+              <Layer
+                id={`terrain-contour-labels-${contourDemSourceId}`}
+                type="symbol"
+                source={`terrain-contours-${contourDemSourceId}`}
+                source-layer="contours"
+                filter={['all', ['>', ['get', 'level'], 0], ['>', ['get', 'ele'], 0], ['!=', ['get', 'ele'], 10]]}
+                layout={{
+                  'symbol-placement': 'line',
+                  'text-anchor': 'center',
+                  'text-size': ['interpolate', ['linear'], ['zoom'], 11, 6, 18, 10],
+                  'text-allow-overlap': false,
+                  'symbol-avoid-edges': true,
+                  'text-ignore-placement': false,
+                  'text-field': ['concat', ['to-string', ['get', 'ele']], 'm'],
+                  'text-font': ['Noto Sans Bold'],
+                  'text-padding': 0,
+                  visibility: 'visible',
+                }}
+                paint={{
+                  'text-color': isSatelliteBasemap ? '#ffffff' : '#5c5c5c',
+                  'text-halo-color': isSatelliteBasemap ? 'rgba(15,23,42,0.85)' : 'rgba(255,255,255,0.85)',
+                  'text-halo-width': 1.25,
+                }}
+              />
+            </Source>
+          )}
+          {habitatHover && hoveredHabitat && (
+            <Popup
+              className="habitat-tooltip-popup"
+              longitude={habitatHover.coordinates[0]}
+              latitude={habitatHover.coordinates[1]}
+              anchor="top-left"
+              offset={14}
+              closeButton={false}
+              closeOnClick={false}
+            >
+              <div
+                role="tooltip"
+                className="whitespace-nowrap rounded-xl border border-slate-200/90 bg-white/95 px-3 py-2 text-sm font-semibold text-slate-800 shadow-lg shadow-slate-900/10 ring-1 ring-white/70 backdrop-blur-md"
+              >
+                {hoveredHabitat.name[language]}
+              </div>
+            </Popup>
+          )}
+          {protectedAreaHover && (
+            <Popup
+              className="habitat-tooltip-popup"
+              longitude={protectedAreaHover.coordinates[0]}
+              latitude={protectedAreaHover.coordinates[1]}
+              offset={14}
+              maxWidth="min(32rem, calc(100vw - 2rem))"
+              padding={{ top: 16, right: 16, bottom: 16, left: 16 }}
+              closeButton={false}
+              closeOnClick={false}
+            >
+              <div
+                role="tooltip"
+                className="max-w-full whitespace-normal [overflow-wrap:anywhere] rounded-xl border border-slate-200/90 bg-white/95 px-3 py-2 text-sm font-semibold text-slate-800 shadow-lg shadow-slate-900/10 ring-1 ring-white/70 backdrop-blur-md"
+              >
+                {protectedAreaHover.name}
+              </div>
+            </Popup>
+          )}
+          {hoveredSpeciesGrid && !selectedSpeciesGrid && (
+            <Popup
+              className="habitat-tooltip-popup"
+              longitude={hoveredSpeciesGrid.coordinates[0]}
+              latitude={hoveredSpeciesGrid.coordinates[1]}
+              anchor="top-left"
+              offset={14}
+              closeButton={false}
+              closeOnClick={false}
+            >
+              <div
+                role="tooltip"
+                className="max-h-[min(60vh,24rem)] min-w-[180px] max-w-[min(18rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-slate-200/90 bg-white/95 px-3.5 py-2.5 text-slate-800 shadow-lg shadow-slate-900/10 backdrop-blur-md"
+              >
+                <p className="border-b border-slate-200 pb-1.5 text-xs font-bold text-emerald-700">
+                  {language === 'zh' ? '網格' : 'Grid'} {hoveredSpeciesGrid.gridId}
+                  <span className="ml-1.5 font-mono text-[10px] font-medium text-slate-500">
+                    (ID: {hoveredSpeciesGrid.gridId})
+                  </span>
+                  {isAdmin && (
+                    <span className="ml-1.5 font-mono text-[10px] font-medium text-slate-500">
+                      (ID: {hoveredSpeciesGrid.gridId})
+                    </span>
+                  )}
+                </p>
+                <div className="space-y-2 pt-1.5">
+                  {hoveredSpeciesGrid.species.map((species) => (
+                    <section key={species.speciesKey} className="border-t border-slate-200 pt-2 first:border-0 first:pt-0">
+                      <p className="mb-1 flex min-w-0 items-center gap-1.5 truncate text-[10px] font-medium italic text-slate-700">
+                        <span
+                          aria-hidden="true"
+                          className="h-2 w-2 shrink-0 rounded-sm"
+                          style={{ backgroundColor: species.color }}
+                        />
+                        <span className="truncate">{species.scientificName}</span>
+                      </p>
+                      <div className="space-y-1 text-xs font-semibold">
+                        {species.inatCount > 0 && (
+                          <p className="flex items-center justify-between gap-4 text-emerald-700">
+                            <span>iNat</span>
+                            <span>{species.inatCount.toLocaleString()} {language === 'zh' ? '筆' : 'records'}</span>
+                          </p>
+                        )}
+                        {species.bgisCount > 0 && (
+                          <p className="flex items-center justify-between gap-4 text-teal-700">
+                            <span>BGIS</span>
+                            <span>{species.bgisCount.toLocaleString()} {language === 'zh' ? '筆' : 'records'}</span>
+                          </p>
+                        )}
+                        {species.ebirdCount > 0 && (
+                          <p className="flex items-center justify-between gap-4 text-sky-700">
+                            <span>eBird</span>
+                            <span>{species.ebirdCount.toLocaleString()} {language === 'zh' ? '個觀測點' : 'locations'}</span>
+                          </p>
+                        )}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              </div>
+            </Popup>
+          )}
+          <NavigationControl position="bottom-right" showCompass showZoom={false} visualizePitch />
+          <LiveLocationControl
+            language={language}
+            isMobileViewport={isMobileViewport}
+            onSearchActionReady={registerStopFollowingLiveLocation}
+            onTrackingChange={(isTracking) => {
+              setIsLocationTracking(isTracking);
+              setLiveLocationCoordinates(null);
+              setDeviceHeading(null);
+            }}
+            onError={(code) => {
+              setLocationError(
+                code === 1
+                  ? (language === 'zh'
+                    ? '定位權限被拒絕，請在瀏覽器設定中允許此網站使用位置。'
+                    : 'Location access was denied. Allow location access in your browser settings.')
+                  : code === 2
+                    ? (language === 'zh'
+                      ? '目前無法取得位置，請確認裝置的定位服務已開啟。'
+                      : 'Your location is unavailable. Check that location services are enabled.')
+                    : (language === 'zh'
+                      ? '定位逾時，正在繼續嘗試取得高精度位置。'
+                      : 'Location timed out. Continuing to look for a high-accuracy fix.'),
+              );
+            }}
+            onLocationUpdate={(longitude, latitude, accuracy) => {
+              setLiveLocationCoordinates({ longitude, latitude, accuracy });
+              setLocationError(null);
+            }}
+            onHeadingUpdate={setDeviceHeading}
+          />
+          <ThreeDModeControl
+            language={language}
+            isEnabled={is3DModeEnabled}
+            onToggle={() => {
+              if (is3DModeEnabled) {
+                const previousHillshadeEnabled = hillshadeBefore3DRef.current;
+                if (previousHillshadeEnabled !== null) {
+                  setIsHillshadeEnabled(previousHillshadeEnabled);
+                }
+                hillshadeBefore3DRef.current = null;
+                setIs3DModeEnabled(false);
+              } else {
+                hillshadeBefore3DRef.current = isHillshadeEnabled;
+                setIsHillshadeEnabled(true);
+                setIs3DModeEnabled(true);
+              }
+              setIsTerrainPickerOpen(false);
+              setIsHabitatPickerOpen(false);
+            }}
+          />
+          <FullscreenControl position="bottom-right" />
+          {!isMobileViewport && (
+            <CursorCoordinatesControl
+              language={language}
+              coordinateSystem={coordinateSystem}
+              onCoordinateSystemChange={setCoordinateSystem}
+              mapRef={mapRef}
+              mapReady={mapReady}
+            />
+          )}
+          <ScaleControl position="bottom-left" />
+        </Map>
+        <AnimatePresence>
+          {selectedSpeciesGridFeature && activeGridSelection && (
+            <motion.aside
+              aria-label={language === 'zh' ? '網格觀測紀錄' : 'Grid observation details'}
+              initial={isMobileViewport ? { y: '100%' } : false}
+              animate={isMobileViewport ? { y: 0 } : { opacity: 1, x: 0, scale: 1 }}
+              exit={isMobileViewport ? { y: '100%' } : { opacity: 0, x: 20, scale: 0.95 }}
+              transition={{ type: 'spring', damping: 25, stiffness: 220 }}
+              drag={isMobileViewport ? 'y' : true}
+              dragControls={speciesGridPanelDragControls}
+              dragListener={false}
+              dragConstraints={isMobileViewport ? { top: 0, bottom: 0 } : speciesGridPanelBoundsRef}
+              dragMomentum={false}
+              dragElastic={isMobileViewport ? { top: 0.05, bottom: 0.8 } : 0.04}
+              onDragEnd={(_, info) => {
+                if (isMobileViewport && (info.offset.y > 80 || info.velocity.y > 250)) {
+                  setSelectedSpeciesGrid(null);
+                }
+              }}
+              onWheel={(event) => event.stopPropagation()}
+              className={isMobileViewport
+                ? 'pointer-events-auto fixed inset-x-0 bottom-0 z-50 flex max-h-[82dvh] flex-col overflow-hidden rounded-t-[2.5rem] border-t border-slate-200/80 bg-white shadow-2xl shadow-slate-950/25'
+                : 'pointer-events-auto absolute left-auto right-3 top-4 z-40 flex max-h-[min(80vh,calc(100%_-_32px))] w-[calc(100%_-_24px)] max-w-[28.125rem] flex-col overflow-hidden rounded-3xl border border-white/80 bg-white shadow-2xl shadow-slate-950/25 sm:right-4 min-[1101px]:max-w-[21.875rem]'}
+            >
+              <header
+                onPointerDown={(event) => {
+                  if (event.target instanceof Element && event.target.closest('button, a')) return;
+                  event.stopPropagation();
+                  speciesGridPanelDragControls.start(event);
+                }}
+                className={`flex shrink-0 touch-none cursor-grab select-none bg-emerald-800 px-4 text-white active:cursor-grabbing ${isMobileViewport
+                    ? 'flex-col rounded-t-[2.5rem] pb-4 pt-2'
+                    : 'items-center justify-between gap-3 rounded-t-3xl py-4 sm:px-5'
+                  }`}
+              >
+                {isMobileViewport && (
+                  <div
+                    aria-hidden="true"
+                    className="mx-auto mb-2 h-1.5 w-12 shrink-0 rounded-full bg-white/40"
+                  />
+                )}
+                <div className="flex w-full items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 className="flex min-w-0 items-center gap-1 whitespace-nowrap text-base font-extrabold tracking-tight sm:text-lg">
+                      <MapPin className="h-4 w-4 shrink-0 text-emerald-300" aria-hidden="true" />
+                      <span className="shrink-0">{language === 'zh' ? '網格' : 'Grid'}</span>
+                      <span className="min-w-0 truncate">
+                        {selectedSpeciesGridFeature.properties.grid_id}
+                      </span>
+                      <span className="shrink-0 text-[10px] font-medium text-emerald-200">
+                        (ID: {selectedSpeciesGridFeature.properties.grid_id})
+                      </span>
+                      {isAdmin && (
+                        <span className="shrink-0 text-[10px] font-medium text-emerald-200">
+                          (ID: {selectedSpeciesGridFeature.properties.grid_id})
+                        </span>
+                      )}
+                    </h2>
+                    <p className="mt-0.5 truncate text-[11px] italic font-medium text-emerald-200">
+                      {activeGridSelection.species.scientific_name}
                     </p>
-                    <div className="space-y-1 text-xs font-semibold">
-                      {species.inatCount > 0 && (
-                        <p className="flex items-center justify-between gap-4 text-emerald-700">
-                          <span>iNat</span>
-                          <span>{species.inatCount.toLocaleString()} {language === 'zh' ? '筆' : 'records'}</span>
-                        </p>
-                      )}
-                      {species.bgisCount > 0 && (
-                        <p className="flex items-center justify-between gap-4 text-teal-700">
-                          <span>BGIS</span>
-                          <span>{species.bgisCount.toLocaleString()} {language === 'zh' ? '筆' : 'records'}</span>
-                        </p>
-                      )}
-                      {species.ebirdCount > 0 && (
-                        <p className="flex items-center justify-between gap-4 text-sky-700">
-                          <span>eBird</span>
-                          <span>{species.ebirdCount.toLocaleString()} {language === 'zh' ? '個觀測點' : 'locations'}</span>
+                    <p className="mt-1 text-[11px] font-medium text-emerald-100 sm:text-xs">
+                      {[
+                        selectedSpeciesGridFeature.properties.inatCount > 0
+                          ? `iNat: ${selectedSpeciesGridFeature.properties.inatCount.toLocaleString()} ${language === 'zh' ? '筆' : 'records'}`
+                          : null,
+                        selectedSpeciesGridFeature.properties.bgisCount > 0
+                          ? `BGIS: ${selectedSpeciesGridFeature.properties.bgisCount.toLocaleString()} ${language === 'zh' ? '筆' : 'records'}`
+                          : null,
+                        selectedSpeciesGridFeature.properties.ebirdCount > 0
+                          ? `eBird: ${selectedSpeciesGridFeature.properties.ebirdCount.toLocaleString()} ${language === 'zh' ? '個觀測點' : 'locations'}`
+                          : null,
+                      ].filter(Boolean).join(' | ') || (language === 'zh' ? '沒有觀測記錄' : 'No records')}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSpeciesGrid(null)}
+                    aria-label={language === 'zh' ? '關閉網格資料' : 'Close grid details'}
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white motion-reduce:transition-none"
+                  >
+                    <X className="h-5 w-5" aria-hidden="true" />
+                  </button>
+                </div>
+              </header>
+
+              {hasMultipleSpeciesInSelectedGrid && (
+                <div
+                  role="tablist"
+                  aria-label={language === 'zh' ? '網格內的物種' : 'Species in this grid'}
+                  className="flex shrink-0 gap-1 overflow-x-auto border-b border-slate-200 bg-slate-50/90 px-2 py-2"
+                >
+                  {selectedSpeciesGridTabs.map(({ layer }, index) => {
+                    const isActive = layer.speciesKey === activeGridSelection.speciesKey;
+                    const tabId = `species-grid-detail-tab-${layer.colorIndex}`;
+                    const commonName = (
+                      language === 'zh'
+                        ? layer.species.common_name_chi
+                        : layer.species.common_name_eng
+                    ) || '—';
+                    return (
+                      <button
+                        key={layer.speciesKey}
+                        id={tabId}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        aria-controls="species-grid-detail-panel"
+                        tabIndex={isActive ? 0 : -1}
+                        title={`${layer.species.scientific_name} (${commonName})`}
+                        onClick={() => {
+                          setSelectedSpeciesGrid((current) => current
+                            ? { ...current, activeSpeciesKey: layer.speciesKey }
+                            : current);
+                        }}
+                        onKeyDown={(event) => {
+                          const nextOffset = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+                          if (nextOffset === 0) return;
+                          event.preventDefault();
+                          const nextIndex = (index + nextOffset + selectedSpeciesGridTabs.length)
+                            % selectedSpeciesGridTabs.length;
+                          const nextLayer = selectedSpeciesGridTabs[nextIndex]?.layer;
+                          if (!nextLayer) return;
+                          setSelectedSpeciesGrid((current) => current
+                            ? { ...current, activeSpeciesKey: nextLayer.speciesKey }
+                            : current);
+                          event.currentTarget.parentElement
+                            ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[nextIndex]
+                            ?.focus();
+                        }}
+                        className={`flex min-w-0 max-w-[75%] shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 motion-reduce:transition-none ${isActive
+                            ? 'bg-white text-emerald-900 shadow-sm ring-1 ring-slate-200'
+                            : 'text-slate-500 hover:bg-white/70 hover:text-slate-800'
+                          }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="h-2.5 w-2.5 shrink-0 rounded-sm"
+                          style={{ backgroundColor: layer.color }}
+                        />
+                        <span className="flex min-w-0 flex-col">
+                          <span className="truncate text-[11px] font-semibold italic">
+                            {layer.species.scientific_name}
+                          </span>
+                          <span className="truncate text-[10px] font-medium opacity-70">
+                            {commonName}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div
+                role={hasMultipleSpeciesInSelectedGrid ? 'tabpanel' : undefined}
+                id={hasMultipleSpeciesInSelectedGrid ? 'species-grid-detail-panel' : undefined}
+                aria-labelledby={hasMultipleSpeciesInSelectedGrid
+                  ? `species-grid-detail-tab-${activeGridSelection.colorIndex}`
+                  : undefined}
+                className={`min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 ${isMobileViewport ? 'pb-[calc(1rem_+_env(safe-area-inset-bottom))]' : ''
+                  }`}
+              >
+                {selectedSpeciesGridFeature.properties.bgisCount > 0 && (
+                  <section className="rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5 shadow-sm">
+                    <h3 className="flex items-center gap-2 border-b border-slate-200/80 pb-2 text-xs font-bold text-slate-800">
+                      <Building2 className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                      BGIS / HKBIH
+                    </h3>
+                    <div className="mt-2 space-y-2">
+                      {(selectedSpeciesGridDetails?.bgisDataset ?? []).filter(({ count }) => count > 0).length > 0
+                        ? (selectedSpeciesGridDetails?.bgisDataset ?? [])
+                          .filter(({ count }) => count > 0)
+                          .map((dataset) => (
+                            <div
+                              key={dataset.datasetID}
+                              className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-white px-3 py-2.5 text-[11px] text-slate-700 shadow-sm"
+                            >
+                              <span className="min-w-0 font-semibold text-slate-800">
+                                {BGIS_DATASETS[dataset.datasetID]?.[language === 'zh' ? 'zh' : 'en']
+                                  ?? `Dataset ${dataset.datasetID}`}
+                              </span>
+                              <span className="shrink-0 rounded-lg bg-emerald-50 px-2 py-1 font-bold text-emerald-800">
+                                {dataset.count.toLocaleString()} {language === 'zh' ? '筆' : 'records'}
+                              </span>
+                            </div>
+                          ))
+                        : (
+                          <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-white px-3 py-2.5 text-[11px]">
+                            <span className="font-semibold text-slate-800">
+                              {language === 'zh' ? '香港生物數據庫' : 'Hong Kong Biodiversity Database'}
+                            </span>
+                            <span className="rounded-lg bg-emerald-50 px-2 py-1 font-bold text-emerald-800">
+                              {selectedSpeciesGridFeature.properties.bgisCount.toLocaleString()} {language === 'zh' ? '筆' : 'records'}
+                            </span>
+                          </div>
+                        )}
+                    </div>
+                  </section>
+                )}
+
+                {selectedSpeciesGridFeature.properties.inatCount > 0 && (
+                  <section>
+                    <h3 className="mb-2 flex items-center gap-2 px-1 text-xs font-bold text-slate-800">
+                      <Camera className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                      {language === 'zh' ? 'iNaturalist 研究級數據' : 'iNaturalist Research Grade'}
+                    </h3>
+                    <div className="space-y-2.5">
+                      {(selectedSpeciesGridDetails?.observations ?? []).slice(0, 20).map((observation) => {
+                        const photoUrl = observation.photos[0]?.url;
+                        const observerName = observation.user.name || observation.user.login;
+                        return (
+                          <article
+                            key={observation.id}
+                            className="flex gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm"
+                          >
+                            {photoUrl ? (
+                              <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-slate-200/60 bg-slate-100">
+                                <Image
+                                  src={getInatPhotoUrl(photoUrl)}
+                                  alt={language === 'zh' ? '觀察紀錄照片' : 'Observation photo'}
+                                  fill
+                                  sizes="64px"
+                                  unoptimized
+                                  className="object-cover"
+                                />
+                              </div>
+                            ) : (
+                              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-400">
+                                <Camera className="h-5 w-5" aria-hidden="true" />
+                              </div>
+                            )}
+                            <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
+                              <p className="truncate text-xs font-bold text-slate-800">
+                                {language === 'zh' ? '觀察者' : 'Observer'}: {observerName}
+                              </p>
+                              <p className="flex items-center gap-1 text-[10px] font-medium text-slate-500">
+                                <Calendar className="h-3 w-3" aria-hidden="true" />
+                                {observation.observed_on_details.date || (language === 'zh' ? '日期不詳' : 'Date unknown')}
+                              </p>
+                              <a
+                                href={observation.uri}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 hover:text-emerald-900 hover:underline"
+                              >
+                                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                {language === 'zh' ? '查看詳情' : 'View details'}
+                              </a>
+                            </div>
+                          </article>
+                        );
+                      })}
+                      {(selectedSpeciesGridDetails?.observations.length ?? 0) > 20 && (
+                        <p className="px-1 text-[11px] text-slate-500">
+                          {language === 'zh'
+                            ? `顯示 20 筆，共 ${selectedSpeciesGridDetails?.observations.length.toLocaleString()} 筆`
+                            : `Showing 20 of ${selectedSpeciesGridDetails?.observations.length.toLocaleString()} records`}
                         </p>
                       )}
                     </div>
                   </section>
-                ))}
+                )}
+
+                {selectedSpeciesGridFeature.properties.ebirdCount > 0 && (
+                  <section className="rounded-2xl border border-sky-100 bg-sky-50/70 p-3.5">
+                    <h3 className="text-xs font-bold text-sky-950">
+                      eBird {language === 'zh' ? '觀測點' : 'locations'}
+                    </h3>
+                    <p className="mt-1 text-sm font-bold text-sky-800">
+                      {selectedSpeciesGridFeature.properties.ebirdCount.toLocaleString()} {language === 'zh' ? '個觀測點' : 'locations'}
+                    </p>
+                    {activeGridSelection.species.ebird_species_code && (
+                      <a
+                        href={`https://ebird.org/species/${activeGridSelection.species.ebird_species_code}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-sky-800 hover:underline"
+                      >
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        {language === 'zh' ? '查看 eBird 物種頁面' : 'View species on eBird'}
+                      </a>
+                    )}
+                  </section>
+                )}
               </div>
-            </div>
-          </Popup>
-        )}
-        <NavigationControl position="bottom-right" showCompass showZoom={false} visualizePitch />
-        <LiveLocationControl
-          language={language}
-          isMobileViewport={isMobileViewport}
-          onSearchActionReady={registerStopFollowingLiveLocation}
-          onTrackingChange={(isTracking) => {
-            setIsLocationTracking(isTracking);
-            setLiveLocationCoordinates(null);
-            setDeviceHeading(null);
-          }}
-          onError={(code) => {
-            setLocationError(
-              code === 1
-                ? (language === 'zh'
-                  ? '定位權限被拒絕，請在瀏覽器設定中允許此網站使用位置。'
-                  : 'Location access was denied. Allow location access in your browser settings.')
-                : code === 2
-                  ? (language === 'zh'
-                    ? '目前無法取得位置，請確認裝置的定位服務已開啟。'
-                    : 'Your location is unavailable. Check that location services are enabled.')
-                  : (language === 'zh'
-                    ? '定位逾時，正在繼續嘗試取得高精度位置。'
-                    : 'Location timed out. Continuing to look for a high-accuracy fix.'),
-            );
-          }}
-          onLocationUpdate={(longitude, latitude, accuracy) => {
-            setLiveLocationCoordinates({ longitude, latitude, accuracy });
-            setLocationError(null);
-          }}
-          onHeadingUpdate={setDeviceHeading}
-        />
-        <ThreeDModeControl
-          language={language}
-          isEnabled={is3DModeEnabled}
-          onToggle={() => {
-            if (is3DModeEnabled) {
-              const previousHillshadeEnabled = hillshadeBefore3DRef.current;
-              if (previousHillshadeEnabled !== null) {
-                setIsHillshadeEnabled(previousHillshadeEnabled);
-              }
-              hillshadeBefore3DRef.current = null;
-              setIs3DModeEnabled(false);
-            } else {
-              hillshadeBefore3DRef.current = isHillshadeEnabled;
-              setIsHillshadeEnabled(true);
-              setIs3DModeEnabled(true);
-            }
-            setIsTerrainPickerOpen(false);
-            setIsHabitatPickerOpen(false);
-          }}
-        />
-        <FullscreenControl position="bottom-right" />
-        {!isMobileViewport && (
-          <CursorCoordinatesControl
-            language={language}
-            coordinateSystem={coordinateSystem}
-            onCoordinateSystemChange={setCoordinateSystem}
-            mapRef={mapRef}
-            mapReady={mapReady}
-          />
-        )}
-        <ScaleControl position="bottom-left" />
-      </Map>
-      <AnimatePresence>
-      {selectedSpeciesGridFeature && activeGridSelection && (
-        <motion.aside
-          aria-label={language === 'zh' ? '網格觀測紀錄' : 'Grid observation details'}
-          initial={isMobileViewport ? { y: '100%' } : false}
-          animate={isMobileViewport ? { y: 0 } : { opacity: 1, x: 0, scale: 1 }}
-          exit={isMobileViewport ? { y: '100%' } : { opacity: 0, x: 20, scale: 0.95 }}
-          transition={{ type: 'spring', damping: 25, stiffness: 220 }}
-          drag={isMobileViewport ? 'y' : true}
-          dragControls={speciesGridPanelDragControls}
-          dragListener={false}
-          dragConstraints={isMobileViewport ? { top: 0, bottom: 0 } : speciesGridPanelBoundsRef}
-          dragMomentum={false}
-          dragElastic={isMobileViewport ? { top: 0.05, bottom: 0.8 } : 0.04}
-          onDragEnd={(_, info) => {
-            if (isMobileViewport && (info.offset.y > 80 || info.velocity.y > 250)) {
-              setSelectedSpeciesGrid(null);
-            }
-          }}
-          onWheel={(event) => event.stopPropagation()}
-          className={isMobileViewport
-            ? 'pointer-events-auto fixed inset-x-0 bottom-0 z-50 flex max-h-[82dvh] flex-col overflow-hidden rounded-t-[2.5rem] border-t border-slate-200/80 bg-white shadow-2xl shadow-slate-950/25'
-            : 'pointer-events-auto absolute left-auto right-3 top-4 z-40 flex max-h-[min(80vh,calc(100%_-_32px))] w-[calc(100%_-_24px)] max-w-[28.125rem] flex-col overflow-hidden rounded-3xl border border-white/80 bg-white shadow-2xl shadow-slate-950/25 sm:right-4 min-[1101px]:max-w-[21.875rem]'}
-        >
-          <header
-            onPointerDown={(event) => {
-              if (event.target instanceof Element && event.target.closest('button, a')) return;
-              event.stopPropagation();
-              speciesGridPanelDragControls.start(event);
-            }}
-            className={`flex shrink-0 touch-none cursor-grab select-none bg-emerald-800 px-4 text-white active:cursor-grabbing ${
-              isMobileViewport
-                ? 'flex-col rounded-t-[2.5rem] pb-4 pt-2'
-                : 'items-center justify-between gap-3 rounded-t-3xl py-4 sm:px-5'
-            }`}
-          >
-            {isMobileViewport && (
+            </motion.aside>
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence initial={false}>
+          {selectedSpeciesGrids.length > 0 && (
+            <motion.section
+              key="species-grid-legend-panel"
+              aria-label={language === 'zh' ? '物種分布圖例' : 'Species distribution legend'}
+              initial={false}
+              animate={{ opacity: 1 }}
+              exit={{ width: 0, height: 0, opacity: 0, borderWidth: 0 }}
+              transition={{
+                width: { duration: prefersReducedMotion ? 0.2 : 0.3, ease: [0.22, 1, 0.36, 1] },
+                height: { duration: prefersReducedMotion ? 0.2 : 0.3, ease: [0.22, 1, 0.36, 1] },
+                opacity: { duration: prefersReducedMotion ? 0.2 : 0.3 },
+                borderWidth: { duration: prefersReducedMotion ? 0.2 : 0.3 },
+              }}
+              className="pointer-events-auto absolute bottom-12 left-3 z-30 w-fit max-w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg shadow-slate-900/10 backdrop-blur-md"
+            >
+              <div className="flex min-h-10 items-center gap-1 px-2">
+                <button
+                  type="button"
+                  aria-expanded={isSpeciesGridLegendOpen}
+                  aria-controls="map-species-grid-legend"
+                  onClick={() => setIsSpeciesGridLegendOpen((open) => !open)}
+                  className="flex min-h-10 min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 px-1 text-xs font-bold text-slate-800 transition-colors hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 motion-reduce:transition-none"
+                >
+                  <span className="flex items-center gap-2">
+                    <Layers className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                    {language === 'zh' ? '物種網格分布' : 'Species grid'}
+                  </span>
+                  {isSpeciesGridLegendOpen
+                    ? <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+                    : <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />}
+                </button>
+              </div>
               <div
-                aria-hidden="true"
-                className="mx-auto mb-2 h-1.5 w-12 shrink-0 rounded-full bg-white/40"
-              />
-            )}
-            <div className="flex w-full items-center justify-between gap-3">
+                id="map-species-grid-legend"
+                aria-hidden={!isSpeciesGridLegendOpen}
+                inert={!isSpeciesGridLegendOpen}
+                className="grid min-w-0 overflow-hidden"
+                style={{
+                  gridTemplateColumns: isSpeciesGridLegendOpen ? 'minmax(0, 1fr)' : 'minmax(0, 0fr)',
+                  gridTemplateRows: isSpeciesGridLegendOpen ? 'minmax(0, 1fr)' : 'minmax(0, 0fr)',
+                  opacity: isSpeciesGridLegendOpen ? 1 : 0,
+                  transitionProperty: 'grid-template-columns, grid-template-rows, opacity',
+                  transitionDuration: prefersReducedMotion ? '200ms' : '300ms',
+                  transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                }}
+              >
+                <div className="min-h-0 min-w-0 overflow-hidden">
+                  <ul className="max-h-64 min-w-0 space-y-1 overflow-x-hidden overflow-y-auto border-t border-slate-100 px-2 no-scrollbar">
+                    <AnimatePresence initial={false}>
+                      {speciesGridLayers.map((layer) => {
+                        const gridCount = layer.gridState.status === 'ready'
+                          ? layer.gridState.data.features.length
+                          : null;
+                        const gridCountLabel = gridCount !== null
+                          ? gridCount.toLocaleString()
+                          : layer.gridState.status === 'loading'
+                            ? (language === 'zh' ? '載入中…' : 'Loading…')
+                            : layer.gridState.status === 'sensitive'
+                              ? (language === 'zh' ? '位置已隱藏' : 'Locations hidden')
+                              : layer.gridState.status === 'error'
+                                ? (language === 'zh' ? '載入失敗' : 'Load failed')
+                                : (language === 'zh' ? '尚無資料' : 'No data');
+                        return (
+                          <motion.li
+                            key={layer.speciesKey}
+                            initial={false}
+                            exit={{ height: 0, opacity: 0, marginTop: 0, paddingTop: 0, paddingBottom: 0 }}
+                            transition={{
+                              height: { duration: prefersReducedMotion ? 0.2 : 0.28, ease: [0.22, 1, 0.36, 1] },
+                              opacity: { duration: prefersReducedMotion ? 0.16 : 0.2 },
+                              marginTop: { duration: prefersReducedMotion ? 0.2 : 0.28 },
+                              paddingTop: { duration: prefersReducedMotion ? 0.2 : 0.28 },
+                              paddingBottom: { duration: prefersReducedMotion ? 0.2 : 0.28 },
+                            }}
+                            className="flex items-center gap-2 overflow-hidden rounded-xl px-1.5 py-1 transition-colors hover:bg-slate-50"
+                          >
+                            <SpeciesLegendPhoto species={layer.species} language={language} />
+                            <div className="min-w-0 flex-auto">
+                              <p className="truncate text-[11px] font-semibold italic text-slate-800">
+                                {layer.species.scientific_name}
+                              </p>
+                              <p className="truncate text-[10px] font-medium text-slate-500">
+                                {(language === 'zh'
+                                  ? layer.species.common_name_chi
+                                  : layer.species.common_name_eng) || '—'}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                if (speciesColorPicker?.speciesKey === layer.speciesKey) {
+                                  setSpeciesColorPicker(null);
+                                  return;
+                                }
+                                const bounds = event.currentTarget.getBoundingClientRect();
+                                const pickerWidth = Math.min(272, window.innerWidth - 24);
+                                const pickerHeight = 340;
+                                const topBelow = bounds.bottom + 8;
+                                setSpeciesColorPicker({
+                                  speciesKey: layer.speciesKey,
+                                  anchor: event.currentTarget,
+                                  left: Math.max(12, Math.min(bounds.left, window.innerWidth - pickerWidth - 12)),
+                                  top: topBelow + pickerHeight <= window.innerHeight - 12
+                                    ? topBelow
+                                    : Math.max(12, bounds.top - pickerHeight - 8),
+                                });
+                              }}
+                              aria-label={language === 'zh'
+                                ? `選擇 ${layer.species.scientific_name} 的網格顏色`
+                                : `Choose grid color for ${layer.species.scientific_name}`}
+                              aria-haspopup="dialog"
+                              aria-expanded={speciesColorPicker?.speciesKey === layer.speciesKey}
+                              aria-controls={speciesColorPicker?.speciesKey === layer.speciesKey
+                                ? `species-grid-color-picker-${layer.colorIndex}`
+                                : undefined}
+                              title={language === 'zh'
+                                ? '點擊以自訂此物種的網格顏色'
+                                : 'Click to customize this species’ grid color'}
+                              className="ml-[5px] flex h-8 w-6 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 motion-reduce:transform-none"
+                            >
+                              <span
+                                aria-hidden="true"
+                                className="h-3.5 w-3.5 rounded-sm border border-slate-900/15 shadow-sm"
+                                style={{ backgroundColor: layer.color }}
+                              />
+                            </button>
+                            {layer.gridState.status === 'error'
+                              ? (
+                                <button
+                                  type="button"
+                                  onClick={() => retrySpeciesGrid(layer.species)}
+                                  aria-label={language === 'zh'
+                                    ? `重試載入 ${layer.species.scientific_name} 分布資料`
+                                    : `Retry loading ${layer.species.scientific_name} distribution`}
+                                  title={`${gridCountLabel}: ${layer.gridState.message}`}
+                                  className="flex h-8 w-7 shrink-0 items-center justify-center rounded-md text-rose-600 transition-colors hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 motion-reduce:transition-none"
+                                >
+                                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                                </button>
+                              )
+                              : (
+                                <span className="min-w-5 shrink-0 whitespace-nowrap text-right text-[10px] font-medium text-slate-500">
+                                  {gridCountLabel}
+                                </span>
+                              )}
+                            <div className="ml-[5px] flex shrink-0 items-center gap-0">
+                              <button
+                                type="button"
+                                onClick={() => toggleSpeciesGridVisibility(layer.speciesKey)}
+                                aria-label={layer.visible
+                                  ? (language === 'zh'
+                                    ? `隱藏 ${layer.species.scientific_name} 網格`
+                                    : `Hide ${layer.species.scientific_name} grid`)
+                                  : (language === 'zh'
+                                    ? `顯示 ${layer.species.scientific_name} 網格`
+                                    : `Show ${layer.species.scientific_name} grid`)}
+                                aria-pressed={layer.visible}
+                                className="flex h-8 w-6 shrink-0 cursor-pointer items-center justify-center text-slate-500 transition-colors hover:text-emerald-700 focus-visible:rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                              >
+                                {layer.visible
+                                  ? <Eye className="h-4 w-4" aria-hidden="true" />
+                                  : <EyeOff className="h-4 w-4" aria-hidden="true" />}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => removeSelectedSpecies(layer.speciesKey)}
+                                aria-label={language === 'zh'
+                                  ? `移除 ${layer.species.scientific_name}`
+                                  : `Remove ${layer.species.scientific_name}`}
+                                className="flex h-8 w-6 shrink-0 cursor-pointer items-center justify-center text-slate-500 transition-colors hover:text-rose-600 focus-visible:rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                              >
+                                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                              </button>
+                            </div>
+                          </motion.li>
+                        );
+                      })}
+                    </AnimatePresence>
+                  </ul>
+                </div>
+              </div>
+            </motion.section>
+          )}
+        </AnimatePresence>
+        {speciesColorPicker && activeSpeciesColorPickerLayer && typeof document !== 'undefined' && createPortal(
+          <div
+            ref={speciesColorPickerRef}
+            id={`species-grid-color-picker-${activeSpeciesColorPickerLayer.colorIndex}`}
+            role="dialog"
+            aria-labelledby={`species-grid-color-picker-title-${activeSpeciesColorPickerLayer.colorIndex}`}
+            className="fixed z-[1200] max-h-[calc(100dvh-24px)] w-[min(17rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl shadow-slate-900/20"
+            style={{ left: speciesColorPicker.left, top: speciesColorPicker.top }}
+          >
+            <div className="mb-3 flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="flex min-w-0 items-center gap-1 whitespace-nowrap text-base font-extrabold tracking-tight sm:text-lg">
-                  <MapPin className="h-4 w-4 shrink-0 text-emerald-300" aria-hidden="true" />
-                  <span className="shrink-0">{language === 'zh' ? '網格' : 'Grid'}</span>
-                  <span className="min-w-0 truncate">
-                    {selectedSpeciesGridFeature.properties.grid_id}
-                  </span>
-                  <span className="shrink-0 text-[10px] font-medium text-emerald-200">
-                    (ID: {selectedSpeciesGridFeature.properties.grid_id})
-                  </span>
-                </h2>
-                <p className="mt-0.5 truncate text-[11px] italic font-medium text-emerald-200">
-                  {activeGridSelection.species.scientific_name}
+                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+                  {language === 'zh' ? '圖層顏色' : 'Layer color'}
                 </p>
-                <p className="mt-1 text-[11px] font-medium text-emerald-100 sm:text-xs">
-                  {[
-                    selectedSpeciesGridFeature.properties.inatCount > 0
-                      ? `iNat: ${selectedSpeciesGridFeature.properties.inatCount.toLocaleString()} ${language === 'zh' ? '筆' : 'records'}`
-                      : null,
-                    selectedSpeciesGridFeature.properties.bgisCount > 0
-                      ? `BGIS: ${selectedSpeciesGridFeature.properties.bgisCount.toLocaleString()} ${language === 'zh' ? '筆' : 'records'}`
-                      : null,
-                    selectedSpeciesGridFeature.properties.ebirdCount > 0
-                      ? `eBird: ${selectedSpeciesGridFeature.properties.ebirdCount.toLocaleString()} ${language === 'zh' ? '個觀測點' : 'locations'}`
-                      : null,
-                  ].filter(Boolean).join(' | ') || (language === 'zh' ? '沒有觀測記錄' : 'No records')}
+                <p
+                  id={`species-grid-color-picker-title-${activeSpeciesColorPickerLayer.colorIndex}`}
+                  className="truncate text-sm font-semibold italic text-slate-800"
+                >
+                  {activeSpeciesColorPickerLayer.species.scientific_name}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedSpeciesGrid(null)}
-                aria-label={language === 'zh' ? '關閉網格資料' : 'Close grid details'}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white motion-reduce:transition-none"
+                onClick={() => {
+                  speciesColorPicker.anchor.focus();
+                  setSpeciesColorPicker(null);
+                }}
+                aria-label={language === 'zh' ? '關閉顏色選擇器' : 'Close color picker'}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
               >
-                <X className="h-5 w-5" aria-hidden="true" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
-          </header>
-
-          {hasMultipleSpeciesInSelectedGrid && (
-            <div
-              role="tablist"
-              aria-label={language === 'zh' ? '網格內的物種' : 'Species in this grid'}
-              className="flex shrink-0 gap-1 overflow-x-auto border-b border-slate-200 bg-slate-50/90 px-2 py-2"
-            >
-              {selectedSpeciesGridTabs.map(({ layer }, index) => {
-                const isActive = layer.speciesKey === activeGridSelection.speciesKey;
-                const tabId = `species-grid-detail-tab-${layer.colorIndex}`;
-                const commonName = (
-                  language === 'zh'
-                    ? layer.species.common_name_chi
-                    : layer.species.common_name_eng
-                ) || '—';
-                return (
+            <div className="mb-3 rounded-xl border border-slate-100 bg-slate-50 p-2.5 [&_.react-colorful]:h-36 [&_.react-colorful]:w-full [&_.react-colorful__alpha]:hidden">
+              <HexColorPicker
+                color={activeSpeciesColorPickerLayer.color}
+                onChange={(color) => updateSpeciesGridColor(activeSpeciesColorPickerLayer.speciesKey, color)}
+              />
+            </div>
+            <div className="mb-4 flex items-center gap-2">
+              <span
+                aria-hidden="true"
+                className="h-9 w-9 shrink-0 rounded-lg border border-slate-200 shadow-inner"
+                style={{ backgroundColor: activeSpeciesColorPickerLayer.color }}
+              />
+              <HexColorInput
+                color={activeSpeciesColorPickerLayer.color}
+                onChange={(color) => updateSpeciesGridColor(activeSpeciesColorPickerLayer.speciesKey, color)}
+                prefixed
+                aria-label={language === 'zh' ? '十六進制顏色值' : 'Hex color value'}
+                className="h-9 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 font-mono text-xs font-medium uppercase text-slate-700 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15"
+              />
+            </div>
+            <div>
+              <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
+                {language === 'zh' ? '預設顏色' : 'Presets'}
+              </p>
+              <div className="grid grid-cols-6 gap-2">
+                {SPECIES_GRID_COLOR_PRESETS.map((color) => (
                   <button
-                    key={layer.speciesKey}
-                    id={tabId}
+                    key={color}
                     type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    aria-controls="species-grid-detail-panel"
-                    tabIndex={isActive ? 0 : -1}
-                    title={`${layer.species.scientific_name} (${commonName})`}
-                    onClick={() => {
-                      setSelectedSpeciesGrid((current) => current
-                        ? { ...current, activeSpeciesKey: layer.speciesKey }
-                        : current);
-                    }}
-                    onKeyDown={(event) => {
-                      const nextOffset = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-                      if (nextOffset === 0) return;
-                      event.preventDefault();
-                      const nextIndex = (index + nextOffset + selectedSpeciesGridTabs.length)
-                        % selectedSpeciesGridTabs.length;
-                      const nextLayer = selectedSpeciesGridTabs[nextIndex]?.layer;
-                      if (!nextLayer) return;
-                      setSelectedSpeciesGrid((current) => current
-                        ? { ...current, activeSpeciesKey: nextLayer.speciesKey }
-                        : current);
-                      event.currentTarget.parentElement
-                        ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[nextIndex]
-                        ?.focus();
-                    }}
-                    className={`flex min-w-0 max-w-[75%] shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 motion-reduce:transition-none ${
-                      isActive
-                        ? 'bg-white text-emerald-900 shadow-sm ring-1 ring-slate-200'
-                        : 'text-slate-500 hover:bg-white/70 hover:text-slate-800'
-                    }`}
+                    onClick={() => updateSpeciesGridColor(activeSpeciesColorPickerLayer.speciesKey, color)}
+                    aria-label={`${language === 'zh' ? '選擇顏色' : 'Select color'} ${color}`}
+                    aria-pressed={activeSpeciesColorPickerLayer.color.toLowerCase() === color.toLowerCase()}
+                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200/80 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 motion-reduce:transform-none"
                   >
                     <span
                       aria-hidden="true"
-                      className="h-2.5 w-2.5 shrink-0 rounded-sm"
-                      style={{ backgroundColor: layer.color }}
+                      className="h-5 w-5 rounded-md"
+                      style={{ backgroundColor: color }}
                     />
-                    <span className="flex min-w-0 flex-col">
-                      <span className="truncate text-[11px] font-semibold italic">
-                        {layer.species.scientific_name}
-                      </span>
-                      <span className="truncate text-[10px] font-medium opacity-70">
-                        {commonName}
-                      </span>
-                    </span>
                   </button>
-                );
-              })}
+                ))}
+              </div>
             </div>
-          )}
-
-          <div
-            role={hasMultipleSpeciesInSelectedGrid ? 'tabpanel' : undefined}
-            id={hasMultipleSpeciesInSelectedGrid ? 'species-grid-detail-panel' : undefined}
-            aria-labelledby={hasMultipleSpeciesInSelectedGrid
-              ? `species-grid-detail-tab-${activeGridSelection.colorIndex}`
-              : undefined}
-            className={`min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 ${
-              isMobileViewport ? 'pb-[calc(1rem_+_env(safe-area-inset-bottom))]' : ''
-            }`}
-          >
-            {selectedSpeciesGridFeature.properties.bgisCount > 0 && (
-              <section className="rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5 shadow-sm">
-                <h3 className="flex items-center gap-2 border-b border-slate-200/80 pb-2 text-xs font-bold text-slate-800">
-                  <Building2 className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-                  BGIS / HKBIH
-                </h3>
-                <div className="mt-2 space-y-2">
-                  {(selectedSpeciesGridDetails?.bgisDataset ?? []).filter(({ count }) => count > 0).length > 0
-                    ? (selectedSpeciesGridDetails?.bgisDataset ?? [])
-                      .filter(({ count }) => count > 0)
-                      .map((dataset) => (
-                        <div
-                          key={dataset.datasetID}
-                          className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-white px-3 py-2.5 text-[11px] text-slate-700 shadow-sm"
-                        >
-                          <span className="min-w-0 font-semibold text-slate-800">
-                            {BGIS_DATASETS[dataset.datasetID]?.[language === 'zh' ? 'zh' : 'en']
-                              ?? `Dataset ${dataset.datasetID}`}
-                          </span>
-                          <span className="shrink-0 rounded-lg bg-emerald-50 px-2 py-1 font-bold text-emerald-800">
-                            {dataset.count.toLocaleString()} {language === 'zh' ? '筆' : 'records'}
-                          </span>
-                        </div>
-                      ))
-                    : (
-                      <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-white px-3 py-2.5 text-[11px]">
-                        <span className="font-semibold text-slate-800">
-                          {language === 'zh' ? '香港生物數據庫' : 'Hong Kong Biodiversity Database'}
-                        </span>
-                        <span className="rounded-lg bg-emerald-50 px-2 py-1 font-bold text-emerald-800">
-                          {selectedSpeciesGridFeature.properties.bgisCount.toLocaleString()} {language === 'zh' ? '筆' : 'records'}
-                        </span>
-                      </div>
-                    )}
-                </div>
-              </section>
-            )}
-
-            {selectedSpeciesGridFeature.properties.inatCount > 0 && (
-              <section>
-                <h3 className="mb-2 flex items-center gap-2 px-1 text-xs font-bold text-slate-800">
-                  <Camera className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-                  {language === 'zh' ? 'iNaturalist 研究級數據' : 'iNaturalist Research Grade'}
-                </h3>
-                <div className="space-y-2.5">
-                  {(selectedSpeciesGridDetails?.observations ?? []).slice(0, 20).map((observation) => {
-                    const photoUrl = observation.photos[0]?.url;
-                    const observerName = observation.user.name || observation.user.login;
-                    return (
-                      <article
-                        key={observation.id}
-                        className="flex gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm"
-                      >
-                        {photoUrl ? (
-                          <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-slate-200/60 bg-slate-100">
-                            <Image
-                              src={getInatPhotoUrl(photoUrl)}
-                              alt={language === 'zh' ? '觀察紀錄照片' : 'Observation photo'}
-                              fill
-                              sizes="64px"
-                              unoptimized
-                              className="object-cover"
-                            />
-                          </div>
-                        ) : (
-                          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-400">
-                            <Camera className="h-5 w-5" aria-hidden="true" />
-                          </div>
-                        )}
-                        <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
-                          <p className="truncate text-xs font-bold text-slate-800">
-                            {language === 'zh' ? '觀察者' : 'Observer'}: {observerName}
-                          </p>
-                          <p className="flex items-center gap-1 text-[10px] font-medium text-slate-500">
-                            <Calendar className="h-3 w-3" aria-hidden="true" />
-                            {observation.observed_on_details.date || (language === 'zh' ? '日期不詳' : 'Date unknown')}
-                          </p>
-                          <a
-                            href={observation.uri}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 hover:text-emerald-900 hover:underline"
-                          >
-                            <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                            {language === 'zh' ? '查看詳情' : 'View details'}
-                          </a>
-                        </div>
-                      </article>
-                    );
-                  })}
-                  {(selectedSpeciesGridDetails?.observations.length ?? 0) > 20 && (
-                    <p className="px-1 text-[11px] text-slate-500">
-                      {language === 'zh'
-                        ? `顯示 20 筆，共 ${selectedSpeciesGridDetails?.observations.length.toLocaleString()} 筆`
-                        : `Showing 20 of ${selectedSpeciesGridDetails?.observations.length.toLocaleString()} records`}
-                    </p>
-                  )}
-                </div>
-              </section>
-            )}
-
-            {selectedSpeciesGridFeature.properties.ebirdCount > 0 && (
-              <section className="rounded-2xl border border-sky-100 bg-sky-50/70 p-3.5">
-                <h3 className="text-xs font-bold text-sky-950">
-                  eBird {language === 'zh' ? '觀測點' : 'locations'}
-                </h3>
-                <p className="mt-1 text-sm font-bold text-sky-800">
-                  {selectedSpeciesGridFeature.properties.ebirdCount.toLocaleString()} {language === 'zh' ? '個觀測點' : 'locations'}
-                </p>
-                {activeGridSelection.species.ebird_species_code && (
-                  <a
-                    href={`https://ebird.org/species/${activeGridSelection.species.ebird_species_code}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-sky-800 hover:underline"
-                  >
-                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                    {language === 'zh' ? '查看 eBird 物種頁面' : 'View species on eBird'}
-                  </a>
-                )}
-              </section>
-            )}
-          </div>
-        </motion.aside>
-      )}
-      </AnimatePresence>
-
-      <AnimatePresence initial={false}>
-        {selectedSpeciesGrids.length > 0 && (
-        <motion.section
-          key="species-grid-legend-panel"
-          aria-label={language === 'zh' ? '物種分布圖例' : 'Species distribution legend'}
-          initial={false}
-          animate={{ opacity: 1 }}
-          exit={{ width: 0, height: 0, opacity: 0, borderWidth: 0 }}
-          transition={{
-            width: { duration: prefersReducedMotion ? 0.2 : 0.3, ease: [0.22, 1, 0.36, 1] },
-            height: { duration: prefersReducedMotion ? 0.2 : 0.3, ease: [0.22, 1, 0.36, 1] },
-            opacity: { duration: prefersReducedMotion ? 0.2 : 0.3 },
-            borderWidth: { duration: prefersReducedMotion ? 0.2 : 0.3 },
-          }}
-          className="pointer-events-auto absolute bottom-12 left-3 z-30 w-fit max-w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg shadow-slate-900/10 backdrop-blur-md"
-        >
-          <div className="flex min-h-10 items-center gap-1 px-2">
+          </div>,
+          document.body,
+        )}
+        <MapPageSidebar
+          selectedSpecies={selectedSpeciesGrids.map(({ species }) => species)}
+          isDesktopCollapsed={isMapSidebarCollapsed}
+          onSpeciesSelect={handleSpeciesSelect}
+          onDesktopCollapseChange={setIsMapSidebarCollapsed}
+        />
+        <div className={`map-location-search pointer-events-auto absolute left-3 top-3 z-30 overflow-hidden rounded-lg transition-[width] duration-300 ease-in-out ${isLocationSearchExpanded ? 'w-[min(24rem,calc(100vw-5.5rem))]' : 'w-11'}`}>
+          <div className={`flex h-11 w-full items-center border border-slate-200 bg-white px-2 text-slate-800 shadow-lg shadow-slate-900/15 ${isLocationSearchExpanded ? 'gap-3' : ''}`}>
             <button
               type="button"
-              aria-expanded={isSpeciesGridLegendOpen}
-              aria-controls="map-species-grid-legend"
-              onClick={() => setIsSpeciesGridLegendOpen((open) => !open)}
-              className="flex min-h-10 min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 px-1 text-xs font-bold text-slate-800 transition-colors hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 motion-reduce:transition-none"
+              aria-label={isLocationSearchExpanded
+                ? (language === 'zh' ? '在地圖顯示所有搜尋結果' : 'Show all search results on map')
+                : (language === 'zh' ? '搜尋地點' : 'Search location')}
+              title={isLocationSearchExpanded
+                ? (language === 'zh' ? '在地圖顯示所有搜尋結果' : 'Show all search results on map')
+                : (language === 'zh' ? '搜尋地點' : 'Search location')}
+              onClick={() => {
+                if (isLocationSearchExpanded) {
+                  showLocationResults(locationSuggestions);
+                } else {
+                  closeMapPanels();
+                  setIsLocationSearchExpanded(true);
+                }
+              }}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
-              <span className="flex items-center gap-2">
-                <Layers className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-                {language === 'zh' ? '物種網格分布' : 'Species grid'}
-              </span>
-              {isSpeciesGridLegendOpen
-                ? <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
-                : <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />}
+              <Search className="h-5 w-5" aria-hidden="true" />
             </button>
-          </div>
-          <div
-            id="map-species-grid-legend"
-            aria-hidden={!isSpeciesGridLegendOpen}
-            inert={!isSpeciesGridLegendOpen}
-            className="grid min-w-0 overflow-hidden"
-            style={{
-              gridTemplateColumns: isSpeciesGridLegendOpen ? 'minmax(0, 1fr)' : 'minmax(0, 0fr)',
-              gridTemplateRows: isSpeciesGridLegendOpen ? 'minmax(0, 1fr)' : 'minmax(0, 0fr)',
-              opacity: isSpeciesGridLegendOpen ? 1 : 0,
-              transitionProperty: 'grid-template-columns, grid-template-rows, opacity',
-              transitionDuration: prefersReducedMotion ? '200ms' : '300ms',
-              transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
-            }}
-          >
-            <div className="min-h-0 min-w-0 overflow-hidden">
-              <ul className="max-h-64 min-w-0 space-y-1 overflow-x-hidden overflow-y-auto border-t border-slate-100 px-2 no-scrollbar">
-              <AnimatePresence initial={false}>
-              {speciesGridLayers.map((layer) => {
-                const gridCount = layer.gridState.status === 'ready'
-                  ? layer.gridState.data.features.length
-                  : null;
-                const gridCountLabel = gridCount !== null
-                  ? gridCount.toLocaleString()
-                  : layer.gridState.status === 'loading'
-                    ? (language === 'zh' ? '載入中…' : 'Loading…')
-                    : layer.gridState.status === 'sensitive'
-                      ? (language === 'zh' ? '位置已隱藏' : 'Locations hidden')
-                      : layer.gridState.status === 'error'
-                        ? (language === 'zh' ? '載入失敗' : 'Load failed')
-                        : (language === 'zh' ? '尚無資料' : 'No data');
-                return (
-                  <motion.li
-                    key={layer.speciesKey}
-                    initial={false}
-                    exit={{ height: 0, opacity: 0, marginTop: 0, paddingTop: 0, paddingBottom: 0 }}
-                    transition={{
-                      height: { duration: prefersReducedMotion ? 0.2 : 0.28, ease: [0.22, 1, 0.36, 1] },
-                      opacity: { duration: prefersReducedMotion ? 0.16 : 0.2 },
-                      marginTop: { duration: prefersReducedMotion ? 0.2 : 0.28 },
-                      paddingTop: { duration: prefersReducedMotion ? 0.2 : 0.28 },
-                      paddingBottom: { duration: prefersReducedMotion ? 0.2 : 0.28 },
+            <AnimatePresence initial={false}>
+              {isLocationSearchExpanded && (
+                <motion.div
+                  key="location-search-input"
+                  initial={{ width: 0, opacity: 0 }}
+                  animate={{ width: 'auto', opacity: 1 }}
+                  exit={{ width: 0, opacity: 0 }}
+                  transition={{ width: { duration: 0.28, ease: 'easeInOut' }, opacity: { duration: 0.18 } }}
+                  className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap"
+                >
+                  <input
+                    ref={locationSearchInputRef}
+                    type="text"
+                    role="combobox"
+                    aria-label={language === 'zh' ? '搜尋香港地點' : 'Search location in Hong Kong'}
+                    aria-autocomplete="list"
+                    aria-expanded={areLocationSuggestionsOpen && locationSearchQuery.trim().length >= 2}
+                    aria-controls="map-location-suggestions"
+                    aria-busy={isLocationSearchLoading}
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={locationSearchQuery}
+                    placeholder={language === 'zh' ? '搜尋地點' : 'Search location'}
+                    className="min-w-0 flex-1 bg-transparent text-sm font-medium text-slate-800 outline-none placeholder:text-slate-500"
+                    onFocus={() => {
+                      if (locationSearchQuery.trim().length >= 2) setAreLocationSuggestionsOpen(true);
                     }}
-                    className="flex items-center gap-2 overflow-hidden rounded-xl px-1.5 py-1 transition-colors hover:bg-slate-50"
-                  >
-                    <SpeciesLegendPhoto species={layer.species} language={language} />
-                    <div className="min-w-0 flex-auto">
-                      <p className="truncate text-[11px] font-semibold italic text-slate-800">
-                        {layer.species.scientific_name}
-                      </p>
-                      <p className="truncate text-[10px] font-medium text-slate-500">
-                        {(language === 'zh'
-                          ? layer.species.common_name_chi
-                          : layer.species.common_name_eng) || '—'}
-                      </p>
-                    </div>
+                    onChange={(event) => {
+                      const query = event.target.value;
+                      setLocationSearchQuery(query);
+                      setLocationSuggestions([]);
+                      setSelectedLocationResults([]);
+                      setWaypointMenu(null);
+                      setIsLocationSearchLoading(query.trim().length >= 2);
+                      setLocationSearchError(null);
+                      setAreLocationSuggestionsOpen(true);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        showLocationResults(locationSuggestions);
+                      } else if (event.key === 'Escape') {
+                        setAreLocationSuggestionsOpen(false);
+                      }
+                    }}
+                  />
+                  {isLocationSearchLoading && (
+                    <LoaderCircle className="h-4 w-4 shrink-0 animate-spin text-slate-500" aria-label={language === 'zh' ? '搜尋中' : 'Searching'} />
+                  )}
+                  {locationSearchQuery && (
                     <button
                       type="button"
-                      onClick={(event) => {
-                        if (speciesColorPicker?.speciesKey === layer.speciesKey) {
-                          setSpeciesColorPicker(null);
-                          return;
-                        }
-                        const bounds = event.currentTarget.getBoundingClientRect();
-                        const pickerWidth = Math.min(272, window.innerWidth - 24);
-                        const pickerHeight = 340;
-                        const topBelow = bounds.bottom + 8;
-                        setSpeciesColorPicker({
-                          speciesKey: layer.speciesKey,
-                          anchor: event.currentTarget,
-                          left: Math.max(12, Math.min(bounds.left, window.innerWidth - pickerWidth - 12)),
-                          top: topBelow + pickerHeight <= window.innerHeight - 12
-                            ? topBelow
-                            : Math.max(12, bounds.top - pickerHeight - 8),
-                        });
+                      aria-label={language === 'zh' ? '清除搜尋' : 'Clear search'}
+                      onClick={() => {
+                        setLocationSearchQuery('');
+                        setLocationSuggestions([]);
+                        setSelectedLocationResults([]);
+                        setWaypointMenu(null);
+                        setIsLocationSearchLoading(false);
+                        setLocationSearchError(null);
+                        setAreLocationSuggestionsOpen(false);
                       }}
-                      aria-label={language === 'zh'
-                        ? `選擇 ${layer.species.scientific_name} 的網格顏色`
-                        : `Choose grid color for ${layer.species.scientific_name}`}
-                      aria-haspopup="dialog"
-                      aria-expanded={speciesColorPicker?.speciesKey === layer.speciesKey}
-                      aria-controls={speciesColorPicker?.speciesKey === layer.speciesKey
-                        ? `species-grid-color-picker-${layer.colorIndex}`
-                        : undefined}
-                      title={language === 'zh'
-                        ? '點擊以自訂此物種的網格顏色'
-                        : 'Click to customize this species’ grid color'}
-                      className="ml-[5px] flex h-8 w-6 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 motion-reduce:transform-none"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
                     >
-                      <span
-                        aria-hidden="true"
-                        className="h-3.5 w-3.5 rounded-sm border border-slate-900/15 shadow-sm"
-                        style={{ backgroundColor: layer.color }}
-                      />
+                      <X className="h-4 w-4" />
                     </button>
-                    {layer.gridState.status === 'error'
-                      ? (
-                        <button
-                          type="button"
-                          onClick={() => retrySpeciesGrid(layer.species)}
-                          aria-label={language === 'zh'
-                            ? `重試載入 ${layer.species.scientific_name} 分布資料`
-                            : `Retry loading ${layer.species.scientific_name} distribution`}
-                          title={`${gridCountLabel}: ${layer.gridState.message}`}
-                          className="flex h-8 w-7 shrink-0 items-center justify-center rounded-md text-rose-600 transition-colors hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 motion-reduce:transition-none"
-                        >
-                          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                      )
-                      : (
-                        <span className="min-w-5 shrink-0 whitespace-nowrap text-right text-[10px] font-medium text-slate-500">
-                          {gridCountLabel}
-                        </span>
-                      )}
-                    <div className="ml-[5px] flex shrink-0 items-center gap-0">
-                      <button
-                        type="button"
-                        onClick={() => toggleSpeciesGridVisibility(layer.speciesKey)}
-                        aria-label={layer.visible
-                          ? (language === 'zh'
-                            ? `隱藏 ${layer.species.scientific_name} 網格`
-                            : `Hide ${layer.species.scientific_name} grid`)
-                          : (language === 'zh'
-                            ? `顯示 ${layer.species.scientific_name} 網格`
-                            : `Show ${layer.species.scientific_name} grid`)}
-                        aria-pressed={layer.visible}
-                        className="flex h-8 w-6 shrink-0 cursor-pointer items-center justify-center text-slate-500 transition-colors hover:text-emerald-700 focus-visible:rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-                      >
-                        {layer.visible
-                          ? <Eye className="h-4 w-4" aria-hidden="true" />
-                          : <EyeOff className="h-4 w-4" aria-hidden="true" />}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => removeSelectedSpecies(layer.speciesKey)}
-                        aria-label={language === 'zh'
-                          ? `移除 ${layer.species.scientific_name}`
-                          : `Remove ${layer.species.scientific_name}`}
-                        className="flex h-8 w-6 shrink-0 cursor-pointer items-center justify-center text-slate-500 transition-colors hover:text-rose-600 focus-visible:rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </motion.li>
-                );
-              })}
-              </AnimatePresence>
-              </ul>
-            </div>
+                  )}
+                  <button
+                    type="button"
+                    aria-label={language === 'zh' ? '收合搜尋' : 'Collapse search'}
+                    title={language === 'zh' ? '收合搜尋' : 'Collapse search'}
+                    onClick={() => {
+                      setIsLocationSearchExpanded(false);
+                      setAreLocationSuggestionsOpen(false);
+                    }}
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
-        </motion.section>
-        )}
-      </AnimatePresence>
-      {speciesColorPicker && activeSpeciesColorPickerLayer && typeof document !== 'undefined' && createPortal(
-        <div
-          ref={speciesColorPickerRef}
-          id={`species-grid-color-picker-${activeSpeciesColorPickerLayer.colorIndex}`}
-          role="dialog"
-          aria-labelledby={`species-grid-color-picker-title-${activeSpeciesColorPickerLayer.colorIndex}`}
-          className="fixed z-[1200] max-h-[calc(100dvh-24px)] w-[min(17rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl shadow-slate-900/20"
-          style={{ left: speciesColorPicker.left, top: speciesColorPicker.top }}
-        >
-          <div className="mb-3 flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
-                {language === 'zh' ? '圖層顏色' : 'Layer color'}
-              </p>
-              <p
-                id={`species-grid-color-picker-title-${activeSpeciesColorPickerLayer.colorIndex}`}
-                className="truncate text-sm font-semibold italic text-slate-800"
-              >
-                {activeSpeciesColorPickerLayer.species.scientific_name}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                speciesColorPicker.anchor.focus();
-                setSpeciesColorPicker(null);
-              }}
-              aria-label={language === 'zh' ? '關閉顏色選擇器' : 'Close color picker'}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+          {isLocationSearchExpanded && areLocationSuggestionsOpen && locationSearchQuery.trim().length >= 2 && (
+            <div
+              id="map-location-suggestions"
+              role="listbox"
+              aria-label={language === 'zh' ? '地點搜尋結果' : 'Location search results'}
+              className="mt-1 max-h-[min(20rem,60vh)] overflow-y-auto rounded-lg border border-slate-200 bg-white text-slate-800 shadow-lg shadow-slate-900/15"
             >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-          <div className="mb-3 rounded-xl border border-slate-100 bg-slate-50 p-2.5 [&_.react-colorful]:h-36 [&_.react-colorful]:w-full [&_.react-colorful__alpha]:hidden">
-            <HexColorPicker
-              color={activeSpeciesColorPickerLayer.color}
-              onChange={(color) => updateSpeciesGridColor(activeSpeciesColorPickerLayer.speciesKey, color)}
-            />
-          </div>
-          <div className="mb-4 flex items-center gap-2">
-            <span
-              aria-hidden="true"
-              className="h-9 w-9 shrink-0 rounded-lg border border-slate-200 shadow-inner"
-              style={{ backgroundColor: activeSpeciesColorPickerLayer.color }}
-            />
-            <HexColorInput
-              color={activeSpeciesColorPickerLayer.color}
-              onChange={(color) => updateSpeciesGridColor(activeSpeciesColorPickerLayer.speciesKey, color)}
-              prefixed
-              aria-label={language === 'zh' ? '十六進制顏色值' : 'Hex color value'}
-              className="h-9 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 font-mono text-xs font-medium uppercase text-slate-700 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15"
-            />
-          </div>
-          <div>
-            <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
-              {language === 'zh' ? '預設顏色' : 'Presets'}
-            </p>
-            <div className="grid grid-cols-6 gap-2">
-              {SPECIES_GRID_COLOR_PRESETS.map((color) => (
-                <button
-                  key={color}
-                  type="button"
-                  onClick={() => updateSpeciesGridColor(activeSpeciesColorPickerLayer.speciesKey, color)}
-                  aria-label={`${language === 'zh' ? '選擇顏色' : 'Select color'} ${color}`}
-                  aria-pressed={activeSpeciesColorPickerLayer.color.toLowerCase() === color.toLowerCase()}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200/80 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 motion-reduce:transform-none"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="h-5 w-5 rounded-md"
-                    style={{ backgroundColor: color }}
-                  />
-                </button>
-              ))}
+              {isLocationSearchLoading ? (
+                <p role="status" className="px-4 py-3 text-sm text-slate-500">
+                  {language === 'zh' ? '正在搜尋地點…' : 'Searching locations…'}
+                </p>
+              ) : locationSearchError ? (
+                <p role="alert" className="px-4 py-3 text-sm text-red-600">
+                  {language === 'zh' ? '搜尋地點失敗，請稍後再試。' : 'Location search failed. Please try again.'}
+                </p>
+              ) : locationSuggestions.length === 0 ? (
+                <p className="px-4 py-3 text-sm text-slate-500">
+                  {language === 'zh' ? '找不到香港地點' : 'No locations found in Hong Kong'}
+                </p>
+              ) : (
+                locationSuggestions.map((location) => (
+                  <button
+                    key={location.id}
+                    type="button"
+                    role="option"
+                    aria-selected={false}
+                    onClick={() => showLocationResults([location])}
+                    className="flex w-full items-center border-t border-slate-100 px-4 py-2.5 text-left transition first:border-t-0 hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-bold">{location.name}</span>
+                      {location.address && (
+                        <span className="block truncate text-sm text-slate-500">{location.address}</span>
+                      )}
+                    </span>
+                  </button>
+                ))
+              )}
             </div>
-          </div>
-        </div>,
-        document.body,
-      )}
-      <MapPageSidebar
-        selectedSpecies={selectedSpeciesGrids.map(({ species }) => species)}
-        isDesktopCollapsed={isMapSidebarCollapsed}
-        onSpeciesSelect={handleSpeciesSelect}
-        onDesktopCollapseChange={setIsMapSidebarCollapsed}
-      />
-      <div className={`map-location-search pointer-events-auto absolute left-3 top-3 z-30 overflow-hidden rounded-lg transition-[width] duration-300 ease-in-out ${isLocationSearchExpanded ? 'w-[min(24rem,calc(100vw-5.5rem))]' : 'w-11'}`}>
-        <div className={`flex h-11 w-full items-center border border-slate-200 bg-white px-2 text-slate-800 shadow-lg shadow-slate-900/15 ${isLocationSearchExpanded ? 'gap-3' : ''}`}>
-          <button
-            type="button"
-            aria-label={isLocationSearchExpanded
-              ? (language === 'zh' ? '在地圖顯示所有搜尋結果' : 'Show all search results on map')
-              : (language === 'zh' ? '搜尋地點' : 'Search location')}
-            title={isLocationSearchExpanded
-              ? (language === 'zh' ? '在地圖顯示所有搜尋結果' : 'Show all search results on map')
-              : (language === 'zh' ? '搜尋地點' : 'Search location')}
-            onClick={() => {
-              if (isLocationSearchExpanded) {
-                showLocationResults(locationSuggestions);
-              } else {
-                closeMapPanels();
-                setIsLocationSearchExpanded(true);
-              }
-            }}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-          >
-            <Search className="h-5 w-5" aria-hidden="true" />
-          </button>
-          <AnimatePresence initial={false}>
-            {isLocationSearchExpanded && (
-              <motion.div
-                key="location-search-input"
-                initial={{ width: 0, opacity: 0 }}
-                animate={{ width: 'auto', opacity: 1 }}
-                exit={{ width: 0, opacity: 0 }}
-                transition={{ width: { duration: 0.28, ease: 'easeInOut' }, opacity: { duration: 0.18 } }}
-                className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap"
-              >
-              <input
-                ref={locationSearchInputRef}
-                type="text"
-                role="combobox"
-                aria-label={language === 'zh' ? '搜尋香港地點' : 'Search location in Hong Kong'}
-                aria-autocomplete="list"
-                aria-expanded={areLocationSuggestionsOpen && locationSearchQuery.trim().length >= 2}
-                aria-controls="map-location-suggestions"
-                aria-busy={isLocationSearchLoading}
-                autoComplete="off"
-                spellCheck={false}
-                value={locationSearchQuery}
-                placeholder={language === 'zh' ? '搜尋地點' : 'Search location'}
-                className="min-w-0 flex-1 bg-transparent text-sm font-medium text-slate-800 outline-none placeholder:text-slate-500"
-                onFocus={() => {
-                  if (locationSearchQuery.trim().length >= 2) setAreLocationSuggestionsOpen(true);
-                }}
-                onChange={(event) => {
-                  const query = event.target.value;
-                  setLocationSearchQuery(query);
-                  setLocationSuggestions([]);
-                  setSelectedLocationResults([]);
-                  setWaypointMenu(null);
-                  setIsLocationSearchLoading(query.trim().length >= 2);
-                  setLocationSearchError(null);
-                  setAreLocationSuggestionsOpen(true);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault();
-                    showLocationResults(locationSuggestions);
-                  } else if (event.key === 'Escape') {
-                    setAreLocationSuggestionsOpen(false);
-                  }
-                }}
-              />
-              {isLocationSearchLoading && (
-                <LoaderCircle className="h-4 w-4 shrink-0 animate-spin text-slate-500" aria-label={language === 'zh' ? '搜尋中' : 'Searching'} />
-              )}
-              {locationSearchQuery && (
-                <button
-                  type="button"
-                  aria-label={language === 'zh' ? '清除搜尋' : 'Clear search'}
-                  onClick={() => {
-                    setLocationSearchQuery('');
-                    setLocationSuggestions([]);
-                    setSelectedLocationResults([]);
-                    setWaypointMenu(null);
-                    setIsLocationSearchLoading(false);
-                    setLocationSearchError(null);
-                    setAreLocationSuggestionsOpen(false);
-                  }}
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-              <button
-                type="button"
-                aria-label={language === 'zh' ? '收合搜尋' : 'Collapse search'}
-                title={language === 'zh' ? '收合搜尋' : 'Collapse search'}
-                onClick={() => {
-                  setIsLocationSearchExpanded(false);
-                  setAreLocationSuggestionsOpen(false);
-                }}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              </motion.div>
-            )}
-          </AnimatePresence>
+          )}
         </div>
-        {isLocationSearchExpanded && areLocationSuggestionsOpen && locationSearchQuery.trim().length >= 2 && (
-          <div
-            id="map-location-suggestions"
-            role="listbox"
-            aria-label={language === 'zh' ? '地點搜尋結果' : 'Location search results'}
-            className="mt-1 max-h-[min(20rem,60vh)] overflow-y-auto rounded-lg border border-slate-200 bg-white text-slate-800 shadow-lg shadow-slate-900/15"
-          >
-            {isLocationSearchLoading ? (
-              <p role="status" className="px-4 py-3 text-sm text-slate-500">
-                {language === 'zh' ? '正在搜尋地點…' : 'Searching locations…'}
-              </p>
-            ) : locationSearchError ? (
-              <p role="alert" className="px-4 py-3 text-sm text-red-600">
-                {language === 'zh' ? '搜尋地點失敗，請稍後再試。' : 'Location search failed. Please try again.'}
-              </p>
-            ) : locationSuggestions.length === 0 ? (
-              <p className="px-4 py-3 text-sm text-slate-500">
-                {language === 'zh' ? '找不到香港地點' : 'No locations found in Hong Kong'}
-              </p>
-            ) : (
-              locationSuggestions.map((location) => (
-                <button
-                  key={location.id}
-                  type="button"
-                  role="option"
-                  aria-selected={false}
-                  onClick={() => showLocationResults([location])}
-                  className="flex w-full items-center border-t border-slate-100 px-4 py-2.5 text-left transition first:border-t-0 hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none"
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-bold">{location.name}</span>
-                    {location.address && (
-                      <span className="block truncate text-sm text-slate-500">{location.address}</span>
-                    )}
-                  </span>
-                </button>
-              ))
-            )}
-          </div>
-        )}
-      </div>
       </div>
       <AnimatePresence initial={false}>
         {isMobileViewport && isLocationTracking && (
@@ -5537,9 +5621,8 @@ export default function MapPageClient() {
                       type="button"
                       aria-pressed={coordinateSystem === 'wgs84'}
                       onClick={() => setCoordinateSystem('wgs84')}
-                      className={`rounded px-1.5 py-0.5 text-[9px] font-bold leading-none transition ${
-                        coordinateSystem === 'wgs84' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500'
-                      }`}
+                      className={`rounded px-1.5 py-0.5 text-[9px] font-bold leading-none transition ${coordinateSystem === 'wgs84' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500'
+                        }`}
                     >
                       WGS84
                     </button>
@@ -5547,9 +5630,8 @@ export default function MapPageClient() {
                       type="button"
                       aria-pressed={coordinateSystem === 'hk1980'}
                       onClick={() => setCoordinateSystem('hk1980')}
-                      className={`rounded px-1.5 py-0.5 text-[9px] font-bold leading-none transition ${
-                        coordinateSystem === 'hk1980' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500'
-                      }`}
+                      className={`rounded px-1.5 py-0.5 text-[9px] font-bold leading-none transition ${coordinateSystem === 'hk1980' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500'
+                        }`}
                     >
                       HK1980
                     </button>
@@ -5676,147 +5758,145 @@ export default function MapPageClient() {
 
       <div className="absolute right-2.5 top-3 z-20 flex flex-col gap-2">
         <div className="relative">
-        <button
-          type="button"
-          aria-label={language === 'zh' ? '選擇底圖' : 'Choose a basemap'}
-          aria-expanded={isBasemapPickerOpen}
-          aria-controls="map-basemap-picker"
-          onClick={() => {
-            const shouldOpen = !isBasemapPickerOpen;
-            setHasOpenedBasemapPicker(true);
-            closeMapPanels();
-            setIsBasemapPickerOpen(shouldOpen);
-          }}
-          className={MAP_ICON_BUTTON_CLASS}
-        >
-          <MapIcon className="h-5 w-5 text-slate-700" />
-        </button>
-
-        {hasOpenedBasemapPicker && (
-          <motion.section
-            id="map-basemap-picker"
+          <button
+            type="button"
             aria-label={language === 'zh' ? '選擇底圖' : 'Choose a basemap'}
-            aria-hidden={!isBasemapPickerOpen}
-            inert={!isBasemapPickerOpen}
-            initial={{ opacity: 0, x: 12, scale: 0.96 }}
-            animate={isBasemapPickerOpen
-              ? { opacity: 1, x: 0, scale: 1 }
-              : { opacity: 0, x: 12, scale: 0.96 }}
-            transition={{ duration: 0.18, ease: 'easeOut' }}
-            style={{ transformOrigin: 'right center' }}
-            className={`pointer-events-auto absolute right-full top-0 mr-3 w-[min(20rem,calc(100vw-6rem))] overflow-hidden rounded-3xl border border-white/70 bg-white/95 p-3 shadow-2xl backdrop-blur-xl ${
-              isBasemapPickerOpen ? '' : 'pointer-events-none'
-            }`}
+            aria-expanded={isBasemapPickerOpen}
+            aria-controls="map-basemap-picker"
+            onClick={() => {
+              const shouldOpen = !isBasemapPickerOpen;
+              setHasOpenedBasemapPicker(true);
+              closeMapPanels();
+              setIsBasemapPickerOpen(shouldOpen);
+            }}
+            className={MAP_ICON_BUTTON_CLASS}
           >
-            <div className="mb-2 flex items-center justify-between gap-2 px-2 py-1">
-              <h2 className="text-sm font-black text-slate-900">
-                {language === 'zh' ? '選擇地圖底圖' : 'Choose a basemap'}
-              </h2>
-            </div>
-            <div className="custom-scrollbar max-h-[min(60vh,30rem)] space-y-3.5 overflow-y-auto p-1">
-              {BASEMAP_CATEGORIES.map((category) => {
-                const categoryBasemaps = BASEMAPS.filter((basemap) => basemap.category === category.id);
-                if (categoryBasemaps.length === 0) return null;
-                return (
-                  <div key={category.id} className="space-y-2">
-                    <h3 className="px-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                      {category.name[language]}
-                    </h3>
-                    <div className="grid grid-cols-2 gap-2">
-                      {categoryBasemaps.map((basemap) => {
-                        const isSelected = currentStyleId === basemap.id;
-                        const previewStyleUrl = basemap.previewStyleUrl;
-                        return (
-                          <button
-                            key={basemap.id}
-                            type="button"
-                            aria-pressed={isSelected}
-                            onClick={() => {
-                              setCurrentStyleId(basemap.id);
-                            }}
-                            className={`group overflow-hidden rounded-2xl border text-left transition ${
-                              isSelected
-                                ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20'
-                                : 'border-slate-200 bg-white hover:border-emerald-300'
-                            }`}
-                          >
-                            <div
-                              className="relative h-20 overflow-hidden bg-slate-100"
-                              style={basemap.preview ? { backgroundImage: `url("${basemap.preview}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
+            <MapIcon className="h-5 w-5 text-slate-700" />
+          </button>
+
+          {hasOpenedBasemapPicker && (
+            <motion.section
+              id="map-basemap-picker"
+              aria-label={language === 'zh' ? '選擇底圖' : 'Choose a basemap'}
+              aria-hidden={!isBasemapPickerOpen}
+              inert={!isBasemapPickerOpen}
+              initial={{ opacity: 0, x: 12, scale: 0.96 }}
+              animate={isBasemapPickerOpen
+                ? { opacity: 1, x: 0, scale: 1 }
+                : { opacity: 0, x: 12, scale: 0.96 }}
+              transition={{ duration: 0.18, ease: 'easeOut' }}
+              style={{ transformOrigin: 'right center' }}
+              className={`pointer-events-auto absolute right-full top-0 mr-3 w-[min(20rem,calc(100vw-6rem))] overflow-hidden rounded-3xl border border-white/70 bg-white/95 p-3 shadow-2xl backdrop-blur-xl ${isBasemapPickerOpen ? '' : 'pointer-events-none'
+                }`}
+            >
+              <div className="mb-2 flex items-center justify-between gap-2 px-2 py-1">
+                <h2 className="text-sm font-black text-slate-900">
+                  {language === 'zh' ? '選擇地圖底圖' : 'Choose a basemap'}
+                </h2>
+              </div>
+              <div className="custom-scrollbar max-h-[min(60vh,30rem)] space-y-3.5 overflow-y-auto p-1">
+                {BASEMAP_CATEGORIES.map((category) => {
+                  const categoryBasemaps = BASEMAPS.filter((basemap) => basemap.category === category.id);
+                  if (categoryBasemaps.length === 0) return null;
+                  return (
+                    <div key={category.id} className="space-y-2">
+                      <h3 className="px-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        {category.name[language]}
+                      </h3>
+                      <div className="grid grid-cols-2 gap-2">
+                        {categoryBasemaps.map((basemap) => {
+                          const isSelected = currentStyleId === basemap.id;
+                          const previewStyleUrl = basemap.previewStyleUrl;
+                          return (
+                            <button
+                              key={basemap.id}
+                              type="button"
+                              aria-pressed={isSelected}
+                              onClick={() => {
+                                setCurrentStyleId(basemap.id);
+                              }}
+                              className={`group overflow-hidden rounded-2xl border text-left transition ${isSelected
+                                  ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20'
+                                  : 'border-slate-200 bg-white hover:border-emerald-300'
+                                }`}
                             >
-                              {previewStyleUrl && (
-                                <Map
-                                  initialViewState={{
-                                    longitude: BASEMAP_PREVIEW_CENTER[0],
-                                    latitude: BASEMAP_PREVIEW_CENTER[1],
-                                    zoom: 11,
-                                  }}
-                                  mapStyle={getLocalizedStyleUrl(previewStyleUrl, language)}
-                                  attributionControl={false}
-                                  interactive={false}
-                                  style={{ width: '100%', height: '100%' }}
-                                  onLoad={(event) => {
-                                    const map = event.target;
-                                    map.jumpTo({
-                                      center: BASEMAP_PREVIEW_CENTER,
-                                      zoom: getBasemapPreviewZoom(map.getContainer().clientWidth),
-                                    });
-                                  }}
-                                  onResize={(event) => {
-                                    const map = event.target;
-                                    map.setZoom(getBasemapPreviewZoom(map.getContainer().clientWidth));
-                                  }}
-                                />
-                              )}
-                              {isSelected && (
-                                <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-white shadow">
-                                  <Check className="h-4 w-4" />
-                                </span>
-                              )}
-                            </div>
-                            <span className="block truncate px-2.5 py-2 text-xs font-bold text-slate-700">
-                              {basemap.name[language]}
-                            </span>
-                          </button>
-                        );
-                      })}
+                              <div
+                                className="relative h-20 overflow-hidden bg-slate-100"
+                                style={basemap.preview ? { backgroundImage: `url("${basemap.preview}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
+                              >
+                                {previewStyleUrl && (
+                                  <Map
+                                    initialViewState={{
+                                      longitude: BASEMAP_PREVIEW_CENTER[0],
+                                      latitude: BASEMAP_PREVIEW_CENTER[1],
+                                      zoom: 11,
+                                    }}
+                                    mapStyle={getLocalizedStyleUrl(previewStyleUrl, language)}
+                                    attributionControl={false}
+                                    interactive={false}
+                                    style={{ width: '100%', height: '100%' }}
+                                    onLoad={(event) => {
+                                      const map = event.target;
+                                      map.jumpTo({
+                                        center: BASEMAP_PREVIEW_CENTER,
+                                        zoom: getBasemapPreviewZoom(map.getContainer().clientWidth),
+                                      });
+                                    }}
+                                    onResize={(event) => {
+                                      const map = event.target;
+                                      map.setZoom(getBasemapPreviewZoom(map.getContainer().clientWidth));
+                                    }}
+                                  />
+                                )}
+                                {isSelected && (
+                                  <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-white shadow">
+                                    <Check className="h-4 w-4" />
+                                  </span>
+                                )}
+                              </div>
+                              <span className="block truncate px-2.5 py-2 text-xs font-bold text-slate-700">
+                                {basemap.name[language]}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
             </motion.section>
-        )}
+          )}
         </div>
 
         <div className="relative">
-            <button
-              type="button"
-              aria-label={language === 'zh' ? '地形設定' : 'Terrain settings'}
-              aria-expanded={isTerrainPickerOpen}
-              aria-controls="map-layer-picker"
-              onClick={() => {
-                const shouldOpen = !isTerrainPickerOpen;
-                closeMapPanels();
-                setIsTerrainPickerOpen(shouldOpen);
-              }}
-              className={MAP_ICON_BUTTON_CLASS}
-            >
-              <Mountain className="h-5 w-5 text-slate-700" />
-            </button>
+          <button
+            type="button"
+            aria-label={language === 'zh' ? '地形設定' : 'Terrain settings'}
+            aria-expanded={isTerrainPickerOpen}
+            aria-controls="map-layer-picker"
+            onClick={() => {
+              const shouldOpen = !isTerrainPickerOpen;
+              closeMapPanels();
+              setIsTerrainPickerOpen(shouldOpen);
+            }}
+            className={MAP_ICON_BUTTON_CLASS}
+          >
+            <Mountain className="h-5 w-5 text-slate-700" />
+          </button>
 
-            <AnimatePresence initial={false}>
-              {isTerrainPickerOpen && (
-                <motion.section
-                  id="map-layer-picker"
-                  aria-label={language === 'zh' ? '地形設定' : 'Terrain settings'}
-                  initial={{ opacity: 0, x: 12, scale: 0.96 }}
-                  animate={{ opacity: 1, x: 0, scale: 1 }}
-                  exit={{ opacity: 0, x: 12, scale: 0.96 }}
-                  transition={{ duration: 0.18, ease: 'easeOut' }}
-                  style={{ transformOrigin: 'right center' }}
-                  className="pointer-events-auto absolute right-full top-0 mr-3 max-h-[85dvh] w-[min(18rem,calc(100vw-6rem))] overflow-y-auto rounded-2xl border border-white/70 bg-white/95 p-4 shadow-2xl backdrop-blur-xl"
-                >
+          <AnimatePresence initial={false}>
+            {isTerrainPickerOpen && (
+              <motion.section
+                id="map-layer-picker"
+                aria-label={language === 'zh' ? '地形設定' : 'Terrain settings'}
+                initial={{ opacity: 0, x: 12, scale: 0.96 }}
+                animate={{ opacity: 1, x: 0, scale: 1 }}
+                exit={{ opacity: 0, x: 12, scale: 0.96 }}
+                transition={{ duration: 0.18, ease: 'easeOut' }}
+                style={{ transformOrigin: 'right center' }}
+                className="pointer-events-auto absolute right-full top-0 mr-3 max-h-[85dvh] w-[min(18rem,calc(100vw-6rem))] overflow-y-auto rounded-2xl border border-white/70 bg-white/95 p-4 shadow-2xl backdrop-blur-xl"
+              >
                 <h2 className="mb-3 text-sm font-black text-slate-900">
                   {language === 'zh' ? '地形設定' : 'Terrain settings'}
                 </h2>
@@ -5881,11 +5961,10 @@ export default function MapPageClient() {
                     aria-label={language === 'zh' ? '3D 建築' : '3D buildings'}
                     disabled={!is3DModeEnabled}
                     onClick={() => setAre3DBuildingsEnabled((enabled) => !enabled)}
-                    className={`flex w-full items-center justify-between rounded-xl px-2 py-2 text-left text-sm font-semibold ${
-                      is3DModeEnabled
+                    className={`flex w-full items-center justify-between rounded-xl px-2 py-2 text-left text-sm font-semibold ${is3DModeEnabled
                         ? 'text-slate-700 hover:bg-slate-50'
                         : 'cursor-not-allowed text-slate-400 opacity-60'
-                    }`}
+                      }`}
                   >
                     <span>{language === 'zh' ? '3D 建築' : '3D buildings'}</span>
                     <span className={`relative h-5 w-9 rounded-full transition ${are3DBuildingsEnabled ? 'bg-emerald-600' : 'bg-slate-300'}`}>
@@ -5893,9 +5972,9 @@ export default function MapPageClient() {
                     </span>
                   </button>
                 </div>
-                </motion.section>
-              )}
-            </AnimatePresence>
+              </motion.section>
+            )}
+          </AnimatePresence>
         </div>
 
         <div className="relative">
@@ -6143,9 +6222,8 @@ export default function MapPageClient() {
                                   setHabitatHover(null);
                                 }
                               }}
-                              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md hover:bg-slate-100 hover:text-emerald-700 focus-visible:outline-2 focus-visible:outline-emerald-600 ${
-                                habitatDisplaySelection.has(habitat.id) ? 'text-emerald-700' : 'text-slate-400'
-                              }`}
+                              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md hover:bg-slate-100 hover:text-emerald-700 focus-visible:outline-2 focus-visible:outline-emerald-600 ${habitatDisplaySelection.has(habitat.id) ? 'text-emerald-700' : 'text-slate-400'
+                                }`}
                             >
                               {habitatDisplaySelection.has(habitat.id)
                                 ? <Eye aria-hidden="true" className="h-4 w-4" />
@@ -6157,8 +6235,8 @@ export default function MapPageClient() {
                       {isHabitatLoading && (
                         <p role="status" className="mt-2 text-xs text-slate-500">
                           {language === 'zh'
-                                ? `正在載入${HABITAT_TYPES.find(({ id }) => id === loadingHabitatType)?.name.zh ?? '棲地'} (${habitatProgressCount}/${habitatFetchSelection.size})`
-                                : `Loading ${HABITAT_TYPES.find(({ id }) => id === loadingHabitatType)?.name.en ?? 'habitat'} (${habitatProgressCount}/${habitatFetchSelection.size})`}
+                            ? `正在載入${HABITAT_TYPES.find(({ id }) => id === loadingHabitatType)?.name.zh ?? '棲地'} (${habitatProgressCount}/${habitatFetchSelection.size})`
+                            : `Loading ${HABITAT_TYPES.find(({ id }) => id === loadingHabitatType)?.name.en ?? 'habitat'} (${habitatProgressCount}/${habitatFetchSelection.size})`}
                         </p>
                       )}
                       {hasHabitatError && (
@@ -6190,216 +6268,209 @@ export default function MapPageClient() {
               style={{ transformOrigin: 'right center' }}
               className="pointer-events-auto absolute right-full top-0 mr-3 w-[min(20rem,calc(100vw-6rem))] rounded-2xl border border-white/70 bg-white/95 p-3 shadow-2xl backdrop-blur-xl"
             >
-            <h2 className="mb-2 flex items-center justify-between gap-2 px-1 text-sm font-black text-slate-900">
-              <span className="flex min-w-0 items-center gap-2">
-                <RouteIcon className="h-4 w-4" />
-                {language === 'zh' ? '路線規劃' : 'Routing'}
-              </span>
-              <button
-                type="button"
-                role="switch"
-                aria-label={language === 'zh' ? '啟用路線規劃' : 'Enable routing'}
-                aria-checked={isRouting}
-                onClick={() => setIsRouting((active) => !active)}
-                className={`relative h-5 w-9 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                  isRouting ? 'bg-emerald-600' : 'bg-slate-300'
-                }`}
-              >
-                <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${
-                  isRouting ? 'left-[18px]' : 'left-0.5'
-                }`} />
-              </button>
-            </h2>
-            <div className="mb-2"><RouteTabs
-              tabs={routes.map((route) => ({
-                id: route.id,
-                name: language === 'zh'
-                  ? route.name.replace(/^Route/, '路線')
-                  : route.name.replace(/^路線/, 'Route'),
-                color: getRouteColor(route.id, activeRouteId, routes.indexOf(route)),
-              }))}
-              activeRouteId={activeRouteId}
-              language={language}
-              onSelect={(id) => {
-                setActiveRouteId(id);
-                setRouteInsertPreview(null);
-                setRouteProfileHover(null);
-                setWaypointMenu(null);
-              }}
-              onAdd={addRoute}
-            /></div>
-            {isRouting && <>
-              <CustomDropdown
-                options={[
-                  { value: 'foot', label: language === 'zh' ? '步行／行山' : 'Walking / hiking' },
-                  { value: 'bike', label: language === 'zh' ? '單車' : 'Cycling' },
-                ]}
-                value={routeProfile}
-                onChange={(value) => setRouteProfile(value as 'foot' | 'bike')}
-                className="mt-2"
-                appearance="map"
-                ariaLabel={language === 'zh' ? '活動類型' : 'Activity'}
-              />
-              <button type="button" role="switch" aria-checked={allowPrivateRoads} onClick={() => setAllowPrivateRoads((allowed) => !allowed)} className="mt-2 flex w-full items-center justify-between rounded-xl px-2 py-2 text-left text-sm font-semibold text-slate-700"><span>{language === 'zh' ? '允許私人道路' : 'Allow private roads'}</span><span className={`relative h-5 w-9 rounded-full transition ${allowPrivateRoads ? 'bg-emerald-600' : 'bg-slate-300'}`}><span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${allowPrivateRoads ? 'left-[18px]' : 'left-0.5'}`} /></span></button>
-              <div
-                className={`mt-2 flex w-full items-stretch rounded-xl border transition ${
-                  activeRoute.useOfflineRouting
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                <button
-                  type="button"
-                  aria-label={offlineRouting.isAvailable
-                    ? (language === 'zh' ? '更新香港離線路網' : 'Update Hong Kong offline network')
-                    : (language === 'zh' ? '下載路網並啟用離線路線規劃' : 'Download network and enable offline routing')}
-                  title={offlineRouting.isAvailable
-                    ? (language === 'zh' ? '更新香港離線路網' : 'Update Hong Kong offline network')
-                    : (language === 'zh' ? '下載路網並啟用離線路線規劃' : 'Download network and enable offline routing')}
-                  disabled={offlineRouting.isChecking || offlineRouting.isDownloading}
-                  onClick={async () => {
-                    if (offlineRouting.isAvailable) {
-                      await offlineRouting.download(true);
-                      return;
-                    }
-                    if (await offlineRouting.download()) setRouteOfflineMode(true);
-                  }}
-                  className={`inline-flex w-9 shrink-0 items-center justify-center rounded-l-xl transition hover:bg-black/5 disabled:cursor-wait disabled:opacity-70 ${
-                    activeRoute.useOfflineRouting ? 'text-emerald-700' : 'text-slate-500'
-                  }`}
-                >
-                  {offlineRouting.isChecking || (offlineRouting.isDownloading && !offlineRouting.isAvailable)
-                    ? <LoaderCircle className="h-4 w-4 animate-spin" />
-                    : offlineRouting.isAvailable
-                      ? <RefreshCw className={`h-4 w-4 ${offlineRouting.isDownloading ? 'animate-spin' : ''}`} />
-                      : <Download className="h-4 w-4" />}
-                </button>
+              <h2 className="mb-2 flex items-center justify-between gap-2 px-1 text-sm font-black text-slate-900">
+                <span className="flex min-w-0 items-center gap-2">
+                  <RouteIcon className="h-4 w-4" />
+                  {language === 'zh' ? '路線規劃' : 'Routing'}
+                </span>
                 <button
                   type="button"
                   role="switch"
-                  aria-checked={activeRoute.useOfflineRouting}
-                  disabled={offlineRouting.isChecking || offlineRouting.isDownloading}
-                  onClick={async () => {
-                    if (activeRoute.useOfflineRouting) {
-                      setRouteOfflineMode(false);
-                      return;
-                    }
-                    if (!offlineRouting.isAvailable && !(await offlineRouting.download())) return;
-                    setRouteOfflineMode(true);
-                  }}
-                  className="flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-2 text-left text-sm font-bold disabled:cursor-wait disabled:opacity-70"
+                  aria-label={language === 'zh' ? '啟用路線規劃' : 'Enable routing'}
+                  aria-checked={isRouting}
+                  onClick={() => setIsRouting((active) => !active)}
+                  className={`relative h-5 w-9 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${isRouting ? 'bg-emerald-600' : 'bg-slate-300'
+                    }`}
                 >
-                  <span className="min-w-0">
-                    {offlineRouting.isChecking
-                      ? (language === 'zh' ? '檢查離線路網…' : 'Checking offline network…')
-                      : offlineRouting.isDownloading
-                        ? (language === 'zh'
-                          ? (offlineRouting.isAvailable ? '更新香港離線路網…' : '下載香港離線路網…')
-                          : (offlineRouting.isAvailable ? 'Updating Hong Kong network…' : 'Downloading Hong Kong network…'))
-                        : activeRoute.useOfflineRouting
-                          ? (language === 'zh' ? '離線路線規劃已啟用' : 'Offline routing enabled')
-                          : offlineRouting.isAvailable
-                            ? (language === 'zh' ? '啟用離線路線規劃' : 'Enable offline routing')
-                            : (language === 'zh' ? '下載路網並啟用離線路線規劃' : 'Download network & enable offline routing')}
-                  </span>
-                  {!offlineRouting.isChecking && !offlineRouting.isDownloading && (
-                    <span className={`relative h-5 w-9 shrink-0 rounded-full transition ${
-                      activeRoute.useOfflineRouting ? 'bg-emerald-600' : 'bg-slate-300'
-                    }`}>
-                      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${
-                        activeRoute.useOfflineRouting ? 'left-[18px]' : 'left-0.5'
-                      }`} />
-                    </span>
-                  )}
+                  <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${isRouting ? 'left-[18px]' : 'left-0.5'
+                    }`} />
                 </button>
+              </h2>
+              <div className="mb-2"><RouteTabs
+                tabs={routes.map((route) => ({
+                  id: route.id,
+                  name: language === 'zh'
+                    ? route.name.replace(/^Route/, '路線')
+                    : route.name.replace(/^路線/, 'Route'),
+                  color: getRouteColor(route.id, activeRouteId, routes.indexOf(route)),
+                }))}
+                activeRouteId={activeRouteId}
+                language={language}
+                onSelect={(id) => {
+                  setActiveRouteId(id);
+                  setRouteInsertPreview(null);
+                  setRouteProfileHover(null);
+                  setWaypointMenu(null);
+                }}
+                onAdd={addRoute}
+              /></div>
+              {isRouting && <>
+                <CustomDropdown
+                  options={[
+                    { value: 'foot', label: language === 'zh' ? '步行／行山' : 'Walking / hiking' },
+                    { value: 'bike', label: language === 'zh' ? '單車' : 'Cycling' },
+                  ]}
+                  value={routeProfile}
+                  onChange={(value) => setRouteProfile(value as 'foot' | 'bike')}
+                  className="mt-2"
+                  appearance="map"
+                  ariaLabel={language === 'zh' ? '活動類型' : 'Activity'}
+                />
+                <button type="button" role="switch" aria-checked={allowPrivateRoads} onClick={() => setAllowPrivateRoads((allowed) => !allowed)} className="mt-2 flex w-full items-center justify-between rounded-xl px-2 py-2 text-left text-sm font-semibold text-slate-700"><span>{language === 'zh' ? '允許私人道路' : 'Allow private roads'}</span><span className={`relative h-5 w-9 rounded-full transition ${allowPrivateRoads ? 'bg-emerald-600' : 'bg-slate-300'}`}><span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${allowPrivateRoads ? 'left-[18px]' : 'left-0.5'}`} /></span></button>
                 <div
-                  className="relative shrink-0"
-                  onPointerEnter={(event) => {
-                    if (event.pointerType !== 'touch') setIsOfflineRoutingInfoOpen(true);
-                  }}
-                  onPointerLeave={(event) => {
-                    if (event.pointerType !== 'touch') setIsOfflineRoutingInfoOpen(false);
-                  }}
-                  onFocusCapture={() => setIsOfflineRoutingInfoOpen(true)}
-                  onBlurCapture={(event) => {
-                    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                      setIsOfflineRoutingInfoOpen(false);
-                    }
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Escape') setIsOfflineRoutingInfoOpen(false);
-                  }}
+                  className={`mt-2 flex w-full items-stretch rounded-xl border transition ${activeRoute.useOfflineRouting
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
                 >
                   <button
                     type="button"
-                    aria-label={language === 'zh' ? '離線路網資料說明' : 'Offline routing data information'}
-                    aria-expanded={isOfflineRoutingInfoOpen}
-                    aria-describedby={isOfflineRoutingInfoOpen ? 'offline-routing-info' : undefined}
-                    onClick={() => setIsOfflineRoutingInfoOpen(true)}
-                    className="inline-flex h-full w-9 items-center justify-center rounded-r-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600"
-                  >
-                    <Info className="h-4 w-4" />
-                  </button>
-                  {isOfflineRoutingInfoOpen && (
-                    <div
-                      id="offline-routing-info"
-                      role="tooltip"
-                      className="absolute right-0 top-full z-20 mt-1 w-[min(18rem,calc(100vw-5rem))] rounded-xl border border-slate-200 bg-white p-3 text-[11px] leading-4 text-slate-600 shadow-xl"
-                    >
-                      {language === 'zh'
-                        ? '首次使用會下載香港 OpenStreetMap 路網及高程資料並儲存於此裝置；離線路線與線上結果可能不同。'
-                        : 'First use downloads Hong Kong OpenStreetMap roads and elevation data to this device. Offline routes may differ from online results.'}
-                      {' '}<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="underline">© OpenStreetMap</a>
-                      {' · '}<a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener noreferrer" className="underline">AWS Terrain Tiles (Mapzen/SRTM)</a>
-                    </div>
-                  )}
-                </div>
-              </div>
-              {offlineRouting.isDownloading && (
-                <div className="mt-2 px-1" role="status" aria-live="polite">
-                  <div
-                    className="h-2 overflow-hidden rounded-full bg-slate-200"
-                    role="progressbar"
-                    aria-label={language === 'zh' ? '下載香港離線路網' : 'Downloading Hong Kong offline network'}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={offlineRouting.downloadProgress ?? undefined}
-                  >
-                    <div
-                      className={`h-full rounded-full bg-emerald-600 transition-[width] duration-300 ${
-                        offlineRouting.downloadProgress === null ? 'w-1/3 animate-pulse' : ''
+                    aria-label={offlineRouting.isAvailable
+                      ? (language === 'zh' ? '更新香港離線路網' : 'Update Hong Kong offline network')
+                      : (language === 'zh' ? '下載路網並啟用離線路線規劃' : 'Download network and enable offline routing')}
+                    title={offlineRouting.isAvailable
+                      ? (language === 'zh' ? '更新香港離線路網' : 'Update Hong Kong offline network')
+                      : (language === 'zh' ? '下載路網並啟用離線路線規劃' : 'Download network and enable offline routing')}
+                    disabled={offlineRouting.isChecking || offlineRouting.isDownloading}
+                    onClick={async () => {
+                      if (offlineRouting.isAvailable) {
+                        await offlineRouting.download(true);
+                        return;
+                      }
+                      if (await offlineRouting.download()) setRouteOfflineMode(true);
+                    }}
+                    className={`inline-flex w-9 shrink-0 items-center justify-center rounded-l-xl transition hover:bg-black/5 disabled:cursor-wait disabled:opacity-70 ${activeRoute.useOfflineRouting ? 'text-emerald-700' : 'text-slate-500'
                       }`}
-                      style={offlineRouting.downloadProgress === null
-                        ? undefined
-                        : { width: `${offlineRouting.downloadProgress}%` }}
-                    />
+                  >
+                    {offlineRouting.isChecking || (offlineRouting.isDownloading && !offlineRouting.isAvailable)
+                      ? <LoaderCircle className="h-4 w-4 animate-spin" />
+                      : offlineRouting.isAvailable
+                        ? <RefreshCw className={`h-4 w-4 ${offlineRouting.isDownloading ? 'animate-spin' : ''}`} />
+                        : <Download className="h-4 w-4" />}
+                  </button>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={activeRoute.useOfflineRouting}
+                    disabled={offlineRouting.isChecking || offlineRouting.isDownloading}
+                    onClick={async () => {
+                      if (activeRoute.useOfflineRouting) {
+                        setRouteOfflineMode(false);
+                        return;
+                      }
+                      if (!offlineRouting.isAvailable && !(await offlineRouting.download())) return;
+                      setRouteOfflineMode(true);
+                    }}
+                    className="flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-2 text-left text-sm font-bold disabled:cursor-wait disabled:opacity-70"
+                  >
+                    <span className="min-w-0">
+                      {offlineRouting.isChecking
+                        ? (language === 'zh' ? '檢查離線路網…' : 'Checking offline network…')
+                        : offlineRouting.isDownloading
+                          ? (language === 'zh'
+                            ? (offlineRouting.isAvailable ? '更新香港離線路網…' : '下載香港離線路網…')
+                            : (offlineRouting.isAvailable ? 'Updating Hong Kong network…' : 'Downloading Hong Kong network…'))
+                          : activeRoute.useOfflineRouting
+                            ? (language === 'zh' ? '離線路線規劃已啟用' : 'Offline routing enabled')
+                            : offlineRouting.isAvailable
+                              ? (language === 'zh' ? '啟用離線路線規劃' : 'Enable offline routing')
+                              : (language === 'zh' ? '下載路網並啟用離線路線規劃' : 'Download network & enable offline routing')}
+                    </span>
+                    {!offlineRouting.isChecking && !offlineRouting.isDownloading && (
+                      <span className={`relative h-5 w-9 shrink-0 rounded-full transition ${activeRoute.useOfflineRouting ? 'bg-emerald-600' : 'bg-slate-300'
+                        }`}>
+                        <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${activeRoute.useOfflineRouting ? 'left-[18px]' : 'left-0.5'
+                          }`} />
+                      </span>
+                    )}
+                  </button>
+                  <div
+                    className="relative shrink-0"
+                    onPointerEnter={(event) => {
+                      if (event.pointerType !== 'touch') setIsOfflineRoutingInfoOpen(true);
+                    }}
+                    onPointerLeave={(event) => {
+                      if (event.pointerType !== 'touch') setIsOfflineRoutingInfoOpen(false);
+                    }}
+                    onFocusCapture={() => setIsOfflineRoutingInfoOpen(true)}
+                    onBlurCapture={(event) => {
+                      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                        setIsOfflineRoutingInfoOpen(false);
+                      }
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape') setIsOfflineRoutingInfoOpen(false);
+                    }}
+                  >
+                    <button
+                      type="button"
+                      aria-label={language === 'zh' ? '離線路網資料說明' : 'Offline routing data information'}
+                      aria-expanded={isOfflineRoutingInfoOpen}
+                      aria-describedby={isOfflineRoutingInfoOpen ? 'offline-routing-info' : undefined}
+                      onClick={() => setIsOfflineRoutingInfoOpen(true)}
+                      className="inline-flex h-full w-9 items-center justify-center rounded-r-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600"
+                    >
+                      <Info className="h-4 w-4" />
+                    </button>
+                    {isOfflineRoutingInfoOpen && (
+                      <div
+                        id="offline-routing-info"
+                        role="tooltip"
+                        className="absolute right-0 top-full z-20 mt-1 w-[min(18rem,calc(100vw-5rem))] rounded-xl border border-slate-200 bg-white p-3 text-[11px] leading-4 text-slate-600 shadow-xl"
+                      >
+                        {language === 'zh'
+                          ? '首次使用會下載香港 OpenStreetMap 路網及高程資料並儲存於此裝置；離線路線與線上結果可能不同。'
+                          : 'First use downloads Hong Kong OpenStreetMap roads and elevation data to this device. Offline routes may differ from online results.'}
+                        {' '}<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="underline">© OpenStreetMap</a>
+                        {' · '}<a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener noreferrer" className="underline">AWS Terrain Tiles (Mapzen/SRTM)</a>
+                      </div>
+                    )}
                   </div>
-                  <p className="mt-1 text-right text-[11px] font-semibold text-slate-600">
-                    {offlineRouting.downloadAttempt > 1
-                      ? (language === 'zh'
-                        ? `連線不穩，正在重試（${offlineRouting.downloadAttempt}/${offlineRouting.maxDownloadAttempts}）…`
-                        : `Connection interrupted; retrying (${offlineRouting.downloadAttempt}/${offlineRouting.maxDownloadAttempts})…`)
-                      : offlineRouting.downloadProgress !== null && offlineRouting.downloadProgress < 90
-                      ? `${offlineRouting.downloadProgress}%`
-                      : offlineRouting.downloadProgress !== null && offlineRouting.downloadProgress < 95
-                        ? (language === 'zh' ? '正在解碼路網及高程…' : 'Decoding roads and elevation…')
-                        : offlineRouting.downloadProgress !== null && offlineRouting.downloadProgress < 97
-                        ? (language === 'zh' ? '正在整理路網…' : 'Processing road network…')
-                        : offlineRouting.downloadProgress !== null
-                          ? (language === 'zh' ? '正在儲存到此裝置…' : 'Saving to this device…')
-                          : (language === 'zh' ? '下載中…' : 'Downloading…')}
-                  </p>
                 </div>
-              )}
-              {offlineRouting.error && (
-                <p role="alert" className="mt-1 rounded-lg bg-red-50 px-2 py-1.5 text-xs text-red-700">
-                  {language === 'zh' ? '離線路線規劃失敗：' : 'Offline routing failed: '}{offlineRouting.error}
-                </p>
-              )}
-              <p className="px-1 py-2 text-xs text-slate-600">{routeBusy ? (language === 'zh' ? '正在尋找路線…' : 'Finding route…') : (language === 'zh' ? `點擊地圖新增途經點（${routeAnchors.length}）` : `Click map to add waypoint (${routeAnchors.length})`)}</p>
-              {routeError && <p role="alert" className="mb-2 rounded-lg bg-red-50 px-2 py-1.5 text-xs text-red-700">{language === 'zh' ? '尋路失敗：' : 'Routing failed: '}{getRouteErrorMessage(routeError, language)}</p>}
-              <div className="flex gap-2"><button type="button" disabled={!routeCoordinates.length} onClick={() => downloadRouteGpx(routeCoordinates)} className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-slate-800 px-2 py-2 text-xs font-bold text-white disabled:opacity-40"><Download className="h-3.5 w-3.5" />GPX</button><button type="button" disabled={!routeAnchors.length} onClick={() => { setRouteAnchors([]); setRouteCoordinates([]); }} className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-200 px-2 py-2 text-xs font-bold text-slate-700 disabled:opacity-40"><Trash2 className="h-3.5 w-3.5" />{language === 'zh' ? '清除' : 'Clear'}</button></div>
-            </>}
+                {offlineRouting.isDownloading && (
+                  <div className="mt-2 px-1" role="status" aria-live="polite">
+                    <div
+                      className="h-2 overflow-hidden rounded-full bg-slate-200"
+                      role="progressbar"
+                      aria-label={language === 'zh' ? '下載香港離線路網' : 'Downloading Hong Kong offline network'}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={offlineRouting.downloadProgress ?? undefined}
+                    >
+                      <div
+                        className={`h-full rounded-full bg-emerald-600 transition-[width] duration-300 ${offlineRouting.downloadProgress === null ? 'w-1/3 animate-pulse' : ''
+                          }`}
+                        style={offlineRouting.downloadProgress === null
+                          ? undefined
+                          : { width: `${offlineRouting.downloadProgress}%` }}
+                      />
+                    </div>
+                    <p className="mt-1 text-right text-[11px] font-semibold text-slate-600">
+                      {offlineRouting.downloadAttempt > 1
+                        ? (language === 'zh'
+                          ? `連線不穩，正在重試（${offlineRouting.downloadAttempt}/${offlineRouting.maxDownloadAttempts}）…`
+                          : `Connection interrupted; retrying (${offlineRouting.downloadAttempt}/${offlineRouting.maxDownloadAttempts})…`)
+                        : offlineRouting.downloadProgress !== null && offlineRouting.downloadProgress < 90
+                          ? `${offlineRouting.downloadProgress}%`
+                          : offlineRouting.downloadProgress !== null && offlineRouting.downloadProgress < 95
+                            ? (language === 'zh' ? '正在解碼路網及高程…' : 'Decoding roads and elevation…')
+                            : offlineRouting.downloadProgress !== null && offlineRouting.downloadProgress < 97
+                              ? (language === 'zh' ? '正在整理路網…' : 'Processing road network…')
+                              : offlineRouting.downloadProgress !== null
+                                ? (language === 'zh' ? '正在儲存到此裝置…' : 'Saving to this device…')
+                                : (language === 'zh' ? '下載中…' : 'Downloading…')}
+                    </p>
+                  </div>
+                )}
+                {offlineRouting.error && (
+                  <p role="alert" className="mt-1 rounded-lg bg-red-50 px-2 py-1.5 text-xs text-red-700">
+                    {language === 'zh' ? '離線路線規劃失敗：' : 'Offline routing failed: '}{offlineRouting.error}
+                  </p>
+                )}
+                <p className="px-1 py-2 text-xs text-slate-600">{routeBusy ? (language === 'zh' ? '正在尋找路線…' : 'Finding route…') : (language === 'zh' ? `點擊地圖新增途經點（${routeAnchors.length}）` : `Click map to add waypoint (${routeAnchors.length})`)}</p>
+                {routeError && <p role="alert" className="mb-2 rounded-lg bg-red-50 px-2 py-1.5 text-xs text-red-700">{language === 'zh' ? '尋路失敗：' : 'Routing failed: '}{getRouteErrorMessage(routeError, language)}</p>}
+                <div className="flex gap-2"><button type="button" disabled={!routeCoordinates.length} onClick={() => downloadRouteGpx(routeCoordinates)} className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-slate-800 px-2 py-2 text-xs font-bold text-white disabled:opacity-40"><Download className="h-3.5 w-3.5" />GPX</button><button type="button" disabled={!routeAnchors.length} onClick={() => { setRouteAnchors([]); setRouteCoordinates([]); }} className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-200 px-2 py-2 text-xs font-bold text-slate-700 disabled:opacity-40"><Trash2 className="h-3.5 w-3.5" />{language === 'zh' ? '清除' : 'Clear'}</button></div>
+              </>}
             </motion.section>}
           </AnimatePresence>
         </div>
