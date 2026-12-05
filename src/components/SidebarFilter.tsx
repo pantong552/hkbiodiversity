@@ -668,7 +668,7 @@ export default function SidebarFilter({
         id={isMapPage ? 'map-page-species-sidebar' : undefined}
         className={isMapPage ? `
           fixed inset-y-0 left-0 h-dvh w-[340px] max-w-[calc(100vw-24px)]
-          border-r border-slate-200 bg-white shadow-[8px_0_24px_rgba(15,23,42,0.08)] overflow-y-auto z-[101]
+          border-r border-slate-200 bg-white overflow-y-auto z-[101] min-[1101px]:z-10
           transition-transform duration-300 ease-in-out
           ${isOpen ? 'translate-x-0' : '-translate-x-full'}
           ${isMapSidebarCollapsed ? 'min-[1101px]:-translate-x-full' : 'min-[1101px]:translate-x-0'}

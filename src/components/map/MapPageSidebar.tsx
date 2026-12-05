@@ -219,7 +219,7 @@ export default function MapPageSidebar({
           title={language === 'zh'
             ? (isDesktopCollapsed ? '展開側欄' : '收合側欄')
             : (isDesktopCollapsed ? 'Expand sidebar' : 'Collapse sidebar')}
-          className={`fixed top-1/2 z-[102] hidden h-11 w-5 -translate-y-1/2 items-center justify-center rounded-r-md border border-l-0 border-slate-200/70 bg-white/75 text-slate-400 shadow-sm backdrop-blur-sm transition-[left,color,background-color,box-shadow] duration-300 hover:bg-white hover:text-emerald-700 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 min-[1101px]:flex ${
+          className={`fixed top-1/2 z-[102] hidden h-11 w-5 -translate-y-1/2 items-center justify-center rounded-r-md border border-l-0 border-slate-200/70 bg-white text-slate-400 shadow-sm transition-[left,color,background-color,box-shadow] duration-300 hover:text-emerald-700 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 min-[1101px]:flex ${
             isDesktopCollapsed ? 'left-0' : 'left-[340px]'
           }`}
         >
@@ -265,7 +265,7 @@ export default function MapPageSidebar({
             exit={{ opacity: 0, x: -12 }}
             transition={{ duration: shouldReduceMotion ? 0 : 0.22, ease: 'easeOut' }}
             aria-label={resultPageTitle}
-            className={`fixed inset-y-0 left-0 z-[101] flex h-dvh w-[340px] max-w-[calc(100vw-24px)] flex-col border-r border-slate-200 bg-white shadow-[8px_0_24px_rgba(15,23,42,0.08)] transition-transform duration-300 ease-in-out sidebar-scrollbar ${
+            className={`fixed inset-y-0 left-0 z-[101] min-[1101px]:z-10 flex h-dvh w-[340px] max-w-[calc(100vw-24px)] flex-col border-r border-slate-200 bg-white transition-transform duration-300 ease-in-out sidebar-scrollbar ${
               isOpen ? 'translate-x-0' : '-translate-x-full'
             } ${isDesktopCollapsed ? 'min-[1101px]:-translate-x-full' : 'min-[1101px]:translate-x-0'}`}
           >

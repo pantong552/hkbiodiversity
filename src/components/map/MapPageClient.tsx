@@ -575,7 +575,7 @@ const CONTOUR_THRESHOLDS: Record<number, [number, number]> = {
   14: [20, 100],
   15: [10, 50],
 };
-const MAP_ICON_BUTTON_CLASS = 'pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border border-white/80 bg-white/95 text-slate-700 shadow-lg backdrop-blur transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500';
+const MAP_ICON_BUTTON_CLASS = 'pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border border-white/80 bg-white text-slate-700 shadow-lg transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500';
 
 function ZoomRequirementNotice({
   id,
@@ -995,6 +995,7 @@ function RouteElevationPanel({
   mapReady,
   isMobileViewport,
   isLocationTracking,
+  isMapSidebarCollapsed,
 }: {
   coordinates: number[][];
   anchors: RoutePoint[];
@@ -1009,6 +1010,7 @@ function RouteElevationPanel({
   mapReady: boolean;
   isMobileViewport: boolean;
   isLocationTracking: boolean;
+  isMapSidebarCollapsed: boolean;
 }) {
   const hasChart = coordinates.length > 1;
   const chartContainerRef = useRef<SVGSVGElement>(null);
@@ -1164,7 +1166,9 @@ function RouteElevationPanel({
     <section
       ref={panelRef}
       aria-label={language === 'zh' ? '路線高度資料' : 'Route elevation profile'}
-      className={`absolute inset-x-0 ${isMobileViewport && isLocationTracking ? 'bottom-14' : 'bottom-0'} z-20 rounded-t-2xl border-t border-white/70 bg-white shadow-[0_-12px_40px_rgba(15,23,42,0.16)] transition-[bottom] duration-300 ease-in-out ${isMobileViewport ? 'touch-pan-x overscroll-y-contain' : ''}`}
+      className={`absolute left-0 right-0 ${
+        isMapSidebarCollapsed ? 'min-[1101px]:left-0' : 'min-[1101px]:left-[340px]'
+      } ${isMobileViewport && isLocationTracking ? 'bottom-14' : 'bottom-0'} z-20 rounded-t-2xl border-t border-white/70 bg-white transition-[bottom,left] duration-300 ease-in-out ${isMobileViewport ? 'touch-pan-x overscroll-y-contain' : ''}`}
     >
       <div className={`mx-auto max-w-screen-2xl px-3 pb-2 pt-0.5 sm:px-3 sm:pb-0 sm:pt-1 ${isCollapsed ? 'sm:pb-2' : ''}`}>
         <div className="flex flex-col items-center sm:flex-row sm:gap-2">
@@ -3623,18 +3627,98 @@ export default function MapPageClient() {
     const attributionControl = new AttributionControl({ compact: isMobileViewport });
     map.addControl(attributionControl, 'bottom-right');
 
-    const attribution = map.getContainer().querySelector('details.maplibregl-ctrl-attrib');
+    const attribution = map.getContainer().querySelector<HTMLElement>('details.maplibregl-ctrl-attrib');
+    const attributionInner = attribution?.querySelector<HTMLElement>('.maplibregl-ctrl-attrib-inner');
     const bottomRightControls = map.getContainer().querySelector('.maplibregl-ctrl-bottom-right');
     if (attribution && bottomRightControls) {
       bottomRightControls.append(attribution);
     }
 
     if (isMobileViewport) {
-      attribution?.classList.remove('maplibregl-compact-show');
+      attribution?.classList.remove('maplibregl-compact-show', 'maplibregl-attrib-expanded', 'maplibregl-attrib-truncated');
       attribution?.removeAttribute('open');
+      return () => {
+        map.removeControl(attributionControl);
+      };
+    }
+
+    const applyCollapsedStyles = () => {
+      if (!attribution || !attributionInner) return;
+      attribution.style.maxWidth = 'min(17.5rem, 32vw)';
+      attributionInner.style.display = 'block';
+      attributionInner.style.overflow = 'hidden';
+      attributionInner.style.textOverflow = 'ellipsis';
+      attributionInner.style.whiteSpace = 'nowrap';
+      attributionInner.style.textAlign = '';
+    };
+
+    const applyExpandedStyles = () => {
+      if (!attribution || !attributionInner) return;
+      attribution.style.maxWidth = 'min(36rem, calc(100vw - 3rem))';
+      attributionInner.style.display = 'block';
+      attributionInner.style.overflow = 'visible';
+      attributionInner.style.textOverflow = 'clip';
+      attributionInner.style.whiteSpace = 'normal';
+      attributionInner.style.textAlign = 'right';
+      attributionInner.style.cursor = '';
+    };
+
+    const syncAttributionTruncation = () => {
+      if (!attribution || !attributionInner) return;
+      if (attribution.classList.contains('maplibregl-attrib-expanded')) {
+        attribution.classList.remove('maplibregl-attrib-truncated');
+        applyExpandedStyles();
+        return;
+      }
+      applyCollapsedStyles();
+      const isTruncated = attributionInner.scrollWidth > attributionInner.clientWidth + 1;
+      attribution.classList.toggle('maplibregl-attrib-truncated', isTruncated);
+      attributionInner.style.cursor = isTruncated ? 'pointer' : '';
+    };
+
+    const onAttributionClick = (event: MouseEvent) => {
+      if (!attribution) return;
+      if (attribution.classList.contains('maplibregl-attrib-truncated')) {
+        event.preventDefault();
+        event.stopPropagation();
+        attribution.classList.add('maplibregl-attrib-expanded');
+        attribution.classList.remove('maplibregl-attrib-truncated');
+        applyExpandedStyles();
+        return;
+      }
+      if (
+        attribution.classList.contains('maplibregl-attrib-expanded')
+        && !(event.target instanceof Element && event.target.closest('a'))
+      ) {
+        attribution.classList.remove('maplibregl-attrib-expanded');
+        syncAttributionTruncation();
+      }
+    };
+
+    const onDocumentPointerDown = (event: globalThis.PointerEvent) => {
+      if (!attribution || !attribution.classList.contains('maplibregl-attrib-expanded')) return;
+      if (event.target instanceof Node && attribution.contains(event.target)) return;
+      attribution.classList.remove('maplibregl-attrib-expanded');
+      syncAttributionTruncation();
+    };
+
+    syncAttributionTruncation();
+    attribution?.addEventListener('click', onAttributionClick);
+    document.addEventListener('pointerdown', onDocumentPointerDown);
+
+    const resizeObserver = attributionInner ? new ResizeObserver(syncAttributionTruncation) : null;
+    if (attributionInner && resizeObserver) resizeObserver.observe(attributionInner);
+
+    const mutationObserver = attributionInner ? new MutationObserver(syncAttributionTruncation) : null;
+    if (attributionInner && mutationObserver) {
+      mutationObserver.observe(attributionInner, { childList: true, subtree: true, characterData: true });
     }
 
     return () => {
+      attribution?.removeEventListener('click', onAttributionClick);
+      document.removeEventListener('pointerdown', onDocumentPointerDown);
+      resizeObserver?.disconnect();
+      mutationObserver?.disconnect();
       map.removeControl(attributionControl);
     };
   }, [isMobileViewport, mapReady]);
@@ -5523,6 +5607,7 @@ export default function MapPageClient() {
           mapReady={mapReady}
           isMobileViewport={isMobileViewport}
           isLocationTracking={isLocationTracking}
+          isMapSidebarCollapsed={isMapSidebarCollapsed}
         />
       )}
 

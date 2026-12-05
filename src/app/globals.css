@@ -62,6 +62,31 @@
   color: #64748b;
 }
 
+.map-page .maplibregl-ctrl-attrib:not(.maplibregl-compact) {
+  max-width: min(17.5rem, 32vw);
+}
+
+.map-page .maplibregl-ctrl-attrib:not(.maplibregl-compact) .maplibregl-ctrl-attrib-inner {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-page .maplibregl-ctrl-attrib:not(.maplibregl-compact).maplibregl-attrib-truncated .maplibregl-ctrl-attrib-inner {
+  cursor: pointer;
+}
+
+.map-page .maplibregl-ctrl-attrib:not(.maplibregl-compact).maplibregl-attrib-expanded {
+  max-width: min(36rem, calc(100vw - 3rem));
+}
+
+.map-page .maplibregl-ctrl-attrib:not(.maplibregl-compact).maplibregl-attrib-expanded .maplibregl-ctrl-attrib-inner {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  text-align: right;
+}
+
 .map-page .maplibregl-ctrl-cursor-coordinates,
 .map-page .maplibregl-ctrl-scale {
   font-family: var(--font-work-sans), sans-serif;
