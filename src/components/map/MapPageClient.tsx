@@ -41,7 +41,7 @@ import CustomDropdown from '@/components/ui/CustomDropdown';
 import useOfflineRouting from '@/hooks/useOfflineRouting';
 import { Bug, Building2, Calendar, Camera, Check, ChevronDown, ChevronLeft, ChevronUp, CircleAlert, Eye, EyeOff, ExternalLink, Info, Layers, Leaf, LoaderCircle, Map as MapIcon, MapPin, Mountain, Plus, RefreshCw, Route as RouteIcon, Search, Download, Sparkles, Trash2, X } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
-import { BASEMAPS } from '@/constants/basemaps';
+import { BASEMAP_CATEGORIES, BASEMAPS } from '@/constants/basemaps';
 import MapPageSidebar from '@/components/map/MapPageSidebar';
 import type { SuggestionItem } from '@/app/api/species/suggest/route';
 import { useInaturalistPhoto } from '@/hooks/useInaturalistPhoto';
@@ -5628,62 +5628,75 @@ export default function MapPageClient() {
                 {language === 'zh' ? '選擇地圖底圖' : 'Choose a basemap'}
               </h2>
             </div>
-            <div className="custom-scrollbar grid max-h-[min(55vh,28rem)] grid-cols-2 gap-2 overflow-y-auto p-1">
-              {BASEMAPS.map((basemap) => {
-                const isSelected = currentStyleId === basemap.id;
-                const previewStyleUrl = basemap.previewStyleUrl;
+            <div className="custom-scrollbar max-h-[min(60vh,30rem)] space-y-3.5 overflow-y-auto p-1">
+              {BASEMAP_CATEGORIES.map((category) => {
+                const categoryBasemaps = BASEMAPS.filter((basemap) => basemap.category === category.id);
+                if (categoryBasemaps.length === 0) return null;
                 return (
-                  <button
-                    key={basemap.id}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => {
-                      setCurrentStyleId(basemap.id);
-                    }}
-                    className={`group overflow-hidden rounded-2xl border text-left transition ${
-                      isSelected
-                        ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20'
-                        : 'border-slate-200 bg-white hover:border-emerald-300'
-                    }`}
-                  >
-                    <div
-                      className="relative h-20 overflow-hidden bg-slate-100"
-                      style={basemap.preview ? { backgroundImage: `url("${basemap.preview}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
-                    >
-                      {previewStyleUrl && (
-                        <Map
-                          initialViewState={{
-                            longitude: BASEMAP_PREVIEW_CENTER[0],
-                            latitude: BASEMAP_PREVIEW_CENTER[1],
-                            zoom: 11,
-                          }}
-                          mapStyle={getLocalizedStyleUrl(previewStyleUrl, language)}
-                          attributionControl={false}
-                          interactive={false}
-                          style={{ width: '100%', height: '100%' }}
-                          onLoad={(event) => {
-                            const map = event.target;
-                            map.jumpTo({
-                              center: BASEMAP_PREVIEW_CENTER,
-                              zoom: getBasemapPreviewZoom(map.getContainer().clientWidth),
-                            });
-                          }}
-                          onResize={(event) => {
-                            const map = event.target;
-                            map.setZoom(getBasemapPreviewZoom(map.getContainer().clientWidth));
-                          }}
-                        />
-                      )}
-                      {isSelected && (
-                        <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-white shadow">
-                          <Check className="h-4 w-4" />
-                        </span>
-                      )}
+                  <div key={category.id} className="space-y-2">
+                    <h3 className="px-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      {category.name[language]}
+                    </h3>
+                    <div className="grid grid-cols-2 gap-2">
+                      {categoryBasemaps.map((basemap) => {
+                        const isSelected = currentStyleId === basemap.id;
+                        const previewStyleUrl = basemap.previewStyleUrl;
+                        return (
+                          <button
+                            key={basemap.id}
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={() => {
+                              setCurrentStyleId(basemap.id);
+                            }}
+                            className={`group overflow-hidden rounded-2xl border text-left transition ${
+                              isSelected
+                                ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20'
+                                : 'border-slate-200 bg-white hover:border-emerald-300'
+                            }`}
+                          >
+                            <div
+                              className="relative h-20 overflow-hidden bg-slate-100"
+                              style={basemap.preview ? { backgroundImage: `url("${basemap.preview}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
+                            >
+                              {previewStyleUrl && (
+                                <Map
+                                  initialViewState={{
+                                    longitude: BASEMAP_PREVIEW_CENTER[0],
+                                    latitude: BASEMAP_PREVIEW_CENTER[1],
+                                    zoom: 11,
+                                  }}
+                                  mapStyle={getLocalizedStyleUrl(previewStyleUrl, language)}
+                                  attributionControl={false}
+                                  interactive={false}
+                                  style={{ width: '100%', height: '100%' }}
+                                  onLoad={(event) => {
+                                    const map = event.target;
+                                    map.jumpTo({
+                                      center: BASEMAP_PREVIEW_CENTER,
+                                      zoom: getBasemapPreviewZoom(map.getContainer().clientWidth),
+                                    });
+                                  }}
+                                  onResize={(event) => {
+                                    const map = event.target;
+                                    map.setZoom(getBasemapPreviewZoom(map.getContainer().clientWidth));
+                                  }}
+                                />
+                              )}
+                              {isSelected && (
+                                <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-white shadow">
+                                  <Check className="h-4 w-4" />
+                                </span>
+                              )}
+                            </div>
+                            <span className="block truncate px-2.5 py-2 text-xs font-bold text-slate-700">
+                              {basemap.name[language]}
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
-                    <span className="block truncate px-2.5 py-2 text-xs font-bold text-slate-700">
-                      {basemap.name[language]}
-                    </span>
-                  </button>
+                  </div>
                 );
               })}
             </div>

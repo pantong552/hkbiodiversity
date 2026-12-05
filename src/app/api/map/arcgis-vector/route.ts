@@ -88,6 +88,20 @@ export async function GET(request: Request) {
     });
   }
 
+  // 將 Hillshade 置於水體與建築物圖層之前，讓地表與山林顯示陰影，同時保留水體、建物與道路在上方
+  const hillshadeBeforeLayer = style.layers.find((layer) => (
+    isRecord(layer)
+    && typeof layer.id === 'string'
+    && layer.id === 'Water line small scale'
+  ));
+  if (isRecord(hillshadeBeforeLayer) && typeof hillshadeBeforeLayer.id === 'string') {
+    const existingMetadata = isRecord(style.metadata) ? style.metadata : {};
+    style.metadata = {
+      ...existingMetadata,
+      hillshadeBeforeLayerId: hillshadeBeforeLayer.id,
+    };
+  }
+
   const sourceConfig = Object.fromEntries(
     Object.entries(source).filter(([key]) => key !== 'url'),
   );
