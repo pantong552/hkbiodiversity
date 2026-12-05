@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import landsdVectorStyle from '../../../../../public/map-styles/landsd-vector/root.json';
 
 const LANDSD_API_ROOT = 'https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/vt';
 const BASEMAP_STYLE_URL = `${LANDSD_API_ROOT}/basemap/wgs84/resources/styles/root.json`;
@@ -91,16 +92,17 @@ export async function GET(request: Request) {
       `/api/map/landsd-vector/fonts/${language}/{fontstack}/{range}.pbf`,
       origin,
     ).href.replace(/%7B|%7D/gi, (match) => (match.toLowerCase() === '%7b' ? '{' : '}'));
-    const [landsdVectorStyle, labelStyle] = await Promise.all([
-      fetchStyle(BASEMAP_STYLE_URL),
-      fetchStyle(labelStyleUrl),
-    ]);
+    const localBasemapStyle: unknown = structuredClone(landsdVectorStyle);
+    if (!isStyleDocument(localBasemapStyle)) {
+      throw new Error('Local LandsD vector style is invalid');
+    }
+    const labelStyle = await fetchStyle(labelStyleUrl);
     const rasterBasemap = requestedBasemapId
       ? RASTER_BASEMAPS[requestedBasemapId]
       : undefined;
     const basemapStyle = rasterBasemap
       ? {
-        ...landsdVectorStyle,
+        ...localBasemapStyle,
         sources: {
           [rasterBasemap.sourceId]: {
             type: 'raster',
@@ -117,7 +119,7 @@ export async function GET(request: Request) {
           maxzoom: 20,
         }],
       }
-      : landsdVectorStyle;
+      : localBasemapStyle;
 
     const sourceEntries = Object.entries(basemapStyle.sources);
     const labelSourceEntries = Object.entries(labelStyle.sources).map(([id, source]) => {
