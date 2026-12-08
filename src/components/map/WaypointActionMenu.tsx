@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import {
   Check,
+  Clock,
   Compass,
   Copy,
   Crosshair,
@@ -65,6 +66,17 @@ function calculateDistanceAndBearing(
 function formatDistance(meters: number): string {
   if (meters < 1000) return `${Math.round(meters)} m`;
   return `${(meters / 1000).toFixed(2)} km`;
+}
+
+function formatCreatedAt(timestamp: number): string {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return '';
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  const hh = String(date.getHours()).padStart(2, '0');
+  const min = String(date.getMinutes()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
 }
 
 export default function WaypointActionMenu({
@@ -229,6 +241,14 @@ export default function WaypointActionMenu({
           <p className="mt-1.5 max-h-32 overflow-y-auto whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-600">
             {waypoint.note}
           </p>
+        )}
+
+        {/* 建立時間 */}
+        {waypoint.createdAt > 0 && (
+          <div className="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
+            <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span className="tabular-nums">{formatCreatedAt(waypoint.createdAt)}</span>
+          </div>
         )}
 
         {/* 座標資訊列（支援切換 WGS84 / HK1980） */}

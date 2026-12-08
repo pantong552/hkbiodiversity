@@ -1,8 +1,9 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  Clock,
   Copy,
   Download,
   MapPin,
@@ -30,6 +31,8 @@ interface WaypointsSidebarPanelProps {
   onClearAll: () => void;
 }
 
+type DatePreset = 'all' | 'today' | '7d' | '30d' | 'custom';
+
 function escapeXml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -39,12 +42,33 @@ function escapeXml(value: string): string {
     .replace(/'/g, '&apos;');
 }
 
+function formatCreatedAt(timestamp: number): string {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return '';
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  const hh = String(date.getHours()).padStart(2, '0');
+  const min = String(date.getMinutes()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
+}
+
+function formatShortDate(dateStr: string): string {
+  if (!dateStr) return '';
+  const parts = dateStr.split('-');
+  if (parts.length !== 3) return dateStr;
+  return `${parts[1]}/${parts[2]}`;
+}
+
 function exportWaypointsGpx(waypoints: CustomWaypoint[]) {
   const wptNodes = waypoints
     .map((wp, index) => {
       const name = wp.name.trim() || `Waypoint ${index + 1}`;
       const desc = wp.note.trim() ? `\n    <desc>${escapeXml(wp.note.trim())}</desc>` : '';
-      return `  <wpt lat="${wp.coordinates[1].toFixed(6)}" lon="${wp.coordinates[0].toFixed(6)}">\n    <name>${escapeXml(name)}</name>${desc}\n  </wpt>`;
+      const time = wp.createdAt > 0
+        ? `\n    <time>${new Date(wp.createdAt).toISOString()}</time>`
+        : '';
+      return `  <wpt lat="${wp.coordinates[1].toFixed(6)}" lon="${wp.coordinates[0].toFixed(6)}">\n    <name>${escapeXml(name)}</name>${desc}${time}\n  </wpt>`;
     })
     .join('\n');
 
@@ -74,24 +98,99 @@ export default function WaypointsSidebarPanel({
 }: WaypointsSidebarPanelProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [colorFilter, setColorFilter] = useState<string | null>(null);
+  const [datePreset, setDatePreset] = useState<DatePreset>('all');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [isDatePopoverOpen, setIsDatePopoverOpen] = useState(false);
+  const dateFilterContainerRef = useRef<HTMLDivElement>(null);
+
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
   const [draftNote, setDraftNote] = useState('');
 
+  // 點擊外部或按 Escape 關閉日期篩選 Popover
+  useEffect(() => {
+    if (!isDatePopoverOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        dateFilterContainerRef.current
+        && event.target instanceof Node
+        && !dateFilterContainerRef.current.contains(event.target)
+      ) {
+        setIsDatePopoverOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsDatePopoverOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isDatePopoverOpen]);
+
+  const hasActiveDateFilter = datePreset !== 'all';
+
+  const activeDateBadgeLabel = useMemo(() => {
+    if (datePreset === 'today') return language === 'zh' ? '今天' : 'Today';
+    if (datePreset === '7d') return language === 'zh' ? '7天' : '7d';
+    if (datePreset === '30d') return language === 'zh' ? '30天' : '30d';
+    if (datePreset === 'custom') {
+      if (dateFrom && dateTo) {
+        return dateFrom === dateTo
+          ? formatShortDate(dateFrom)
+          : `${formatShortDate(dateFrom)}–${formatShortDate(dateTo)}`;
+      }
+      if (dateFrom) return `${formatShortDate(dateFrom)}+`;
+      if (dateTo) return `≤${formatShortDate(dateTo)}`;
+    }
+    return '';
+  }, [dateFrom, datePreset, dateTo, language]);
+
+  const clearDateFilter = () => {
+    setDatePreset('all');
+    setDateFrom('');
+    setDateTo('');
+  };
+
+  const selectDatePreset = (preset: Exclude<DatePreset, 'custom'>) => {
+    setDatePreset(preset);
+    setDateFrom('');
+    setDateTo('');
+    if (preset === 'all') setIsDatePopoverOpen(false);
+  };
+
   const filteredWaypoints = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const fromMs = dateFrom ? new Date(`${dateFrom}T00:00:00`).getTime() : null;
+    const toMs = dateTo ? new Date(`${dateTo}T23:59:59.999`).getTime() : null;
+
     return waypoints.filter((wp) => {
       if (colorFilter && wp.color.toLowerCase() !== colorFilter.toLowerCase()) return false;
+
+      if (datePreset === 'today' && wp.createdAt < startOfToday) return false;
+      if (datePreset === '7d' && wp.createdAt < now.getTime() - 7 * 24 * 60 * 60 * 1000) return false;
+      if (datePreset === '30d' && wp.createdAt < now.getTime() - 30 * 24 * 60 * 60 * 1000) return false;
+      if (datePreset === 'custom') {
+        if (fromMs !== null && Number.isFinite(fromMs) && wp.createdAt < fromMs) return false;
+        if (toMs !== null && Number.isFinite(toMs) && wp.createdAt > toMs) return false;
+      }
+
       if (!query) return true;
       return (
         wp.name.toLowerCase().includes(query)
         || wp.note.toLowerCase().includes(query)
         || formatCoordinates(wp.coordinates[0], wp.coordinates[1]).toLowerCase().includes(query)
+        || formatCreatedAt(wp.createdAt).includes(query)
       );
     });
-  }, [colorFilter, formatCoordinates, searchQuery, waypoints]);
+  }, [colorFilter, dateFrom, datePreset, dateTo, formatCoordinates, searchQuery, waypoints]);
 
   const handleCopy = async (wp: CustomWaypoint) => {
     try {
@@ -175,27 +274,144 @@ export default function WaypointsSidebarPanel({
             </button>
           </div>
 
-          {/* 搜尋與色票篩選 */}
+          {/* 融合式搜尋列（關鍵字 + 日期時間篩選）與色票篩選 */}
           {waypoints.length > 0 && (
             <div className="mt-3.5 space-y-2">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                  placeholder={language === 'zh' ? '搜尋名稱、備註或座標…' : 'Search name, note, or coordinates…'}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-1.5 pl-8 pr-8 text-xs font-medium text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/15"
-                />
-                {searchQuery && (
+              <div ref={dateFilterContainerRef} className="relative">
+                <div
+                  className={`flex items-center rounded-xl border bg-slate-50/70 transition focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-emerald-500/15 ${
+                    isDatePopoverOpen ? 'border-emerald-500 bg-white ring-2 ring-emerald-500/15' : 'border-slate-200'
+                  }`}
+                >
+                  <Search className="ml-2.5 h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(event) => setSearchQuery(event.target.value)}
+                    placeholder={language === 'zh' ? '搜尋名稱、備註或座標…' : 'Search name, note, or coords…'}
+                    className="min-w-0 flex-1 bg-transparent py-1.5 pl-2 pr-1 text-xs font-medium text-slate-800 outline-none placeholder:text-slate-400"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      aria-label={language === 'zh' ? '清除搜尋' : 'Clear search'}
+                      onClick={() => setSearchQuery('')}
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-400 transition hover:text-slate-600"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+
+                  {/* 融合分隔線 */}
+                  <span className="mx-1 h-4 w-px shrink-0 bg-slate-200" aria-hidden="true" />
+
+                  {/* 融合式日期時間篩選按鈕 */}
                   <button
                     type="button"
-                    aria-label={language === 'zh' ? '清除搜尋' : 'Clear search'}
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    aria-label={language === 'zh' ? '依日期篩選' : 'Filter by date'}
+                    aria-expanded={isDatePopoverOpen}
+                    title={language === 'zh' ? '依建立日期篩選' : 'Filter by created date'}
+                    onClick={() => setIsDatePopoverOpen((open) => !open)}
+                    className={`mr-1 flex h-7 shrink-0 items-center gap-1 rounded-lg px-2 text-[11px] font-bold transition ${
+                      hasActiveDateFilter || isDatePopoverOpen
+                        ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80'
+                        : 'text-slate-500 hover:bg-slate-200/60 hover:text-slate-800'
+                    }`}
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    {hasActiveDateFilter && activeDateBadgeLabel && (
+                      <span className="max-w-[5.5rem] truncate tabular-nums">
+                        {activeDateBadgeLabel}
+                      </span>
+                    )}
                   </button>
+                </div>
+
+                {/* 融合式日期篩選彈出卡片 */}
+                {isDatePopoverOpen && (
+                  <div
+                    role="dialog"
+                    aria-label={language === 'zh' ? '日期篩選' : 'Date filter'}
+                    className="absolute left-0 right-0 top-full z-30 mt-1.5 rounded-2xl border border-slate-200/90 bg-white/98 p-3 shadow-xl shadow-slate-900/12 backdrop-blur-xl"
+                  >
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-slate-500">
+                        {language === 'zh' ? '建立日期篩選' : 'Created date'}
+                      </span>
+                      {hasActiveDateFilter && (
+                        <button
+                          type="button"
+                          onClick={clearDateFilter}
+                          className="text-[11px] font-bold text-emerald-700 hover:underline"
+                        >
+                          {language === 'zh' ? '重設' : 'Reset'}
+                        </button>
+                      )}
+                    </div>
+
+                    {/* 快速日期預設 */}
+                    <div className="grid grid-cols-4 gap-1">
+                      {([
+                        { id: 'all', zh: '全部', en: 'All' },
+                        { id: 'today', zh: '今天', en: 'Today' },
+                        { id: '7d', zh: '近 7 天', en: '7 days' },
+                        { id: '30d', zh: '近 30 天', en: '30 days' },
+                      ] as const).map((preset) => {
+                        const active = datePreset === preset.id;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => selectDatePreset(preset.id)}
+                            className={`rounded-lg py-1 text-[11px] font-bold transition ${
+                              active
+                                ? 'bg-emerald-600 text-white shadow-xs'
+                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
+                            }`}
+                          >
+                            {preset[language]}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* 自訂日期區間 */}
+                    <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-slate-100 pt-2.5">
+                      <div>
+                        <label className="mb-1 block text-[10px] font-bold text-slate-500">
+                          {language === 'zh' ? '開始日期' : 'From'}
+                        </label>
+                        <input
+                          type="date"
+                          value={dateFrom}
+                          max={dateTo || undefined}
+                          onChange={(event) => {
+                            const val = event.target.value;
+                            setDateFrom(val);
+                            setDatePreset(val || dateTo ? 'custom' : 'all');
+                          }}
+                          className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 outline-none transition focus:border-emerald-500 focus:bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[10px] font-bold text-slate-500">
+                          {language === 'zh' ? '結束日期' : 'To'}
+                        </label>
+                        <input
+                          type="date"
+                          value={dateTo}
+                          min={dateFrom || undefined}
+                          onChange={(event) => {
+                            const val = event.target.value;
+                            setDateTo(val);
+                            setDatePreset(dateFrom || val ? 'custom' : 'all');
+                          }}
+                          className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 outline-none transition focus:border-emerald-500 focus:bg-white"
+                        />
+                      </div>
+                    </div>
+                  </div>
                 )}
               </div>
 
@@ -256,6 +472,7 @@ export default function WaypointsSidebarPanel({
             <ul className="space-y-1.5">
               {filteredWaypoints.map((wp) => {
                 const coordsText = formatCoordinates(wp.coordinates[0], wp.coordinates[1]);
+                const createdAtText = wp.createdAt > 0 ? formatCreatedAt(wp.createdAt) : '';
                 const hasName = wp.name.trim().length > 0;
                 const isCopied = copiedId === wp.id;
                 const isEditing = editingId === wp.id;
@@ -411,9 +628,17 @@ export default function WaypointsSidebarPanel({
                           onClick={() => onZoomTo(wp.coordinates)}
                           className="mt-0.5 block w-full pl-4 text-left focus-visible:outline-none"
                         >
-                          <p className="truncate font-mono text-[10px] font-medium leading-tight text-slate-500">
-                            {coordsText}
-                          </p>
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="min-w-0 truncate font-mono text-[10px] font-medium leading-tight text-slate-500">
+                              {coordsText}
+                            </p>
+                            {createdAtText && (
+                              <span className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-medium tabular-nums text-slate-400">
+                                <Clock className="h-2.5 w-2.5" aria-hidden="true" />
+                                {createdAtText}
+                              </span>
+                            )}
+                          </div>
                           {wp.note && (
                             <p className="mt-1 line-clamp-2 whitespace-pre-wrap break-words text-[11px] leading-snug text-slate-600">
                               {wp.note}
