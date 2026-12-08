@@ -2,16 +2,16 @@
 
 import { useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { AlertCircle, ArrowLeft, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, LoaderCircle, Search } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowUpDown, ChevronDown, ChevronLeft, ChevronUp, LoaderCircle, Search } from 'lucide-react';
 import SidebarFilter, { type SelectedFilters } from '@/components/SidebarFilter';
 import type { SuggestionItem } from '@/app/api/species/suggest/route';
 import { useLanguage } from '@/context/LanguageContext';
 
 interface MapPageSidebarProps {
   selectedSpecies: SuggestionItem[];
-  isDesktopCollapsed: boolean;
+  isPanelOpen: boolean;
   onSpeciesSelect: (species: SuggestionItem) => void;
-  onDesktopCollapseChange: (collapsed: boolean) => void;
+  onPanelOpenChange: (open: boolean) => void;
 }
 
 function createEmptyFilters(): SelectedFilters {
@@ -55,13 +55,14 @@ type SortDirection = 'ascending' | 'descending';
 
 export default function MapPageSidebar({
   selectedSpecies,
-  isDesktopCollapsed,
+  isPanelOpen,
   onSpeciesSelect,
-  onDesktopCollapseChange,
+  onPanelOpenChange,
 }: MapPageSidebarProps) {
   const { language } = useLanguage();
   const shouldReduceMotion = useReducedMotion();
-  const [isOpen, setIsOpen] = useState(false);
+  const isOpen = isPanelOpen;
+  const isDesktopCollapsed = !isPanelOpen;
   const [activeTaxaType, setActiveTaxaType] = useState<'fauna' | 'flora' | 'fungi'>('fauna');
   const [filters, setFilters] = useState<SelectedFilters>(createEmptyFilters);
   const [searchQuery, setSearchQuery] = useState('');
@@ -74,7 +75,7 @@ export default function MapPageSidebar({
 
   const handleSpeciesSelect = (species: SuggestionItem) => {
     onSpeciesSelect(species);
-    if (window.innerWidth <= 1100) setIsOpen(false);
+    if (window.innerWidth <= 1100) onPanelOpenChange(false);
   };
 
   const handleTaxaChange = (nextTaxaType: 'fauna' | 'flora' | 'fungi') => {
@@ -193,7 +194,7 @@ export default function MapPageSidebar({
     <>
       <SidebarFilter
         isOpen={sidebarView === 'filters' && isOpen}
-        onClose={() => setIsOpen(false)}
+        onClose={() => onPanelOpenChange(false)}
         onFilterChange={setFilters}
         onSearchSubmit={setSearchQuery}
         onSearchQueryChange={setSearchQuery}
@@ -207,54 +208,26 @@ export default function MapPageSidebar({
         onSpeciesSelect={handleSpeciesSelect}
         isMapSidebarCollapsed={sidebarView === 'results' || isDesktopCollapsed}
       />
-      {sidebarView === 'filters' && (
+      {sidebarView === 'filters' && !isDesktopCollapsed && (
         <button
           type="button"
-          onClick={() => onDesktopCollapseChange(!isDesktopCollapsed)}
-          aria-expanded={!isDesktopCollapsed}
+          onClick={() => onPanelOpenChange(false)}
+          aria-expanded={true}
           aria-controls="map-page-species-sidebar"
-          aria-label={language === 'zh'
-            ? (isDesktopCollapsed ? '展開物種篩選側欄' : '收合物種篩選側欄')
-            : (isDesktopCollapsed ? 'Expand species filter sidebar' : 'Collapse species filter sidebar')}
-          title={language === 'zh'
-            ? (isDesktopCollapsed ? '展開側欄' : '收合側欄')
-            : (isDesktopCollapsed ? 'Expand sidebar' : 'Collapse sidebar')}
-          className={`fixed top-1/2 z-[102] hidden h-11 w-5 -translate-y-1/2 items-center justify-center rounded-r-md border border-l-0 border-slate-200/70 bg-white text-slate-400 shadow-sm transition-[left,color,background-color,box-shadow] duration-300 hover:text-emerald-700 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 min-[1101px]:flex ${
-            isDesktopCollapsed ? 'left-0' : 'left-[340px]'
-          }`}
+          aria-label={language === 'zh' ? '收合物種篩選側欄' : 'Collapse species filter sidebar'}
+          title={language === 'zh' ? '收合側欄' : 'Collapse sidebar'}
+          className="fixed left-[396px] top-1/2 z-[102] hidden h-11 w-5 -translate-y-1/2 items-center justify-center rounded-r-md border border-l-0 border-slate-200/70 bg-white text-slate-400 shadow-sm transition-[color,background-color,box-shadow] duration-200 hover:text-emerald-700 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 min-[1101px]:flex"
         >
-          {isDesktopCollapsed
-            ? <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-            : <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />}
+          <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       )}
       {sidebarView === 'results' && isOpen && (
         <button
           type="button"
-          onClick={() => setIsOpen(false)}
+          onClick={() => onPanelOpenChange(false)}
           aria-label={language === 'zh' ? '關閉搜尋結果' : 'Close search results'}
-          className="fixed inset-0 z-[100] bg-slate-900/40 backdrop-blur-sm min-[1101px]:hidden"
+          className="fixed top-0 bottom-16 left-0 right-0 z-[100] bg-slate-900/35 backdrop-blur-sm min-[1101px]:hidden"
         />
-      )}
-      {!isOpen && (
-        <button
-          type="button"
-          onClick={() => setIsOpen(true)}
-          aria-expanded={false}
-          aria-label={language === 'zh'
-            ? (sidebarView === 'results' ? '開啟搜尋結果' : '開啟物種篩選')
-            : (sidebarView === 'results' ? 'Open search results' : 'Open species filters')}
-          title={language === 'zh'
-            ? (sidebarView === 'results' ? '開啟搜尋結果' : '開啟物種篩選')
-            : (sidebarView === 'results' ? 'Open search results' : 'Open species filters')}
-          className="fixed left-3 top-16 z-[60] flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 shadow-lg shadow-slate-900/15 transition hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 min-[1101px]:hidden"
-        >
-          <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <rect x="1" y="4" width="22" height="2.5" rx="1.25" />
-            <rect x="5" y="10.75" width="14" height="2.5" rx="1.25" />
-            <rect x="9" y="17.5" width="6" height="2.5" rx="1.25" />
-          </svg>
-        </button>
       )}
       <AnimatePresence initial={false} mode="wait">
         {sidebarView === 'results' && (
@@ -265,9 +238,9 @@ export default function MapPageSidebar({
             exit={{ opacity: 0, x: -12 }}
             transition={{ duration: shouldReduceMotion ? 0 : 0.22, ease: 'easeOut' }}
             aria-label={resultPageTitle}
-            className={`fixed inset-y-0 left-0 z-[101] min-[1101px]:z-10 flex h-dvh w-[340px] max-w-[calc(100vw-24px)] flex-col border-r border-slate-200 bg-white transition-transform duration-300 ease-in-out sidebar-scrollbar ${
-              isOpen ? 'translate-x-0' : '-translate-x-full'
-            } ${isDesktopCollapsed ? 'min-[1101px]:-translate-x-full' : 'min-[1101px]:translate-x-0'}`}
+            className={`fixed top-0 bottom-16 left-0 min-[1101px]:inset-y-0 min-[1101px]:left-14 min-[1101px]:h-dvh z-[101] min-[1101px]:z-20 flex w-[340px] max-w-[calc(100vw-24px)] min-[1101px]:max-w-[calc(100vw-56px)] flex-col border-r border-slate-200 bg-white transition-transform duration-300 ease-in-out sidebar-scrollbar ${
+              isOpen ? 'translate-x-0 shadow-2xl min-[1101px]:shadow-none' : '-translate-x-full pointer-events-none'
+            } ${isDesktopCollapsed ? 'min-[1101px]:-translate-x-full min-[1101px]:pointer-events-none' : 'min-[1101px]:translate-x-0 min-[1101px]:pointer-events-auto'}`}
           >
             <header className="border-b border-slate-100 bg-white px-5 pb-3 pt-4">
               <button

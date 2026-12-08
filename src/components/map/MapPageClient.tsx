@@ -45,6 +45,9 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
 import { BASEMAP_CATEGORIES, BASEMAPS } from '@/constants/basemaps';
 import MapPageSidebar from '@/components/map/MapPageSidebar';
+import MapNavRail, { type MapSidebarPanelId } from '@/components/map/MapNavRail';
+import WaypointsSidebarPanel from '@/components/map/WaypointsSidebarPanel';
+import TracksSidebarPanel from '@/components/map/TracksSidebarPanel';
 import CustomWaypointMarker, {
   type CustomWaypoint,
   WAYPOINT_COLOR_PRESETS,
@@ -1172,8 +1175,8 @@ function RouteElevationPanel({
     <section
       ref={panelRef}
       aria-label={language === 'zh' ? '路線高度資料' : 'Route elevation profile'}
-      className={`absolute left-0 right-0 ${isMapSidebarCollapsed ? 'min-[1101px]:left-0' : 'min-[1101px]:left-[340px]'
-        } ${isMobileViewport && isLocationTracking ? 'bottom-14' : 'bottom-0'} z-20 rounded-t-2xl border-t border-white/70 bg-white transition-[bottom,left] duration-300 ease-in-out ${isMobileViewport ? 'touch-pan-x overscroll-y-contain' : ''}`}
+      className={`absolute left-0 right-0 ${isMapSidebarCollapsed ? 'min-[1101px]:left-14' : 'min-[1101px]:left-[396px]'
+        } ${isMobileViewport && isLocationTracking ? 'bottom-[7.5rem] min-[1101px]:bottom-14' : 'bottom-16 min-[1101px]:bottom-0'} z-20 rounded-t-2xl border-t border-white/70 bg-white transition-[bottom,left] duration-300 ease-in-out ${isMobileViewport ? 'touch-pan-x overscroll-y-contain' : ''}`}
     >
       <div className={`mx-auto max-w-screen-2xl px-3 pb-2 pt-0.5 sm:px-3 sm:pb-0 sm:pt-1 ${isCollapsed ? 'sm:pb-2' : ''}`}>
         <div className="flex flex-col items-center sm:flex-row sm:gap-2">
@@ -2152,7 +2155,17 @@ export default function MapPageClient() {
     top: number;
   } | null>(null);
   const speciesColorPickerRef = useRef<HTMLDivElement>(null);
-  const [isMapSidebarCollapsed, setIsMapSidebarCollapsed] = useState(false);
+  const [activeSidebarPanel, setActiveSidebarPanel] = useState<MapSidebarPanelId | null>('species');
+  const isMapSidebarCollapsed = activeSidebarPanel === null;
+  const toggleSidebarPanel = useCallback((panel: MapSidebarPanelId) => {
+    setActiveSidebarPanel((current) => (current === panel ? null : panel));
+  }, []);
+
+  useEffect(() => {
+    if (window.innerWidth <= 1100) {
+      setActiveSidebarPanel(null);
+    }
+  }, []);
   const speciesGridRequestsRef = useRef(new globalThis.Map<string, AbortController>());
   const [currentStyleId, setCurrentStyleId] = useState(DEFAULT_BASEMAP_ID);
   const [isBasemapPickerOpen, setIsBasemapPickerOpen] = useState(false);
@@ -2566,6 +2579,11 @@ export default function MapPageClient() {
     setActiveWaypointMenu((current) => (current?.waypointId === id ? null : current));
   }, []);
 
+  const clearAllCustomWaypoints = useCallback(() => {
+    setCustomWaypoints([]);
+    setActiveWaypointMenu(null);
+  }, []);
+
   const addWaypointToRoute = useCallback((coordinates: [number, number]) => {
     setIsRouting(true);
     setRouteAnchors((points) => [...points, coordinates]);
@@ -2587,6 +2605,71 @@ export default function MapPageClient() {
       essential: true,
     });
   }, []);
+
+  const renameRoute = useCallback((routeId: string, name: string) => {
+    setRoutes((currentRoutes) => currentRoutes.map((route) => (
+      route.id === routeId ? { ...route, name } : route
+    )));
+  }, []);
+
+  const toggleTrackRouting = useCallback((routeId: string) => {
+    if (routeId === activeRouteId) {
+      setIsRouting((active) => !active);
+      return;
+    }
+    setActiveRouteId(routeId);
+    setRoutes((currentRoutes) => currentRoutes.map((route) => (
+      route.id === routeId ? { ...route, enabled: true } : route
+    )));
+    setRouteInsertPreview(null);
+    setRouteProfileHover(null);
+    setWaypointMenu(null);
+  }, [activeRouteId, setIsRouting]);
+
+  const focusTrackBounds = useCallback((coordinates: RouteCoordinate[]) => {
+    const map = mapRef.current?.getMap();
+    if (!map || coordinates.length === 0) return;
+    stopFollowingLiveLocationRef.current?.();
+    let minLng = Infinity;
+    let maxLng = -Infinity;
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+    for (const [lng, lat] of coordinates) {
+      if (lng < minLng) minLng = lng;
+      if (lng > maxLng) maxLng = lng;
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+    }
+    if (!Number.isFinite(minLng) || !Number.isFinite(minLat)) return;
+    map.stop();
+    map.fitBounds(
+      [[minLng, minLat], [maxLng, maxLat]],
+      { padding: 72, duration: 950, essential: true },
+    );
+  }, []);
+
+  const importGpxTrack = useCallback((name: string, coordinates: RouteCoordinate[]) => {
+    const newId = `track-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const importedRoute: PlannedRoute = {
+      id: newId,
+      name,
+      enabled: false,
+      allowPrivateRoads: false,
+      profile: 'foot',
+      useOfflineRouting: false,
+      anchors: [],
+      routedAnchors: [],
+      coordinates,
+      busy: false,
+      error: null,
+    };
+    setRoutes((currentRoutes) => [...currentRoutes, importedRoute]);
+    setActiveRouteId(newId);
+    setRouteInsertPreview(null);
+    setRouteProfileHover(null);
+    setWaypointMenu(null);
+    focusTrackBounds(coordinates);
+  }, [focusTrackBounds]);
 
   const activeCustomWaypoint = useMemo(() => (
     activeWaypointMenu
@@ -4249,7 +4332,7 @@ export default function MapPageClient() {
   }
 
   return (
-    <div className="map-page relative flex h-dvh w-full flex-col overflow-hidden bg-slate-100">
+    <div className="map-page relative flex h-dvh w-full flex-col overflow-hidden bg-slate-100 pb-16 min-[1101px]:pb-0">
       {routeFailurePopup && <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-slate-950/40 p-4">
         <section
           role="alertdialog"
@@ -4306,7 +4389,14 @@ export default function MapPageClient() {
           <div className="absolute inset-y-0 w-2/5 bg-gradient-to-r from-emerald-400 via-sky-500 to-blue-600 shadow-[0_0_12px_rgba(14,165,233,0.65)]" style={{ animation: 'route-loading 1.25s ease-in-out infinite' }} />
         </div>
       </div>}
-      <div ref={speciesGridPanelBoundsRef} className={`relative min-h-0 flex-1 transition-[margin-left] duration-300 ease-in-out ${isMapSidebarCollapsed ? 'min-[1101px]:ml-0' : 'min-[1101px]:ml-[340px]'
+      <MapNavRail
+        activePanel={activeSidebarPanel}
+        language={language}
+        waypointsCount={customWaypoints.length}
+        tracksCount={routes.filter((route) => route.coordinates.length > 1 || route.anchors.length > 0).length}
+        onTogglePanel={toggleSidebarPanel}
+      />
+      <div ref={speciesGridPanelBoundsRef} className={`relative min-h-0 flex-1 transition-[margin-left] duration-300 ease-in-out ${isMapSidebarCollapsed ? 'min-[1101px]:ml-14' : 'min-[1101px]:ml-[396px]'
         }`}>
         <Map
           ref={mapRef}
@@ -5593,9 +5683,60 @@ export default function MapPageClient() {
         )}
         <MapPageSidebar
           selectedSpecies={selectedSpeciesGrids.map(({ species }) => species)}
-          isDesktopCollapsed={isMapSidebarCollapsed}
+          isPanelOpen={activeSidebarPanel === 'species'}
           onSpeciesSelect={handleSpeciesSelect}
-          onDesktopCollapseChange={setIsMapSidebarCollapsed}
+          onPanelOpenChange={(open) => setActiveSidebarPanel(open ? 'species' : null)}
+        />
+        <WaypointsSidebarPanel
+          isOpen={activeSidebarPanel === 'waypoints'}
+          waypoints={customWaypoints}
+          language={language}
+          formatCoordinates={(longitude, latitude) => formatMapCoordinates(longitude, latitude, coordinateSystem)}
+          onClose={() => setActiveSidebarPanel(null)}
+          onZoomTo={(coordinates) => {
+            zoomToWaypoint(coordinates);
+            if (window.innerWidth <= 1100) setActiveSidebarPanel(null);
+          }}
+          onUpdate={updateCustomWaypoint}
+          onAddToRoute={(coordinates) => {
+            addWaypointToRoute(coordinates);
+            if (window.innerWidth <= 1100) setActiveSidebarPanel(null);
+          }}
+          onDelete={deleteCustomWaypoint}
+          onClearAll={clearAllCustomWaypoints}
+        />
+        <TracksSidebarPanel
+          isOpen={activeSidebarPanel === 'tracks'}
+          tracks={routes.map((route, index) => ({
+            id: route.id,
+            name: language === 'zh'
+              ? route.name.replace(/^Route/, '路線')
+              : route.name.replace(/^路線/, 'Route'),
+            color: getRouteColor(route.id, activeRouteId, index),
+            enabled: route.enabled,
+            profile: route.profile,
+            anchorCount: route.anchors.length,
+            coordinates: route.coordinates,
+          }))}
+          activeTrackId={activeRouteId}
+          language={language}
+          onClose={() => setActiveSidebarPanel(null)}
+          onSelectTrack={(id) => {
+            setActiveRouteId(id);
+            setRouteInsertPreview(null);
+            setRouteProfileHover(null);
+            setWaypointMenu(null);
+          }}
+          onFocusTrack={(coordinates) => {
+            focusTrackBounds(coordinates);
+            if (window.innerWidth <= 1100) setActiveSidebarPanel(null);
+          }}
+          onToggleTrackRouting={toggleTrackRouting}
+          onAddTrack={addRoute}
+          onRenameTrack={renameRoute}
+          onDeleteTrack={removeRoute}
+          onExportTrackGpx={downloadRouteGpx}
+          onImportGpxTrack={importGpxTrack}
         />
         <div className={`map-location-search pointer-events-auto absolute left-3 top-3 z-30 overflow-hidden rounded-lg transition-[width] duration-300 ease-in-out ${isLocationSearchExpanded ? 'w-[min(24rem,calc(100vw-5.5rem))]' : 'w-11'}`}>
           <div className={`flex h-11 w-full items-center border border-slate-200 bg-white px-2 text-slate-800 shadow-lg shadow-slate-900/15 ${isLocationSearchExpanded ? 'gap-3' : ''}`}>

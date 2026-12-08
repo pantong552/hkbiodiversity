@@ -1,0 +1,419 @@
+'use client';
+
+import { useRef, useState } from 'react';
+import {
+  Bike,
+  Check,
+  Download,
+  Footprints,
+  Mountain,
+  Pencil,
+  Play,
+  Plus,
+  Route as RouteIcon,
+  Square,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+
+export interface TrackSummaryItem {
+  id: string;
+  name: string;
+  color: string;
+  enabled: boolean;
+  profile: 'foot' | 'bike';
+  anchorCount: number;
+  coordinates: ([number, number] | [number, number, number])[];
+}
+
+interface TracksSidebarPanelProps {
+  isOpen: boolean;
+  tracks: TrackSummaryItem[];
+  activeTrackId: string;
+  language: 'zh' | 'en';
+  onClose: () => void;
+  onSelectTrack: (id: string) => void;
+  onFocusTrack: (coordinates: ([number, number] | [number, number, number])[]) => void;
+  onToggleTrackRouting: (id: string) => void;
+  onAddTrack: () => void;
+  onRenameTrack: (id: string, name: string) => void;
+  onDeleteTrack: (id: string) => void;
+  onExportTrackGpx: (coordinates: ([number, number] | [number, number, number])[]) => void;
+  onImportGpxTrack: (name: string, coordinates: ([number, number] | [number, number, number])[]) => void;
+}
+
+function haversineMeters(a: [number, number], b: [number, number]): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(b[1] - a[1]);
+  const dLng = toRad(b[0] - a[0]);
+  const lat1 = toRad(a[1]);
+  const lat2 = toRad(b[1]);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371000 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+function computeTrackStats(coordinates: ([number, number] | [number, number, number])[]) {
+  let distanceMeters = 0;
+  let elevationGain = 0;
+  let hasElevation = false;
+
+  for (let i = 1; i < coordinates.length; i += 1) {
+    const prev = coordinates[i - 1];
+    const curr = coordinates[i];
+    distanceMeters += haversineMeters([prev[0], prev[1]], [curr[0], curr[1]]);
+    if (prev[2] !== undefined && curr[2] !== undefined) {
+      hasElevation = true;
+      const diff = curr[2] - prev[2];
+      if (diff > 0) elevationGain += diff;
+    }
+  }
+
+  return {
+    distanceMeters,
+    elevationGain: hasElevation ? Math.round(elevationGain) : null,
+  };
+}
+
+function formatDistance(meters: number): string {
+  if (meters < 1000) return `${Math.round(meters)} m`;
+  return `${(meters / 1000).toFixed(2)} km`;
+}
+
+function parseGpxTrack(xmlText: string, fallbackName: string): {
+  name: string;
+  coordinates: ([number, number] | [number, number, number])[];
+} | null {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(xmlText, 'application/xml');
+  if (doc.querySelector('parsererror')) return null;
+
+  const trackName = doc.querySelector('trk > name, rte > name, metadata > name')?.textContent?.trim()
+    || fallbackName;
+
+  const pointNodes = Array.from(doc.querySelectorAll('trkpt, rtept'));
+  const coordinates: ([number, number] | [number, number, number])[] = [];
+
+  for (const node of pointNodes) {
+    const lat = Number.parseFloat(node.getAttribute('lat') || '');
+    const lon = Number.parseFloat(node.getAttribute('lon') || '');
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    const eleText = node.querySelector('ele')?.textContent;
+    const ele = eleText ? Number.parseFloat(eleText) : Number.NaN;
+    if (Number.isFinite(ele)) {
+      coordinates.push([lon, lat, ele]);
+    } else {
+      coordinates.push([lon, lat]);
+    }
+  }
+
+  if (coordinates.length < 2) return null;
+  return { name: trackName, coordinates };
+}
+
+export default function TracksSidebarPanel({
+  isOpen,
+  tracks,
+  activeTrackId,
+  language,
+  onClose,
+  onSelectTrack,
+  onFocusTrack,
+  onToggleTrackRouting,
+  onAddTrack,
+  onRenameTrack,
+  onDeleteTrack,
+  onExportTrackGpx,
+  onImportGpxTrack,
+}: TracksSidebarPanelProps) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [editingTrackId, setEditingTrackId] = useState<string | null>(null);
+  const [draftName, setDraftName] = useState('');
+  const [importError, setImportError] = useState<string | null>(null);
+
+  const handleFileImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    try {
+      setImportError(null);
+      const text = await file.text();
+      const parsed = parseGpxTrack(text, file.name.replace(/\.gpx$/i, ''));
+      if (!parsed) {
+        setImportError(
+          language === 'zh'
+            ? '無法解析此 GPX 檔案，請確認內容包含至少兩個軌跡點。'
+            : 'Unable to parse this GPX file. Make sure it contains at least two track points.',
+        );
+        return;
+      }
+      onImportGpxTrack(parsed.name, parsed.coordinates);
+    } catch {
+      setImportError(
+        language === 'zh'
+          ? '讀取 GPX 檔案失敗，請再試一次。'
+          : 'Failed to read the GPX file. Please try again.',
+      );
+    }
+  };
+
+  const commitRename = (id: string) => {
+    const trimmed = draftName.trim();
+    if (trimmed) onRenameTrack(id, trimmed);
+    setEditingTrackId(null);
+  };
+
+  return (
+    <>
+      {isOpen && (
+        <div
+          className="fixed top-0 bottom-16 left-0 right-0 z-[100] bg-slate-900/35 backdrop-blur-sm min-[1101px]:hidden"
+          onClick={onClose}
+        />
+      )}
+
+      <aside
+        aria-label={language === 'zh' ? '路線軌跡' : 'Tracks'}
+        aria-hidden={!isOpen}
+        inert={!isOpen}
+        className={`fixed top-0 bottom-16 left-0 min-[1101px]:inset-y-0 min-[1101px]:left-14 min-[1101px]:h-dvh z-[101] min-[1101px]:z-20 flex w-[340px] max-w-[calc(100vw-24px)] min-[1101px]:max-w-[calc(100vw-56px)] flex-col border-r border-slate-200 bg-white transition-transform duration-300 ease-in-out ${
+          isOpen ? 'translate-x-0 shadow-2xl min-[1101px]:shadow-none' : '-translate-x-full pointer-events-none'
+        }`}
+      >
+        {/* 頂部標題列 */}
+        <header className="shrink-0 border-b border-slate-100 px-5 pb-4 pt-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className={language === 'zh'
+                  ? 'text-xl font-black tracking-[0.06em] text-slate-900'
+                  : 'text-sm font-black uppercase tracking-[0.12em] text-slate-900'
+                }>
+                  {language === 'zh' ? (
+                    <>
+                      <span>路線</span>
+                      <span className="text-emerald-700">軌跡</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>MY</span>{' '}
+                      <span className="text-emerald-700">TRACKS</span>
+                    </>
+                  )}
+                </h2>
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold tabular-nums text-emerald-700">
+                  {tracks.length}
+                </span>
+              </div>
+              <span
+                className="mt-1.5 block h-0.5 w-16 rounded-full bg-gradient-to-r from-emerald-600 via-emerald-400/60 to-transparent"
+                aria-hidden="true"
+              />
+            </div>
+
+            <button
+              type="button"
+              aria-label={language === 'zh' ? '關閉路線軌跡面板' : 'Close tracks panel'}
+              onClick={onClose}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          {/* 新增與匯入按鈕 */}
+          <div className="mt-4 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onAddTrack}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{language === 'zh' ? '新增路線' : 'New Track'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:border-emerald-300 hover:bg-emerald-50/50 hover:text-emerald-800"
+            >
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{language === 'zh' ? '匯入 GPX' : 'Import GPX'}</span>
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".gpx,application/gpx+xml,text/xml"
+              onChange={handleFileImport}
+              className="hidden"
+            />
+          </div>
+
+          {importError && (
+            <p role="alert" className="mt-2.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11px] font-semibold text-red-700">
+              {importError}
+            </p>
+          )}
+        </header>
+
+        {/* 路線列表區 */}
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sidebar-scrollbar">
+          <ul className="space-y-2.5">
+            {tracks.map((track) => {
+              const isActive = track.id === activeTrackId;
+              const isEditingName = editingTrackId === track.id;
+              const hasGeometry = track.coordinates.length > 1;
+              const stats = hasGeometry ? computeTrackStats(track.coordinates) : null;
+
+              return (
+                <li
+                  key={track.id}
+                  className={`rounded-2xl border p-3 transition-all ${
+                    isActive
+                      ? 'border-emerald-400 bg-emerald-50/35 shadow-md shadow-emerald-900/5'
+                      : 'border-slate-200/80 bg-white shadow-sm hover:border-slate-300 hover:shadow-md'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="h-3.5 w-1.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: track.color }}
+                      />
+                      {isEditingName ? (
+                        <div className="flex min-w-0 flex-1 items-center gap-1">
+                          <input
+                            type="text"
+                            value={draftName}
+                            onChange={(event) => setDraftName(event.target.value)}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter') commitRename(track.id);
+                              if (event.key === 'Escape') setEditingTrackId(null);
+                            }}
+                            autoFocus
+                            maxLength={48}
+                            className="w-full rounded-lg border border-emerald-400 bg-white px-2 py-0.5 text-xs font-bold text-slate-900 outline-none focus:ring-2 focus:ring-emerald-500/20"
+                          />
+                          <button
+                            type="button"
+                            aria-label={language === 'zh' ? '儲存名稱' : 'Save name'}
+                            onClick={() => commitRename(track.id)}
+                            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSelectTrack(track.id);
+                            if (hasGeometry) onFocusTrack(track.coordinates);
+                          }}
+                          className="min-w-0 flex-1 truncate text-left text-sm font-bold text-slate-900 hover:text-emerald-700"
+                        >
+                          {track.name}
+                        </button>
+                      )}
+                    </div>
+
+                    {!isEditingName && (
+                      <div className="flex shrink-0 items-center gap-1">
+                        {track.enabled && isActive && (
+                          <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                            {language === 'zh' ? '繪製中' : 'Drawing'}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          aria-label={language === 'zh' ? '重新命名路線' : 'Rename track'}
+                          onClick={() => {
+                            setEditingTrackId(track.id);
+                            setDraftName(track.name);
+                          }}
+                          className="flex h-6 w-6 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 統計資訊 */}
+                  <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold text-slate-500">
+                    <span className="inline-flex items-center gap-1">
+                      {track.profile === 'bike'
+                        ? <Bike className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                        : <Footprints className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />}
+                      {stats ? formatDistance(stats.distanceMeters) : (language === 'zh' ? '尚未繪製' : 'Empty')}
+                    </span>
+                    {stats?.elevationGain !== null && stats?.elevationGain !== undefined && (
+                      <span className="inline-flex items-center gap-1">
+                        <Mountain className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                        ↑ {stats.elevationGain} m
+                      </span>
+                    )}
+                    <span className="inline-flex items-center gap-1">
+                      <RouteIcon className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                      {track.anchorCount > 0
+                        ? (language === 'zh' ? `${track.anchorCount} 個途經點` : `${track.anchorCount} pts`)
+                        : hasGeometry
+                          ? (language === 'zh' ? `${track.coordinates.length} 個軌跡點` : `${track.coordinates.length} pts`)
+                          : (language === 'zh' ? '0 個點' : '0 pts')}
+                    </span>
+                  </div>
+
+                  {/* 卡片動作列 */}
+                  <div className="mt-2.5 flex items-center justify-between gap-1.5 border-t border-slate-100 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => onToggleTrackRouting(track.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                        isActive && track.enabled
+                          ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                          : 'bg-slate-100 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700'
+                      }`}
+                    >
+                      {isActive && track.enabled ? (
+                        <>
+                          <Square className="h-3 w-3 fill-current" />
+                          <span>{language === 'zh' ? '停止繪製' : 'Stop'}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Play className="h-3 w-3 fill-current" />
+                          <span>{language === 'zh' ? '開始繪製' : 'Draw'}</span>
+                        </>
+                      )}
+                    </button>
+
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={!hasGeometry}
+                        onClick={() => onExportTrackGpx(track.coordinates)}
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-35"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>GPX</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={language === 'zh' ? '刪除路線' : 'Delete track'}
+                        onClick={() => onDeleteTrack(track.id)}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </aside>
+    </>
+  );
+}

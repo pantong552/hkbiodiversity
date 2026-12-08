@@ -659,7 +659,9 @@ export default function SidebarFilter({
     <>
       {isOpen && (
         <div
-          className="fixed top-0 left-0 right-0 h-[100dvh] bg-slate-900/40 backdrop-blur-md z-[100] min-[1101px]:hidden"
+          className={isMapPage
+            ? 'fixed top-0 bottom-16 left-0 right-0 bg-slate-900/35 backdrop-blur-sm z-[100] min-[1101px]:hidden'
+            : 'fixed top-0 left-0 right-0 h-[100dvh] bg-slate-900/40 backdrop-blur-md z-[100] min-[1101px]:hidden'}
           onClick={onClose}
         />
       )}
@@ -667,11 +669,11 @@ export default function SidebarFilter({
       <aside
         id={isMapPage ? 'map-page-species-sidebar' : undefined}
         className={isMapPage ? `
-          fixed inset-y-0 left-0 h-dvh w-[340px] max-w-[calc(100vw-24px)]
-          border-r border-slate-200 bg-white overflow-y-auto z-[101] min-[1101px]:z-10
+          fixed top-0 bottom-16 left-0 min-[1101px]:inset-y-0 min-[1101px]:left-14 min-[1101px]:h-dvh w-[340px] max-w-[calc(100vw-24px)] min-[1101px]:max-w-[calc(100vw-56px)]
+          border-r border-slate-200 bg-white overflow-y-auto z-[101] min-[1101px]:z-20
           transition-transform duration-300 ease-in-out
-          ${isOpen ? 'translate-x-0' : '-translate-x-full'}
-          ${isMapSidebarCollapsed ? 'min-[1101px]:-translate-x-full' : 'min-[1101px]:translate-x-0'}
+          ${isOpen ? 'translate-x-0 shadow-2xl min-[1101px]:shadow-none' : '-translate-x-full pointer-events-none'}
+          ${isMapSidebarCollapsed ? 'min-[1101px]:-translate-x-full min-[1101px]:pointer-events-none' : 'min-[1101px]:translate-x-0 min-[1101px]:pointer-events-auto'}
           sidebar-scrollbar
         ` : `
         fixed min-[1101px]:sticky top-0 min-[1101px]:top-8 left-0 h-[100dvh] min-[1101px]:h-[calc(100vh-4rem)]

@@ -84,7 +84,7 @@ export default function AccountModule() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setIsAccountOpen(false)}
-            className="fixed inset-0 bg-slate-900/40 backdrop-blur-md z-[100] cursor-pointer"
+            className="fixed inset-0 bg-slate-900/40 backdrop-blur-md z-[140] cursor-pointer"
           />
 
           {/* 側邊面板 */}
@@ -93,7 +93,7 @@ export default function AccountModule() {
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="fixed right-0 top-0 bottom-0 w-full sm:w-[540px] bg-slate-50 z-[101] shadow-2xl flex flex-col border-l border-slate-200"
+            className="fixed right-0 top-0 bottom-0 w-full sm:w-[540px] bg-slate-50 z-[141] shadow-2xl flex flex-col border-l border-slate-200"
           >
             {/* Header */}
             <div className="flex items-center justify-between p-6 bg-white border-bottom border-slate-100">
