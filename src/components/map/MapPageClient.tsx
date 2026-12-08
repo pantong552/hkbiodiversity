@@ -45,6 +45,11 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
 import { BASEMAP_CATEGORIES, BASEMAPS } from '@/constants/basemaps';
 import MapPageSidebar from '@/components/map/MapPageSidebar';
+import CustomWaypointMarker, {
+  type CustomWaypoint,
+  WAYPOINT_COLOR_PRESETS,
+} from '@/components/map/CustomWaypointMarker';
+import WaypointActionMenu from '@/components/map/WaypointActionMenu';
 import type { SuggestionItem } from '@/app/api/species/suggest/route';
 import { useInaturalistPhoto } from '@/hooks/useInaturalistPhoto';
 import {
@@ -750,6 +755,7 @@ type PlannedRoute = {
   error: string | null;
   useOfflineRouting: boolean;
 };
+const CUSTOM_WAYPOINTS_STORAGE_KEY = 'hk-biodiversity-map-waypoints-v1';
 const INACTIVE_ROUTE_COLORS = ['#059669', '#7c3aed', '#ea580c', '#0891b2'];
 const LOT_LAYER_MIN_ZOOM = 16;
 const GLA_LAYER_MIN_ZOOM = 16;
@@ -2437,6 +2443,7 @@ export default function MapPageClient() {
     setIsOfflineRoutingInfoOpen(false);
     setIsLocationSearchExpanded(false);
     setAreLocationSuggestionsOpen(false);
+    setActiveWaypointMenu(null);
   };
   const [routes, setRoutes] = useState<PlannedRoute[]>([{
     id: 'route-1', name: 'Route 1', enabled: false, allowPrivateRoads: false,
@@ -2479,6 +2486,107 @@ export default function MapPageClient() {
   const [routeInsertPreview, setRouteInsertPreview] = useState<{ point: RoutePoint; index: number } | null>(null);
   const [routeProfileHover, setRouteProfileHover] = useState<{ coordinate: RoutePoint; distance: number; elevation: number } | null>(null);
   const [waypointMenu, setWaypointMenu] = useState<WaypointMenuState | null>(null);
+  const [customWaypoints, setCustomWaypoints] = useState<CustomWaypoint[]>([]);
+  const [activeWaypointMenu, setActiveWaypointMenu] = useState<{
+    waypointId: string;
+    anchorRect: DOMRect;
+  } | null>(null);
+  const hasLoadedWaypointsRef = useRef(false);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(CUSTOM_WAYPOINTS_STORAGE_KEY);
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const valid = parsed.filter((item): item is CustomWaypoint => (
+            typeof item === 'object'
+            && item !== null
+            && typeof (item as CustomWaypoint).id === 'string'
+            && typeof (item as CustomWaypoint).name === 'string'
+            && typeof (item as CustomWaypoint).note === 'string'
+            && Array.isArray((item as CustomWaypoint).coordinates)
+            && (item as CustomWaypoint).coordinates.length === 2
+            && typeof (item as CustomWaypoint).coordinates[0] === 'number'
+            && typeof (item as CustomWaypoint).coordinates[1] === 'number'
+            && typeof (item as CustomWaypoint).color === 'string'
+            && typeof (item as CustomWaypoint).createdAt === 'number'
+          ));
+          setCustomWaypoints(valid);
+        }
+      }
+    } catch {
+      // 忽略 localStorage 讀取失敗
+    } finally {
+      hasLoadedWaypointsRef.current = true;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!hasLoadedWaypointsRef.current) return;
+    try {
+      window.localStorage.setItem(CUSTOM_WAYPOINTS_STORAGE_KEY, JSON.stringify(customWaypoints));
+    } catch {
+      // 忽略 localStorage 寫入失敗
+    }
+  }, [customWaypoints]);
+
+  const createCustomWaypoint = useCallback((coordinates: [number, number]) => {
+    setCustomWaypoints((current) => {
+      const nextIndex = current.length + 1;
+      const newWaypoint: CustomWaypoint = {
+        id: `wp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        name: language === 'zh' ? `標記點 ${nextIndex}` : `Waypoint ${nextIndex}`,
+        note: '',
+        coordinates,
+        color: WAYPOINT_COLOR_PRESETS[0].hex,
+        createdAt: Date.now(),
+      };
+      return [...current, newWaypoint];
+    });
+  }, [language]);
+
+  const updateCustomWaypoint = useCallback((
+    id: string,
+    patch: Partial<Pick<CustomWaypoint, 'name' | 'note' | 'color'>>,
+  ) => {
+    setCustomWaypoints((current) => current.map((waypoint) => (
+      waypoint.id === id ? { ...waypoint, ...patch } : waypoint
+    )));
+  }, []);
+
+  const moveCustomWaypoint = useCallback((id: string, coordinates: [number, number]) => {
+    setCustomWaypoints((current) => current.map((waypoint) => (
+      waypoint.id === id ? { ...waypoint, coordinates } : waypoint
+    )));
+    setActiveWaypointMenu((current) => (current?.waypointId === id ? null : current));
+  }, []);
+
+  const deleteCustomWaypoint = useCallback((id: string) => {
+    setCustomWaypoints((current) => current.filter((waypoint) => waypoint.id !== id));
+    setActiveWaypointMenu((current) => (current?.waypointId === id ? null : current));
+  }, []);
+
+  const addWaypointToRoute = useCallback((coordinates: [number, number]) => {
+    setIsRouting(true);
+    setRouteAnchors((points) => [...points, coordinates]);
+  }, [setIsRouting, setRouteAnchors]);
+
+  const zoomToWaypoint = useCallback((coordinates: [number, number]) => {
+    const map = mapRef.current?.getMap();
+    if (!map) return;
+    map.flyTo({
+      center: coordinates,
+      zoom: Math.max(map.getZoom(), 16),
+      duration: 750,
+    });
+  }, []);
+
+  const activeCustomWaypoint = useMemo(() => (
+    activeWaypointMenu
+      ? customWaypoints.find((waypoint) => waypoint.id === activeWaypointMenu.waypointId) ?? null
+      : null
+  ), [activeWaypointMenu, customWaypoints]);
   const routeRequestId = useRef(0);
   const snappedRouteAnchorsRef = useRef<{ routeId: string; anchors: RoutePoint[] } | null>(null);
   const ignoreNextRouteMapClickRef = useRef(false);
@@ -4221,6 +4329,13 @@ export default function MapPageClient() {
               .map(({ id }) => `protected-area-fills-${id}`),
           ]}
           onClick={(event) => {
+            const hadOpenOverlay = isRoutingPanelOpen
+              || isBasemapPickerOpen
+              || isTerrainPickerOpen
+              || isHabitatPickerOpen
+              || waypointMenu !== null
+              || activeWaypointMenu !== null
+              || selectedSpeciesGrid !== null;
             setIsRoutingPanelOpen(false);
             if (ignoreNextRouteMapClickRef.current) {
               ignoreNextRouteMapClickRef.current = false;
@@ -4231,6 +4346,7 @@ export default function MapPageClient() {
               return;
             }
             setWaypointMenu(null);
+            setActiveWaypointMenu(null);
             setIsBasemapPickerOpen(false);
             setIsTerrainPickerOpen(false);
             setIsHabitatPickerOpen(false);
@@ -4271,13 +4387,18 @@ export default function MapPageClient() {
                 setRouteAnchors((points) => [...points, [event.lngLat.lng, event.lngLat.lat]]);
               }
               setRouteInsertPreview(null);
+            } else if (!clickedSpeciesGrid && !hadOpenOverlay) {
+              createCustomWaypoint([event.lngLat.lng, event.lngLat.lat]);
             }
           }}
           onMoveStart={(event) => {
             setHoveredSpeciesGrid(null);
             setHabitatHover(null);
             setProtectedAreaHover(null);
-            if (event.originalEvent) setIsRoutingPanelOpen(false);
+            if (event.originalEvent) {
+              setIsRoutingPanelOpen(false);
+              setActiveWaypointMenu(null);
+            }
           }}
           onMouseMove={(event) => {
             const speciesGridFeature = !isRouting && !selectedSpeciesGrid
@@ -4828,6 +4949,25 @@ export default function MapPageClient() {
               </div>
             </Popup>
           )}
+          {customWaypoints.map((waypoint, index) => (
+            <CustomWaypointMarker
+              key={waypoint.id}
+              waypoint={waypoint}
+              index={index}
+              isSelected={activeWaypointMenu?.waypointId === waypoint.id}
+              language={language}
+              onSelect={(selectedWaypoint, anchorRect) => {
+                closeMapPanels();
+                setWaypointMenu(null);
+                setActiveWaypointMenu((current) => (
+                  current?.waypointId === selectedWaypoint.id
+                    ? null
+                    : { waypointId: selectedWaypoint.id, anchorRect }
+                ));
+              }}
+              onDragEnd={moveCustomWaypoint}
+            />
+          ))}
           <NavigationControl position="bottom-right" showCompass showZoom={false} visualizePitch />
           <LiveLocationControl
             language={language}
@@ -5740,6 +5880,30 @@ export default function MapPageClient() {
           </div>
         );
       })()}
+
+      <AnimatePresence>
+        {activeCustomWaypoint && activeWaypointMenu && (
+          <WaypointActionMenu
+            key={activeCustomWaypoint.id}
+            waypoint={activeCustomWaypoint}
+            anchorRect={activeWaypointMenu.anchorRect}
+            language={language}
+            coordinateSystem={coordinateSystem}
+            formattedCoordinates={formatMapCoordinates(
+              activeCustomWaypoint.coordinates[0],
+              activeCustomWaypoint.coordinates[1],
+              coordinateSystem,
+            )}
+            liveLocation={liveLocationCoordinates}
+            onCoordinateSystemChange={setCoordinateSystem}
+            onUpdate={updateCustomWaypoint}
+            onAddToRoute={addWaypointToRoute}
+            onZoomTo={zoomToWaypoint}
+            onDelete={deleteCustomWaypoint}
+            onClose={() => setActiveWaypointMenu(null)}
+          />
+        )}
+      </AnimatePresence>
 
       {locationError && (
         <div

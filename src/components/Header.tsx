@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import { useState, useEffect, useRef, useSyncExternalStore } from 'react';
-import { Menu, X, User, LogOut, Settings, Globe, Camera } from 'lucide-react';
+import { Menu, X, User, LogOut, Settings, Camera } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { motion } from 'framer-motion';
@@ -320,35 +320,26 @@ export default function Header({ isHomePage: propIsHomePage }: HeaderProps = {})
           </div>
 
           {user ? (
-            <div className="flex items-center gap-2 lg:gap-3">
-              <button 
-                onClick={() => setIsAccountOpen(true)}
-                className={`flex items-center gap-2 px-4 py-2 rounded-2xl border transition-all duration-500 cursor-pointer group ${isHeaderTransparent ? 'bg-white/10 border-white/20 hover:bg-white/20' : 'bg-slate-50 border-slate-100 hover:border-emerald-200 hover:bg-emerald-50/50'}`}
-              >
-                {user.user_metadata.avatar_url ? (
-                  <Image
-                    src={user.user_metadata.avatar_url}
-                    alt="User Avatar"
-                    width={24}
-                    height={24}
-                    unoptimized
-                    className="w-6 h-6 rounded-full"
-                  />
-                ) : (
-                  <User className={`w-4 h-4 ${isHeaderTransparent ? 'text-white/60' : 'text-slate-500'}`} />
-                )}
-                <span className={`text-sm font-bold transition-colors ${isHeaderTransparent ? 'text-white group-hover:text-white' : 'text-slate-700 group-hover:text-emerald-700'}`}>
-                  {user.user_metadata.full_name || user.email}
-                </span>
-              </button>
-              <button
-                onClick={handleLogout}
-                className="p-3 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all cursor-pointer"
-                title="Logout"
-              >
-                <LogOut className="w-5 h-5" />
-              </button>
-            </div>
+            <button 
+              onClick={() => setIsAccountOpen(true)}
+              className={`flex items-center gap-2 px-4 py-2 rounded-2xl border transition-all duration-500 cursor-pointer group ${isHeaderTransparent ? 'bg-white/10 border-white/20 hover:bg-white/20' : 'bg-slate-50 border-slate-100 hover:border-emerald-200 hover:bg-emerald-50/50'}`}
+            >
+              {user.user_metadata.avatar_url ? (
+                <Image
+                  src={user.user_metadata.avatar_url}
+                  alt="User Avatar"
+                  width={24}
+                  height={24}
+                  unoptimized
+                  className="w-6 h-6 rounded-full"
+                />
+              ) : (
+                <User className={`w-4 h-4 ${isHeaderTransparent ? 'text-white/60' : 'text-slate-500'}`} />
+              )}
+              <span className={`text-sm font-bold transition-colors ${isHeaderTransparent ? 'text-white group-hover:text-white' : 'text-slate-700 group-hover:text-emerald-700'}`}>
+                {user.user_metadata.full_name || user.email}
+              </span>
+            </button>
           ) : (
             <LoginButton isTransparent={isHeaderTransparent} />
           )}
@@ -370,43 +361,40 @@ export default function Header({ isHomePage: propIsHomePage }: HeaderProps = {})
             className="min-[1101px]:hidden absolute top-full left-0 right-0 mt-4 mx-4 md:mx-auto md:max-w-md p-6 bg-white rounded-3xl shadow-2xl border border-slate-100 animate-in fade-in slide-in-from-top-4 duration-300"
           >
           <div className="flex flex-col gap-6">
-            {/* Language Selection - Mobile */}
-            <div className="flex items-center justify-between px-2">
-              <div className="flex items-center gap-2 text-slate-400">
-                <Globe className="w-4 h-4" />
-                <span className="text-xs font-bold uppercase tracking-wider">Language</span>
-              </div>
-              <div className="flex p-1 bg-slate-50 rounded-xl border border-slate-100">
+            {/* 頂部功能列：物種 ID 與語言切換 */}
+            <div className="flex items-center justify-between gap-3">
+              {/* 行動端 AI 相片物種辨識按鈕（極簡玻璃質感） */}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  openAutoId('AI 相片物種辨識');
+                }}
+                className="group inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-100/65 hover:bg-emerald-50/75 backdrop-blur-md border border-slate-200/80 hover:border-emerald-200/80 ring-1 ring-inset ring-white/80 text-slate-700 hover:text-emerald-700 active:scale-[0.98] transition-all duration-200 cursor-pointer"
+                title={language === 'zh' ? 'AI 相片物種辨識' : 'AI Species Photo ID'}
+              >
+                <Camera className="w-4 h-4 text-emerald-600 shrink-0 transition-transform duration-200 group-hover:scale-105" />
+                <span className="text-xs font-extrabold tracking-wide whitespace-nowrap">
+                  {language === 'zh' ? '物種辨識' : 'Species ID'}
+                </span>
+              </button>
+
+              {/* Language Selection - Mobile */}
+              <div className="flex shrink-0 p-1 bg-slate-50 rounded-xl border border-slate-100">
                 <button
                   onClick={() => setLanguage('zh')}
-                  className={`px-4 py-1.5 text-xs font-black rounded-lg transition-all ${language === 'zh' ? 'bg-white text-emerald-600 shadow-sm ring-1 ring-slate-100' : 'text-slate-400'}`}
+                  className={`px-4 py-1.5 text-xs font-black rounded-lg transition-all cursor-pointer ${language === 'zh' ? 'bg-white text-emerald-600 shadow-sm ring-1 ring-slate-100' : 'text-slate-400'}`}
                 >
                   繁中
                 </button>
                 <button
                   onClick={() => setLanguage('en')}
-                  className={`px-4 py-1.5 text-xs font-black rounded-lg transition-all ${language === 'en' ? 'bg-white text-emerald-600 shadow-sm ring-1 ring-slate-100' : 'text-slate-400'}`}
+                  className={`px-4 py-1.5 text-xs font-black rounded-lg transition-all cursor-pointer ${language === 'en' ? 'bg-white text-emerald-600 shadow-sm ring-1 ring-slate-100' : 'text-slate-400'}`}
                 >
                   EN
                 </button>
               </div>
             </div>
-
-            {/* 行動端 AI 相片物種辨識按鈕 */}
-            <button
-              onClick={() => {
-                setIsMobileMenuOpen(false);
-                openAutoId('AI 相片物種辨識');
-              }}
-              className="w-full py-3 px-4 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-sm flex items-center justify-between border border-emerald-200/80 active:scale-[0.98] transition-all cursor-pointer"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="w-7 h-7 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
-                  <Camera className="w-4 h-4" />
-                </div>
-                <span>{language === 'zh' ? '物種 AI 相片辨識' : 'AI Species Photo ID'}</span>
-              </div>
-            </button>
 
             <div className="flex flex-col gap-2">
               {navLinks.map((link) => (

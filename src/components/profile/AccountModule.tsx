@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import { useState, useEffect } from 'react';
-import { User, Heart, Calendar, Clock, X, Settings, ShieldCheck, FileEdit, Send, Clock3 } from 'lucide-react';
+import { User, Heart, Calendar, Clock, X, Settings, ShieldCheck, FileEdit, Send, Clock3, LogOut } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
@@ -15,11 +15,16 @@ import CuratorApplicationModal from './CuratorApplicationModal';
 type TabType = 'profile' | 'bookmarks' | 'drafts';
 
 export default function AccountModule() {
-  const { user, profile, isLoading } = useAuth();
+  const { user, profile, isLoading, signOut } = useAuth();
   const { t, language } = useLanguage();
   const { isAccountOpen, setIsAccountOpen, openSpeciesIds } = useSpeciesPanel();
   const [activeTab, setActiveTab] = useState<TabType>('profile');
   const [isCuratorApplicationOpen, setIsCuratorApplicationOpen] = useState(false);
+
+  const handleLogout = async () => {
+    await signOut();
+    setIsAccountOpen(false);
+  };
 
   // 禁止背景捲動
   useEffect(() => {
@@ -256,6 +261,20 @@ export default function AccountModule() {
               {/* 底部預留空間 (防止被 Tab Bar 遮擋雖然它是 z-101，但為了捲動體驗) */}
               <div className={openSpeciesIds.length > 0 ? 'h-32' : 'h-10'} />
             </div>
+
+            {/* Footer - 登出按鈕 */}
+            {!isLoading && user && (
+              <div className="p-4 sm:p-6 bg-white border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="flex items-center justify-center gap-2 w-full py-3.5 text-sm text-red-600 font-bold bg-red-50/50 border border-red-100 rounded-2xl hover:bg-red-50 hover:border-red-200 active:scale-[0.99] transition-all cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4" />
+                  {t('auth.logout')}
+                </button>
+              </div>
+            )}
           </motion.div>
         </>
       )}
