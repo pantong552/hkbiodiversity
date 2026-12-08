@@ -1,0 +1,422 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createClient } from '@/utils/supabase/client';
+import {
+  computeEncodedTrackMetrics,
+  decodePolyline2D,
+  decodeTrackCoordinates,
+  encodeElevations,
+  encodePolyline2D,
+  type TrackCoordinate,
+  type TrackPoint2D,
+} from '@/utils/trackCodec';
+
+export type TrackSyncStatus = 'idle' | 'loading' | 'pending' | 'syncing' | 'synced' | 'error';
+
+export interface SyncableTrack {
+  id: string;
+  name: string;
+  enabled: boolean;
+  allowPrivateRoads: boolean;
+  profile: 'foot' | 'bike';
+  anchors: TrackPoint2D[];
+  routedAnchors: TrackPoint2D[];
+  coordinates: TrackCoordinate[];
+  busy: boolean;
+  error: string | null;
+  useOfflineRouting: boolean;
+  createdAt: number;
+}
+
+interface UserTrackRow {
+  id: string;
+  user_id: string;
+  name: string;
+  profile: 'foot' | 'bike';
+  allow_private_roads: boolean;
+  polyline: string;
+  elevations: string | null;
+  anchors_polyline: string;
+  distance_m: number;
+  elevation_gain_m: number | null;
+  point_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+const SYNC_DEBOUNCE_MS = 2500;
+const FOCUS_PULL_COOLDOWN_MS = 60_000;
+
+function trackToRow(track: SyncableTrack, userId: string): UserTrackRow {
+  const polyline = encodePolyline2D(track.coordinates);
+  const elevations = encodeElevations(track.coordinates);
+  const anchorsPolyline = encodePolyline2D(track.anchors);
+  const { distanceMeters, elevationGainMeters } = computeEncodedTrackMetrics(track.coordinates);
+  const createdIso = track.createdAt > 0
+    ? new Date(track.createdAt).toISOString()
+    : new Date().toISOString();
+
+  return {
+    id: track.id,
+    user_id: userId,
+    name: track.name,
+    profile: track.profile,
+    allow_private_roads: track.allowPrivateRoads,
+    polyline,
+    elevations,
+    anchors_polyline: anchorsPolyline,
+    distance_m: distanceMeters,
+    elevation_gain_m: elevationGainMeters,
+    point_count: track.coordinates.length,
+    created_at: createdIso,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+function rowToTrack(row: UserTrackRow): SyncableTrack {
+  const coordinates = decodeTrackCoordinates(row.polyline, row.elevations);
+  const anchors = decodePolyline2D(row.anchors_polyline);
+  const createdMs = Date.parse(row.created_at);
+
+  return {
+    id: row.id,
+    name: row.name || 'Route',
+    enabled: false,
+    allowPrivateRoads: Boolean(row.allow_private_roads),
+    profile: row.profile === 'bike' ? 'bike' : 'foot',
+    anchors,
+    // 將 routedAnchors 設為與 anchors 一致，確保即讀即用不觸發重新呼叫 routing service
+    routedAnchors: anchors,
+    coordinates,
+    busy: false,
+    error: null,
+    useOfflineRouting: false,
+    createdAt: Number.isFinite(createdMs) ? createdMs : Date.now(),
+  };
+}
+
+function getTrackSignature(track: SyncableTrack): string {
+  const polyline = encodePolyline2D(track.coordinates);
+  const elevations = encodeElevations(track.coordinates) ?? '';
+  const anchorsPolyline = encodePolyline2D(track.anchors);
+  return JSON.stringify([
+    track.name,
+    track.profile,
+    track.allowPrivateRoads,
+    polyline,
+    elevations,
+    anchorsPolyline,
+    track.createdAt,
+  ]);
+}
+
+function isPersistableTrack(track: SyncableTrack): boolean {
+  return !track.busy && track.coordinates.length > 1;
+}
+
+export function useTrackSync({
+  userId,
+  routes,
+  setRoutes,
+  setActiveRouteId,
+}: {
+  userId: string | null;
+  routes: SyncableTrack[];
+  setRoutes: React.Dispatch<React.SetStateAction<SyncableTrack[]>>;
+  setActiveRouteId: React.Dispatch<React.SetStateAction<string>>;
+}) {
+  const [supabase] = useState(() => createClient());
+  const [syncStatus, setSyncStatus] = useState<TrackSyncStatus>('idle');
+  const [syncError, setSyncError] = useState<string | null>(null);
+
+  const hydratedUserIdRef = useRef<string | null>(null);
+  const routesRef = useRef<SyncableTrack[]>(routes);
+  const lastSyncedMapRef = useRef<Map<string, string>>(new Map());
+  const debounceTimerRef = useRef<number | null>(null);
+  const isSyncingRef = useRef(false);
+  const queuedResyncRef = useRef(false);
+  const lastPulledAtRef = useRef(0);
+
+  useEffect(() => {
+    routesRef.current = routes;
+  }, [routes]);
+
+  const computeDiff = useCallback((currentRoutes: SyncableTrack[]) => {
+    const syncedMap = lastSyncedMapRef.current;
+    const persistableIds = new Set<string>();
+    const toUpsert: SyncableTrack[] = [];
+
+    for (const track of currentRoutes) {
+      if (!isPersistableTrack(track)) continue;
+      persistableIds.add(track.id);
+      const signature = getTrackSignature(track);
+      if (syncedMap.get(track.id) !== signature) {
+        toUpsert.push(track);
+      }
+    }
+
+    const toDeleteIds: string[] = [];
+    for (const syncedId of syncedMap.keys()) {
+      const stillExistsInState = currentRoutes.some((route) => route.id === syncedId);
+      const isCurrentlyBusy = currentRoutes.some((route) => route.id === syncedId && route.busy);
+      if (!stillExistsInState || (!persistableIds.has(syncedId) && !isCurrentlyBusy)) {
+        toDeleteIds.push(syncedId);
+      }
+    }
+
+    return { toUpsert, toDeleteIds };
+  }, []);
+
+  const flushSync = useCallback(async () => {
+    if (!userId || hydratedUserIdRef.current !== userId) return;
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+
+    const { toUpsert, toDeleteIds } = computeDiff(routesRef.current);
+    if (toUpsert.length === 0 && toDeleteIds.length === 0) {
+      setSyncStatus((curr) => (curr === 'pending' ? 'synced' : curr));
+      return;
+    }
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setSyncStatus('pending');
+      return;
+    }
+
+    if (isSyncingRef.current) {
+      queuedResyncRef.current = true;
+      return;
+    }
+
+    isSyncingRef.current = true;
+    queuedResyncRef.current = false;
+    setSyncStatus('syncing');
+    setSyncError(null);
+
+    try {
+      if (toUpsert.length > 0) {
+        const rows = toUpsert.map((track) => trackToRow(track, userId));
+        const { error: upsertError } = await supabase
+          .from('user_tracks')
+          .upsert(rows, { onConflict: 'user_id,id' });
+        if (upsertError) throw upsertError;
+      }
+
+      if (toDeleteIds.length > 0) {
+        const { error: deleteError } = await supabase
+          .from('user_tracks')
+          .delete()
+          .eq('user_id', userId)
+          .in('id', toDeleteIds);
+        if (deleteError) throw deleteError;
+      }
+
+      const nextSyncedMap = new Map(lastSyncedMapRef.current);
+      for (const track of toUpsert) {
+        nextSyncedMap.set(track.id, getTrackSignature(track));
+      }
+      for (const id of toDeleteIds) {
+        nextSyncedMap.delete(id);
+      }
+      lastSyncedMapRef.current = nextSyncedMap;
+      setSyncStatus('synced');
+    } catch (error) {
+      console.error('Failed to sync tracks to Supabase:', error);
+      setSyncError(error instanceof Error ? error.message : 'Track sync failed');
+      setSyncStatus('error');
+    } finally {
+      isSyncingRef.current = false;
+      if (queuedResyncRef.current) {
+        queuedResyncRef.current = false;
+        void flushSync();
+      }
+    }
+  }, [computeDiff, supabase, userId]);
+
+  const scheduleSync = useCallback(() => {
+    if (!userId || hydratedUserIdRef.current !== userId) return;
+    const { toUpsert, toDeleteIds } = computeDiff(routesRef.current);
+    if (toUpsert.length === 0 && toDeleteIds.length === 0) return;
+
+    setSyncStatus('pending');
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+    }
+    debounceTimerRef.current = window.setTimeout(() => {
+      debounceTimerRef.current = null;
+      void flushSync();
+    }, SYNC_DEBOUNCE_MS);
+  }, [computeDiff, flushSync, userId]);
+
+  const pullFromCloud = useCallback(async (mergeLocal: boolean) => {
+    if (!userId) return;
+    setSyncStatus('loading');
+    setSyncError(null);
+
+    try {
+      const { data, error } = await supabase
+        .from('user_tracks')
+        .select('id, user_id, name, profile, allow_private_roads, polyline, elevations, anchors_polyline, distance_m, elevation_gain_m, point_count, created_at, updated_at')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: true });
+
+      if (error) throw error;
+
+      const remoteTracks = (data as UserTrackRow[] | null)?.map(rowToTrack) ?? [];
+      const syncedMap = new Map<string, string>();
+      for (const track of remoteTracks) {
+        syncedMap.set(track.id, getTrackSignature(track));
+      }
+      lastSyncedMapRef.current = syncedMap;
+      lastPulledAtRef.current = Date.now();
+      hydratedUserIdRef.current = userId;
+
+      if (remoteTracks.length > 0) {
+        if (mergeLocal) {
+          const remoteIds = new Set(remoteTracks.map((track) => track.id));
+          const localOnly = routesRef.current.filter(
+            (track) => isPersistableTrack(track) && !remoteIds.has(track.id),
+          );
+          const merged = [...remoteTracks, ...localOnly];
+          routesRef.current = merged;
+          setRoutes(merged);
+          setActiveRouteId(merged[0].id);
+
+          if (localOnly.length > 0) {
+            setSyncStatus('pending');
+            if (debounceTimerRef.current !== null) {
+              window.clearTimeout(debounceTimerRef.current);
+            }
+            debounceTimerRef.current = window.setTimeout(() => {
+              debounceTimerRef.current = null;
+              void flushSync();
+            }, 800);
+          } else {
+            setSyncStatus('synced');
+          }
+        } else {
+          routesRef.current = remoteTracks;
+          setRoutes(remoteTracks);
+          setActiveRouteId((currentId) => (
+            remoteTracks.some((track) => track.id === currentId) ? currentId : remoteTracks[0].id
+          ));
+          setSyncStatus('synced');
+        }
+      } else {
+        // 雲端尚無資料，保留目前狀態；若本地已有完成路線則排程上傳
+        const hasLocalTracks = routesRef.current.some(isPersistableTrack);
+        if (hasLocalTracks) {
+          scheduleSync();
+        } else {
+          setSyncStatus('synced');
+        }
+      }
+    } catch (error) {
+      console.error('Failed to load tracks from Supabase:', error);
+      setSyncError(error instanceof Error ? error.message : 'Unable to load cloud tracks');
+      setSyncStatus('error');
+    }
+  }, [flushSync, scheduleSync, setActiveRouteId, setRoutes, supabase, userId]);
+
+  // 登入時自動從 Supabase 拉取已儲存的路線
+  useEffect(() => {
+    if (!userId) {
+      hydratedUserIdRef.current = null;
+      lastSyncedMapRef.current = new Map();
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      setSyncStatus('idle');
+      return;
+    }
+
+    if (hydratedUserIdRef.current === userId) return;
+    void pullFromCloud(true);
+  }, [pullFromCloud, userId]);
+
+  // 路線變更且非計算中時，自動啟動防抖同步
+  useEffect(() => {
+    if (!userId || hydratedUserIdRef.current !== userId) return;
+    scheduleSync();
+  }, [routes, scheduleSync, userId]);
+
+  // 切出分頁/關閉時 flush；切回前景超過 60s 自動拉取跨裝置更新；恢復連線補傳
+  useEffect(() => {
+    if (!userId) return;
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        if (debounceTimerRef.current !== null) {
+          void flushSync();
+        }
+        return;
+      }
+
+      if (document.visibilityState === 'visible') {
+        const { toUpsert, toDeleteIds } = computeDiff(routesRef.current);
+        const hasPendingChanges = toUpsert.length > 0 || toDeleteIds.length > 0;
+        if (hasPendingChanges) {
+          void flushSync();
+        } else if (
+          hydratedUserIdRef.current === userId
+          && Date.now() - lastPulledAtRef.current >= FOCUS_PULL_COOLDOWN_MS
+        ) {
+          void pullFromCloud(false);
+        }
+      }
+    };
+
+    const handlePageHide = () => {
+      if (debounceTimerRef.current !== null) {
+        void flushSync();
+      }
+    };
+
+    const handleOnline = () => {
+      const { toUpsert, toDeleteIds } = computeDiff(routesRef.current);
+      if (toUpsert.length > 0 || toDeleteIds.length > 0) {
+        void flushSync();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('online', handleOnline);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [computeDiff, flushSync, pullFromCloud, userId]);
+
+  useEffect(() => () => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+    }
+  }, []);
+
+  const syncNow = useCallback(() => {
+    if (!userId) return;
+    if (hydratedUserIdRef.current !== userId) {
+      void pullFromCloud(true);
+      return;
+    }
+    const { toUpsert, toDeleteIds } = computeDiff(routesRef.current);
+    if (toUpsert.length > 0 || toDeleteIds.length > 0) {
+      void flushSync();
+    } else {
+      void pullFromCloud(false);
+    }
+  }, [computeDiff, flushSync, pullFromCloud, userId]);
+
+  return {
+    syncStatus,
+    syncError,
+    syncNow,
+    flushSync,
+  };
+}

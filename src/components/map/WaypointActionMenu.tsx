@@ -129,7 +129,7 @@ export default function WaypointActionMenu({
   useLayoutEffect(() => {
     const updatePosition = () => {
       const menuElement = menuRef.current;
-      const menuWidth = menuElement?.offsetWidth || 288;
+      const menuWidth = menuElement?.offsetWidth || 196;
       const menuHeight = menuElement?.offsetHeight || 340;
       const margin = 12;
       const gap = 12;
@@ -208,10 +208,10 @@ export default function WaypointActionMenu({
       }}
       onClick={(event) => event.stopPropagation()}
       onContextMenu={(event) => event.preventDefault()}
-      className="w-[min(18.5rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-2xl shadow-slate-900/20 ring-1 ring-white/80 backdrop-blur-xl"
+      className="w-[min(12.25rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-2xl shadow-slate-900/20 ring-1 ring-white/80 backdrop-blur-xl"
     >
       {/* 頂部資訊區塊 */}
-      <div className="border-b border-slate-100 bg-slate-50/75 px-3.5 pb-3 pt-3">
+      <div className="border-b border-slate-100 bg-slate-50/75 px-2.5 pb-2.5 pt-2.5">
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <span
@@ -252,16 +252,16 @@ export default function WaypointActionMenu({
         )}
 
         {/* 座標資訊列（支援切換 WGS84 / HK1980） */}
-        <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-2.5 py-1.5">
-          <span className="min-w-0 truncate font-mono text-[11px] font-medium text-slate-700">
+        <div className="mt-2 flex items-center justify-between gap-1 rounded-xl border border-slate-200/80 bg-white px-2 py-1">
+          <span className="min-w-0 truncate font-mono text-[10px] font-medium text-slate-700">
             {formattedCoordinates}
           </span>
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center">
             <button
               type="button"
               onClick={() => onCoordinateSystemChange(coordinateSystem === 'wgs84' ? 'hk1980' : 'wgs84')}
               title={language === 'zh' ? '切換座標系統' : 'Switch coordinate system'}
-              className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 transition hover:bg-slate-200 hover:text-slate-900"
+              className="rounded bg-slate-100 px-1 py-0.5 text-[9px] font-bold text-slate-600 transition hover:bg-slate-200 hover:text-slate-900"
             >
               {coordinateSystem === 'wgs84' ? 'WGS84' : 'HK1980'}
             </button>
@@ -270,40 +270,35 @@ export default function WaypointActionMenu({
 
         {/* 若有即時 GPS，顯示距離與方位 */}
         {distanceInfo && (
-          <div className="mt-1.5 flex items-center gap-1.5 px-0.5 text-[11px] font-semibold text-emerald-700">
-            <Compass className="h-3.5 w-3.5 shrink-0" />
-            <span>
-              {language === 'zh' ? '距目前位置' : 'From your location'}{' '}
+          <div className="mt-1.5 flex items-center gap-1 px-0.5 text-[10px] font-semibold text-emerald-700">
+            <Compass className="h-3 w-3 shrink-0" />
+            <span className="truncate">
               {formatDistance(distanceInfo.distanceMeters)} · {distanceInfo.compassLabel} {distanceInfo.bearingDegrees}°
             </span>
           </div>
         )}
 
         {/* 快速色票切換 */}
-        <div className="mt-2.5 flex items-center justify-between gap-1.5">
-          <span className="text-[11px] font-semibold text-slate-500">
-            {language === 'zh' ? '標記顏色' : 'Marker color'}
-          </span>
-          <div className="flex items-center gap-1.5">
-            {WAYPOINT_COLOR_PRESETS.map((preset) => {
-              const active = waypoint.color.toLowerCase() === preset.hex.toLowerCase();
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  aria-label={language === 'zh' ? `切換為${preset.zh}` : `Switch to ${preset.en}`}
-                  aria-pressed={active}
-                  onClick={() => onUpdate(waypoint.id, { color: preset.hex })}
-                  className={`flex h-5 w-5 items-center justify-center rounded-full transition-transform hover:scale-110 ${
-                    active ? 'ring-2 ring-slate-900 ring-offset-1' : 'ring-1 ring-black/10'
-                  }`}
-                  style={{ backgroundColor: preset.hex }}
-                >
-                  {active && <Check className="h-3 w-3 text-white" strokeWidth={3} />}
-                </button>
-              );
-            })}
-          </div>
+        <div className="mt-2 flex items-center justify-between gap-1 px-0.5">
+          {WAYPOINT_COLOR_PRESETS.map((preset) => {
+            const active = waypoint.color.toLowerCase() === preset.hex.toLowerCase();
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                aria-label={language === 'zh' ? `切換為${preset.zh}` : `Switch to ${preset.en}`}
+                title={language === 'zh' ? preset.zh : preset.en}
+                aria-pressed={active}
+                onClick={() => onUpdate(waypoint.id, { color: preset.hex })}
+                className={`flex h-[18px] w-[18px] items-center justify-center rounded-full transition-transform hover:scale-110 ${
+                  active ? 'ring-2 ring-slate-900 ring-offset-1' : 'ring-1 ring-black/10'
+                }`}
+                style={{ backgroundColor: preset.hex }}
+              >
+                {active && <Check className="h-2.5 w-2.5 text-white" strokeWidth={3} />}
+              </button>
+            );
+          })}
         </div>
       </div>
 

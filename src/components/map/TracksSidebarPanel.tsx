@@ -4,8 +4,12 @@ import { useRef, useState } from 'react';
 import {
   Bike,
   Check,
+  Clock,
+  Cloud,
+  CloudOff,
   Download,
   Footprints,
+  LoaderCircle,
   Mountain,
   Pencil,
   Play,
@@ -16,6 +20,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import type { TrackSyncStatus } from '@/hooks/useTrackSync';
 
 export interface TrackSummaryItem {
   id: string;
@@ -25,6 +30,7 @@ export interface TrackSummaryItem {
   profile: 'foot' | 'bike';
   anchorCount: number;
   coordinates: ([number, number] | [number, number, number])[];
+  createdAt: number;
 }
 
 interface TracksSidebarPanelProps {
@@ -32,6 +38,9 @@ interface TracksSidebarPanelProps {
   tracks: TrackSummaryItem[];
   activeTrackId: string;
   language: 'zh' | 'en';
+  syncStatus: TrackSyncStatus;
+  syncError: string | null;
+  onSyncNow: () => void;
   onClose: () => void;
   onSelectTrack: (id: string) => void;
   onFocusTrack: (coordinates: ([number, number] | [number, number, number])[]) => void;
@@ -39,8 +48,16 @@ interface TracksSidebarPanelProps {
   onAddTrack: () => void;
   onRenameTrack: (id: string, name: string) => void;
   onDeleteTrack: (id: string) => void;
-  onExportTrackGpx: (coordinates: ([number, number] | [number, number, number])[]) => void;
-  onImportGpxTrack: (name: string, coordinates: ([number, number] | [number, number, number])[]) => void;
+  onExportTrackGpx: (
+    coordinates: ([number, number] | [number, number, number])[],
+    name?: string,
+    createdAt?: number,
+  ) => void;
+  onImportGpxTrack: (
+    name: string,
+    coordinates: ([number, number] | [number, number, number])[],
+    createdAt?: number,
+  ) => void;
 }
 
 function haversineMeters(a: [number, number], b: [number, number]): number {
@@ -80,9 +97,21 @@ function formatDistance(meters: number): string {
   return `${(meters / 1000).toFixed(2)} km`;
 }
 
+function formatCreatedAt(timestamp: number): string {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return '';
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  const hh = String(date.getHours()).padStart(2, '0');
+  const min = String(date.getMinutes()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
+}
+
 function parseGpxTrack(xmlText: string, fallbackName: string): {
   name: string;
   coordinates: ([number, number] | [number, number, number])[];
+  createdAt?: number;
 } | null {
   const parser = new DOMParser();
   const doc = parser.parseFromString(xmlText, 'application/xml');
@@ -90,6 +119,8 @@ function parseGpxTrack(xmlText: string, fallbackName: string): {
 
   const trackName = doc.querySelector('trk > name, rte > name, metadata > name')?.textContent?.trim()
     || fallbackName;
+  const timeText = doc.querySelector('metadata > time, trk > time, trkpt > time, rtept > time')?.textContent?.trim();
+  const parsedTime = timeText ? Date.parse(timeText) : Number.NaN;
 
   const pointNodes = Array.from(doc.querySelectorAll('trkpt, rtept'));
   const coordinates: ([number, number] | [number, number, number])[] = [];
@@ -108,7 +139,11 @@ function parseGpxTrack(xmlText: string, fallbackName: string): {
   }
 
   if (coordinates.length < 2) return null;
-  return { name: trackName, coordinates };
+  return {
+    name: trackName,
+    coordinates,
+    createdAt: Number.isFinite(parsedTime) ? parsedTime : undefined,
+  };
 }
 
 export default function TracksSidebarPanel({
@@ -116,6 +151,9 @@ export default function TracksSidebarPanel({
   tracks,
   activeTrackId,
   language,
+  syncStatus,
+  syncError,
+  onSyncNow,
   onClose,
   onSelectTrack,
   onFocusTrack,
@@ -148,7 +186,7 @@ export default function TracksSidebarPanel({
         );
         return;
       }
-      onImportGpxTrack(parsed.name, parsed.coordinates);
+      onImportGpxTrack(parsed.name, parsed.coordinates, parsed.createdAt);
     } catch {
       setImportError(
         language === 'zh'
@@ -205,6 +243,46 @@ export default function TracksSidebarPanel({
                 <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold tabular-nums text-emerald-700">
                   {tracks.length}
                 </span>
+                {syncStatus !== 'idle' && (
+                  <button
+                    type="button"
+                    onClick={onSyncNow}
+                    disabled={syncStatus === 'syncing' || syncStatus === 'loading'}
+                    title={
+                      syncError
+                        ? `${language === 'zh' ? '同步失敗，點擊重試：' : 'Sync failed, click to retry: '}${syncError}`
+                        : syncStatus === 'pending'
+                          ? (language === 'zh' ? '有待同步的路線，點擊立即同步' : 'Pending track changes — click to sync now')
+                          : (language === 'zh' ? '已與雲端同步，點擊重新整理' : 'Synced with cloud — click to refresh')
+                    }
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold transition disabled:cursor-wait ${
+                      syncStatus === 'error'
+                        ? 'bg-red-50 text-red-600 ring-1 ring-red-200 hover:bg-red-100'
+                        : syncStatus === 'pending'
+                          ? 'bg-amber-50 text-amber-700 ring-1 ring-amber-200 hover:bg-amber-100'
+                          : syncStatus === 'syncing' || syncStatus === 'loading'
+                            ? 'bg-sky-50 text-sky-700 ring-1 ring-sky-200'
+                            : 'bg-slate-100 text-slate-500 hover:bg-emerald-50 hover:text-emerald-700'
+                    }`}
+                  >
+                    {syncStatus === 'syncing' || syncStatus === 'loading' ? (
+                      <LoaderCircle className="h-3 w-3 animate-spin" aria-hidden="true" />
+                    ) : syncStatus === 'error' ? (
+                      <CloudOff className="h-3 w-3" aria-hidden="true" />
+                    ) : (
+                      <Cloud className="h-3 w-3" aria-hidden="true" />
+                    )}
+                    <span>
+                      {syncStatus === 'syncing' || syncStatus === 'loading'
+                        ? (language === 'zh' ? '同步中' : 'Syncing')
+                        : syncStatus === 'pending'
+                          ? (language === 'zh' ? '待同步' : 'Pending')
+                          : syncStatus === 'error'
+                            ? (language === 'zh' ? '重試' : 'Retry')
+                            : (language === 'zh' ? '已同步' : 'Synced')}
+                    </span>
+                  </button>
+                )}
               </div>
               <span
                 className="mt-1.5 block h-0.5 w-16 rounded-full bg-gradient-to-r from-emerald-600 via-emerald-400/60 to-transparent"
@@ -362,6 +440,12 @@ export default function TracksSidebarPanel({
                           ? (language === 'zh' ? `${track.coordinates.length} 個軌跡點` : `${track.coordinates.length} pts`)
                           : (language === 'zh' ? '0 個點' : '0 pts')}
                     </span>
+                    {track.createdAt > 0 && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-medium tabular-nums text-slate-400">
+                        <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        {formatCreatedAt(track.createdAt)}
+                      </span>
+                    )}
                   </div>
 
                   {/* 卡片動作列 */}
@@ -392,7 +476,7 @@ export default function TracksSidebarPanel({
                       <button
                         type="button"
                         disabled={!hasGeometry}
-                        onClick={() => onExportTrackGpx(track.coordinates)}
+                        onClick={() => onExportTrackGpx(track.coordinates, track.name, track.createdAt)}
                         className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-35"
                       >
                         <Download className="h-3.5 w-3.5" />

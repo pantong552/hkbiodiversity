@@ -41,6 +41,7 @@ import Link from 'next/link';
 import CustomDropdown from '@/components/ui/CustomDropdown';
 import useOfflineRouting from '@/hooks/useOfflineRouting';
 import { useWaypointSync } from '@/hooks/useWaypointSync';
+import { useTrackSync } from '@/hooks/useTrackSync';
 import { Bug, Building2, Calendar, Camera, Check, ChevronDown, ChevronLeft, ChevronUp, CircleAlert, Eye, EyeOff, ExternalLink, Info, Layers, Leaf, LoaderCircle, Lock, Map as MapIcon, MapPin, Mountain, Plus, RefreshCw, Route as RouteIcon, Search, Download, Sparkles, Trash2, X } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
@@ -758,6 +759,7 @@ type PlannedRoute = {
   busy: boolean;
   error: string | null;
   useOfflineRouting: boolean;
+  createdAt: number;
 };
 const CUSTOM_WAYPOINTS_STORAGE_KEY = 'hk-biodiversity-map-waypoints-v1';
 const INACTIVE_ROUTE_COLORS = ['#059669', '#7c3aed', '#ea580c', '#0891b2'];
@@ -1350,11 +1352,16 @@ function RouteElevationPanel({
   );
 }
 
-function downloadRouteGpx(points: RouteCoordinate[]) {
+function downloadRouteGpx(points: RouteCoordinate[], name = 'HK Biodiversity route', createdAt?: number) {
+  const escapedName = name
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  const timeIso = new Date(createdAt && createdAt > 0 ? createdAt : Date.now()).toISOString();
   const trackpoints = points.map(([lon, lat, elevation]) => (
     `<trkpt lat="${lat}" lon="${lon}">${elevation === undefined ? '' : `<ele>${elevation.toFixed(1)}</ele>`}</trkpt>`
   )).join('');
-  const xml = `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="HK Biodiversity" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>HK Biodiversity route</name><trkseg>${trackpoints}</trkseg></trk></gpx>`;
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="HK Biodiversity" xmlns="http://www.topografix.com/GPX/1/1"><metadata><time>${timeIso}</time></metadata><trk><name>${escapedName}</name><trkseg>${trackpoints}</trkseg></trk></gpx>`;
   const url = URL.createObjectURL(new Blob([xml], { type: 'application/gpx+xml' }));
   const link = document.createElement('a');
   link.href = url;
@@ -2459,12 +2466,24 @@ export default function MapPageClient() {
     setAreLocationSuggestionsOpen(false);
     setActiveWaypointMenu(null);
   };
-  const [routes, setRoutes] = useState<PlannedRoute[]>([{
+  const [routes, setRoutes] = useState<PlannedRoute[]>(() => [{
     id: 'route-1', name: 'Route 1', enabled: false, allowPrivateRoads: false,
     profile: 'foot', anchors: [], routedAnchors: [], coordinates: [], busy: false, error: null,
-    useOfflineRouting: false,
+    useOfflineRouting: false, createdAt: Date.now(),
   }]);
   const [activeRouteId, setActiveRouteId] = useState('route-1');
+  const {
+    syncStatus: trackSyncStatus,
+    syncError: trackSyncError,
+    syncNow: syncTracksNow,
+    flushSync: flushTrackSync,
+  } = useTrackSync({
+    userId: user?.id ?? null,
+    routes,
+    setRoutes,
+    setActiveRouteId,
+  });
+  const lastRoutedConfigByRouteRef = useRef<globalThis.Map<string, string>>(new globalThis.Map());
   const activeRoute = routes.find((route) => route.id === activeRouteId) ?? routes[0];
   const isRouting = activeRoute.enabled;
   const allowPrivateRoads = activeRoute.allowPrivateRoads;
@@ -2585,7 +2604,14 @@ export default function MapPageClient() {
 
   const toggleTrackRouting = useCallback((routeId: string) => {
     if (routeId === activeRouteId) {
+      const wasEnabled = isRouting;
       setIsRouting((active) => !active);
+      if (wasEnabled) {
+        // 停止繪製時立即將已完成的路線同步至 Supabase
+        window.setTimeout(() => {
+          void flushTrackSync();
+        }, 0);
+      }
       return;
     }
     setActiveRouteId(routeId);
@@ -2595,7 +2621,7 @@ export default function MapPageClient() {
     setRouteInsertPreview(null);
     setRouteProfileHover(null);
     setWaypointMenu(null);
-  }, [activeRouteId, setIsRouting]);
+  }, [activeRouteId, flushTrackSync, isRouting, setIsRouting]);
 
   const focusTrackBounds = useCallback((coordinates: RouteCoordinate[]) => {
     const map = mapRef.current?.getMap();
@@ -2619,7 +2645,7 @@ export default function MapPageClient() {
     );
   }, []);
 
-  const importGpxTrack = useCallback((name: string, coordinates: RouteCoordinate[]) => {
+  const importGpxTrack = useCallback((name: string, coordinates: RouteCoordinate[], createdAt?: number) => {
     const newId = `track-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const importedRoute: PlannedRoute = {
       id: newId,
@@ -2633,6 +2659,7 @@ export default function MapPageClient() {
       coordinates,
       busy: false,
       error: null,
+      createdAt: createdAt && createdAt > 0 ? createdAt : Date.now(),
     };
     setRoutes((currentRoutes) => [...currentRoutes, importedRoute]);
     setActiveRouteId(newId);
@@ -3400,7 +3427,7 @@ export default function MapPageClient() {
   const addRoute = () => {
     const nextRouteNumber = routes.length + 1;
     const newRoute: PlannedRoute = {
-      id: `route-${nextRouteNumber}`,
+      id: `route-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name: language === 'zh' ? `路線 ${nextRouteNumber}` : `Route ${nextRouteNumber}`,
       enabled: true,
       allowPrivateRoads: false,
@@ -3411,6 +3438,7 @@ export default function MapPageClient() {
       coordinates: [],
       busy: false,
       error: null,
+      createdAt: Date.now(),
     };
     setRoutes((currentRoutes) => [...currentRoutes, newRoute]);
     setActiveRouteId(newRoute.id);
@@ -3427,6 +3455,7 @@ export default function MapPageClient() {
         coordinates: [],
         busy: false,
         error: null,
+        createdAt: Date.now(),
       } : route));
       setRouteInsertPreview(null);
       setRouteProfileHover(null);
@@ -3457,23 +3486,40 @@ export default function MapPageClient() {
     }
 
     const requestId = ++routeRequestId.current;
-    if (routeAnchors.length < 2) {
-      queueMicrotask(() => {
-        if (routeRequestId.current === requestId) {
-          setRoutedAnchors([]);
-          setRouteCoordinates([]);
-          setRouteBusy(false);
-          setRouteError(null);
-        }
-      });
-      return;
-    }
     if (!isRouting) {
       queueMicrotask(() => {
         if (routeRequestId.current === requestId) setRouteBusy(false);
       });
       return;
     }
+    if (routeAnchors.length < 2) {
+      queueMicrotask(() => {
+        if (routeRequestId.current === requestId) {
+          if (routedAnchors.length > 0 || routeAnchors.length > 0) {
+            setRoutedAnchors([]);
+            setRouteCoordinates([]);
+          }
+          setRouteBusy(false);
+          setRouteError(null);
+        }
+      });
+      return;
+    }
+    const routingConfigKey = `${routeProfile}:${allowPrivateRoads}:${activeRoute.useOfflineRouting}`;
+    const lastConfigKey = lastRoutedConfigByRouteRef.current.get(activeRouteId);
+    if (
+      routeCoordinates.length > 1
+      && haveSameRoutePoints(routeAnchors, routedAnchors)
+      && (lastConfigKey === undefined || lastConfigKey === routingConfigKey)
+    ) {
+      // 已具備對應途經點的完整軌跡（例如從 Supabase 載入），即讀即用不重打尋路服務
+      lastRoutedConfigByRouteRef.current.set(activeRouteId, routingConfigKey);
+      queueMicrotask(() => {
+        if (routeRequestId.current === requestId) setRouteBusy(false);
+      });
+      return;
+    }
+    lastRoutedConfigByRouteRef.current.set(activeRouteId, routingConfigKey);
     const activeRequestId = routeRequestId.current;
     queueMicrotask(() => {
       if (routeRequestId.current === activeRequestId) {
@@ -5691,9 +5737,13 @@ export default function MapPageClient() {
             profile: route.profile,
             anchorCount: route.anchors.length,
             coordinates: route.coordinates,
+            createdAt: route.createdAt,
           }))}
           activeTrackId={activeRouteId}
           language={language}
+          syncStatus={trackSyncStatus}
+          syncError={trackSyncError}
+          onSyncNow={syncTracksNow}
           onClose={() => setActiveSidebarPanel(null)}
           onSelectTrack={(id) => {
             setActiveRouteId(id);
@@ -6754,7 +6804,7 @@ export default function MapPageClient() {
                 )}
                 <p className="px-1 py-2 text-xs text-slate-600">{routeBusy ? (language === 'zh' ? '正在尋找路線…' : 'Finding route…') : (language === 'zh' ? `點擊地圖新增途經點（${routeAnchors.length}）` : `Click map to add waypoint (${routeAnchors.length})`)}</p>
                 {routeError && <p role="alert" className="mb-2 rounded-lg bg-red-50 px-2 py-1.5 text-xs text-red-700">{language === 'zh' ? '尋路失敗：' : 'Routing failed: '}{getRouteErrorMessage(routeError, language)}</p>}
-                <div className="flex gap-2"><button type="button" disabled={!routeCoordinates.length} onClick={() => downloadRouteGpx(routeCoordinates)} className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-slate-800 px-2 py-2 text-xs font-bold text-white disabled:opacity-40"><Download className="h-3.5 w-3.5" />GPX</button><button type="button" disabled={!routeAnchors.length} onClick={() => { setRouteAnchors([]); setRouteCoordinates([]); }} className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-200 px-2 py-2 text-xs font-bold text-slate-700 disabled:opacity-40"><Trash2 className="h-3.5 w-3.5" />{language === 'zh' ? '清除' : 'Clear'}</button></div>
+                <div className="flex gap-2"><button type="button" disabled={!routeCoordinates.length} onClick={() => downloadRouteGpx(routeCoordinates, activeRoute.name, activeRoute.createdAt)} className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-slate-800 px-2 py-2 text-xs font-bold text-white disabled:opacity-40"><Download className="h-3.5 w-3.5" />GPX</button><button type="button" disabled={!routeAnchors.length} onClick={() => { setRouteAnchors([]); setRouteCoordinates([]); }} className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-200 px-2 py-2 text-xs font-bold text-slate-700 disabled:opacity-40"><Trash2 className="h-3.5 w-3.5" />{language === 'zh' ? '清除' : 'Clear'}</button></div>
               </>}
             </motion.section>}
           </AnimatePresence>
