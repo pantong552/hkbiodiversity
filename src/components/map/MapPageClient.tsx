@@ -40,6 +40,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import CustomDropdown from '@/components/ui/CustomDropdown';
 import useOfflineRouting from '@/hooks/useOfflineRouting';
+import { useWaypointSync } from '@/hooks/useWaypointSync';
 import { Bug, Building2, Calendar, Camera, Check, ChevronDown, ChevronLeft, ChevronUp, CircleAlert, Eye, EyeOff, ExternalLink, Info, Layers, Leaf, LoaderCircle, Lock, Map as MapIcon, MapPin, Mountain, Plus, RefreshCw, Route as RouteIcon, Search, Download, Sparkles, Trash2, X } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
@@ -2130,7 +2131,7 @@ function ThreeDModeControl({ language, isEnabled, onToggle }: ThreeDModeControlP
 
 export default function MapPageClient() {
   const { language } = useLanguage();
-  const { isAuthorized, isLoading: isAuthLoading, openAuthReminder, profile } = useAuth();
+  const { user, isAuthorized, isLoading: isAuthLoading, openAuthReminder, profile } = useAuth();
   const isAdmin = profile?.role === 'admin';
   const prefersReducedMotion = useReducedMotion();
   const offlineRouting = useOfflineRouting();
@@ -2499,50 +2500,20 @@ export default function MapPageClient() {
   const [routeInsertPreview, setRouteInsertPreview] = useState<{ point: RoutePoint; index: number } | null>(null);
   const [routeProfileHover, setRouteProfileHover] = useState<{ coordinate: RoutePoint; distance: number; elevation: number } | null>(null);
   const [waypointMenu, setWaypointMenu] = useState<WaypointMenuState | null>(null);
-  const [customWaypoints, setCustomWaypoints] = useState<CustomWaypoint[]>([]);
+  const {
+    waypoints: customWaypoints,
+    setWaypoints: setCustomWaypoints,
+    syncStatus: waypointSyncStatus,
+    syncError: waypointSyncError,
+    syncNow: syncWaypointsNow,
+  } = useWaypointSync({
+    userId: user?.id ?? null,
+    storageKey: CUSTOM_WAYPOINTS_STORAGE_KEY,
+  });
   const [activeWaypointMenu, setActiveWaypointMenu] = useState<{
     waypointId: string;
     anchorRect: DOMRect;
   } | null>(null);
-  const hasLoadedWaypointsRef = useRef(false);
-
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(CUSTOM_WAYPOINTS_STORAGE_KEY);
-      if (raw) {
-        const parsed: unknown = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          const valid = parsed.filter((item): item is CustomWaypoint => (
-            typeof item === 'object'
-            && item !== null
-            && typeof (item as CustomWaypoint).id === 'string'
-            && typeof (item as CustomWaypoint).name === 'string'
-            && typeof (item as CustomWaypoint).note === 'string'
-            && Array.isArray((item as CustomWaypoint).coordinates)
-            && (item as CustomWaypoint).coordinates.length === 2
-            && typeof (item as CustomWaypoint).coordinates[0] === 'number'
-            && typeof (item as CustomWaypoint).coordinates[1] === 'number'
-            && typeof (item as CustomWaypoint).color === 'string'
-            && typeof (item as CustomWaypoint).createdAt === 'number'
-          ));
-          setCustomWaypoints(valid);
-        }
-      }
-    } catch {
-      // 忽略 localStorage 讀取失敗
-    } finally {
-      hasLoadedWaypointsRef.current = true;
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!hasLoadedWaypointsRef.current) return;
-    try {
-      window.localStorage.setItem(CUSTOM_WAYPOINTS_STORAGE_KEY, JSON.stringify(customWaypoints));
-    } catch {
-      // 忽略 localStorage 寫入失敗
-    }
-  }, [customWaypoints]);
 
   const createCustomWaypoint = useCallback((coordinates: [number, number]) => {
     setCustomWaypoints((current) => {
@@ -5691,6 +5662,9 @@ export default function MapPageClient() {
           isOpen={activeSidebarPanel === 'waypoints'}
           waypoints={customWaypoints}
           language={language}
+          syncStatus={waypointSyncStatus}
+          syncError={waypointSyncError}
+          onSyncNow={syncWaypointsNow}
           formatCoordinates={(longitude, latitude) => formatMapCoordinates(longitude, latitude, coordinateSystem)}
           onClose={() => setActiveSidebarPanel(null)}
           onZoomTo={(coordinates) => {

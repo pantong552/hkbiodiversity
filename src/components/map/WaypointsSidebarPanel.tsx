@@ -4,8 +4,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Clock,
+  Cloud,
+  CloudOff,
   Copy,
   Download,
+  LoaderCircle,
   MapPin,
   Pencil,
   Route as RouteIcon,
@@ -17,11 +20,15 @@ import {
   type CustomWaypoint,
   WAYPOINT_COLOR_PRESETS,
 } from '@/components/map/CustomWaypointMarker';
+import type { WaypointSyncStatus } from '@/hooks/useWaypointSync';
 
 interface WaypointsSidebarPanelProps {
   isOpen: boolean;
   waypoints: CustomWaypoint[];
   language: 'zh' | 'en';
+  syncStatus: WaypointSyncStatus;
+  syncError: string | null;
+  onSyncNow: () => void;
   formatCoordinates: (longitude: number, latitude: number) => string;
   onClose: () => void;
   onZoomTo: (coordinates: [number, number]) => void;
@@ -88,6 +95,9 @@ export default function WaypointsSidebarPanel({
   isOpen,
   waypoints,
   language,
+  syncStatus,
+  syncError,
+  onSyncNow,
   formatCoordinates,
   onClose,
   onZoomTo,
@@ -257,6 +267,46 @@ export default function WaypointsSidebarPanel({
                 <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold tabular-nums text-emerald-700">
                   {waypoints.length}
                 </span>
+                {syncStatus !== 'idle' && (
+                  <button
+                    type="button"
+                    onClick={onSyncNow}
+                    disabled={syncStatus === 'syncing' || syncStatus === 'loading'}
+                    title={
+                      syncError
+                        ? `${language === 'zh' ? '同步失敗，點擊重試：' : 'Sync failed, click to retry: '}${syncError}`
+                        : syncStatus === 'pending'
+                          ? (language === 'zh' ? '有待同步的變更，點擊立即同步' : 'Pending changes — click to sync now')
+                          : (language === 'zh' ? '已與雲端同步，點擊重新整理' : 'Synced with cloud — click to refresh')
+                    }
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold transition disabled:cursor-wait ${
+                      syncStatus === 'error'
+                        ? 'bg-red-50 text-red-600 ring-1 ring-red-200 hover:bg-red-100'
+                        : syncStatus === 'pending'
+                          ? 'bg-amber-50 text-amber-700 ring-1 ring-amber-200 hover:bg-amber-100'
+                          : syncStatus === 'syncing' || syncStatus === 'loading'
+                            ? 'bg-sky-50 text-sky-700 ring-1 ring-sky-200'
+                            : 'bg-slate-100 text-slate-500 hover:bg-emerald-50 hover:text-emerald-700'
+                    }`}
+                  >
+                    {syncStatus === 'syncing' || syncStatus === 'loading' ? (
+                      <LoaderCircle className="h-3 w-3 animate-spin" aria-hidden="true" />
+                    ) : syncStatus === 'error' ? (
+                      <CloudOff className="h-3 w-3" aria-hidden="true" />
+                    ) : (
+                      <Cloud className="h-3 w-3" aria-hidden="true" />
+                    )}
+                    <span>
+                      {syncStatus === 'syncing' || syncStatus === 'loading'
+                        ? (language === 'zh' ? '同步中' : 'Syncing')
+                        : syncStatus === 'pending'
+                          ? (language === 'zh' ? '待同步' : 'Pending')
+                          : syncStatus === 'error'
+                            ? (language === 'zh' ? '重試' : 'Retry')
+                            : (language === 'zh' ? '已同步' : 'Synced')}
+                    </span>
+                  </button>
+                )}
               </div>
               <span
                 className="mt-1.5 block h-0.5 w-16 rounded-full bg-gradient-to-r from-emerald-600 via-emerald-400/60 to-transparent"
