@@ -1177,7 +1177,7 @@ function RouteElevationPanel({
       ref={panelRef}
       aria-label={language === 'zh' ? '路線高度資料' : 'Route elevation profile'}
       className={`absolute left-0 right-0 ${isMapSidebarCollapsed ? 'min-[1101px]:left-14' : 'min-[1101px]:left-[396px]'
-        } ${isMobileViewport && isLocationTracking ? 'bottom-[7.5rem] min-[1101px]:bottom-14' : 'bottom-16 min-[1101px]:bottom-0'} z-20 rounded-t-2xl border-t border-white/70 bg-white transition-[bottom,left] duration-300 ease-in-out ${isMobileViewport ? 'touch-pan-x overscroll-y-contain' : ''}`}
+        } ${isMobileViewport && isLocationTracking ? 'bottom-[6.5rem] min-[1101px]:bottom-14' : 'bottom-12 min-[1101px]:bottom-0'} z-20 rounded-t-2xl border-t border-white/70 bg-white transition-[bottom,left] duration-300 ease-in-out ${isMobileViewport ? 'touch-pan-x overscroll-y-contain' : ''}`}
     >
       <div className={`mx-auto max-w-screen-2xl px-3 pb-2 pt-0.5 sm:px-3 sm:pb-0 sm:pt-1 ${isCollapsed ? 'sm:pb-2' : ''}`}>
         <div className="flex flex-col items-center sm:flex-row sm:gap-2">
@@ -4303,7 +4303,7 @@ export default function MapPageClient() {
   }
 
   return (
-    <div className="map-page relative flex h-dvh w-full flex-col overflow-hidden bg-slate-100 pb-16 min-[1101px]:pb-0">
+    <div className="map-page relative flex h-dvh w-full flex-col overflow-hidden bg-slate-100 pb-12 min-[1101px]:pb-0">
       {routeFailurePopup && <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-slate-950/40 p-4">
         <section
           role="alertdialog"

@@ -226,7 +226,7 @@ export default function MapPageSidebar({
           type="button"
           onClick={() => onPanelOpenChange(false)}
           aria-label={language === 'zh' ? '關閉搜尋結果' : 'Close search results'}
-          className="fixed top-0 bottom-16 left-0 right-0 z-[100] bg-slate-900/35 backdrop-blur-sm min-[1101px]:hidden"
+          className="fixed top-0 bottom-12 left-0 right-0 z-[100] bg-slate-900/35 backdrop-blur-sm min-[1101px]:hidden"
         />
       )}
       <AnimatePresence initial={false} mode="wait">
@@ -238,7 +238,7 @@ export default function MapPageSidebar({
             exit={{ opacity: 0, x: -12 }}
             transition={{ duration: shouldReduceMotion ? 0 : 0.22, ease: 'easeOut' }}
             aria-label={resultPageTitle}
-            className={`fixed top-0 bottom-16 left-0 min-[1101px]:inset-y-0 min-[1101px]:left-14 min-[1101px]:h-dvh z-[101] min-[1101px]:z-20 flex w-[340px] max-w-[calc(100vw-24px)] min-[1101px]:max-w-[calc(100vw-56px)] flex-col border-r border-slate-200 bg-white transition-transform duration-300 ease-in-out sidebar-scrollbar ${
+            className={`fixed top-0 bottom-12 left-0 min-[1101px]:inset-y-0 min-[1101px]:left-14 min-[1101px]:h-dvh z-[101] min-[1101px]:z-20 flex w-[340px] max-w-[calc(100vw-24px)] min-[1101px]:max-w-[calc(100vw-56px)] flex-col border-r border-slate-200 bg-white transition-transform duration-300 ease-in-out sidebar-scrollbar ${
               isOpen ? 'translate-x-0 shadow-2xl min-[1101px]:shadow-none' : '-translate-x-full pointer-events-none'
             } ${isDesktopCollapsed ? 'min-[1101px]:-translate-x-full min-[1101px]:pointer-events-none' : 'min-[1101px]:translate-x-0 min-[1101px]:pointer-events-auto'}`}
           >

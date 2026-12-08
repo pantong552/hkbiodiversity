@@ -176,22 +176,19 @@ export default function MapNavRail({
         </div>
       </nav>
 
-      {/* 行動版：底部橫向 Tab Navigation Bar (<= 1100px) */}
+      {/* 行動版：底部橫向極簡 Icon Navigation Bar (<= 1100px) */}
       <nav
         aria-label={language === 'zh' ? '地圖主導覽列' : 'Map navigation'}
-        className="fixed inset-x-0 bottom-0 z-[110] flex h-16 items-stretch border-t border-slate-200/90 bg-white/95 px-1 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(15,23,42,0.08)] backdrop-blur-xl select-none min-[1101px]:hidden"
+        className="fixed inset-x-0 bottom-0 z-[110] flex h-12 items-stretch border-t border-slate-200/90 bg-white/95 px-1 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(15,23,42,0.08)] backdrop-blur-xl select-none min-[1101px]:hidden"
       >
         {/* 返回首頁 */}
         <Link
           href="/"
           aria-label={language === 'zh' ? '返回首頁' : 'Back to Home'}
-          className="flex flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-slate-500 transition-colors active:scale-95 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600"
+          className="flex flex-1 items-center justify-center rounded-xl text-slate-500 transition-colors active:scale-95 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600"
         >
-          <span className="flex h-7 w-11 items-center justify-center rounded-full">
-            <Home className="h-[19px] w-[19px]" strokeWidth={1.9} aria-hidden="true" />
-          </span>
-          <span className="text-[10px] font-semibold leading-none tracking-tight">
-            {language === 'zh' ? '首頁' : 'Home'}
+          <span className="flex h-9 w-12 items-center justify-center rounded-xl">
+            <Home className="h-[22px] w-[22px]" strokeWidth={1.95} aria-hidden="true" />
           </span>
         </Link>
 
@@ -206,7 +203,7 @@ export default function MapNavRail({
               aria-label={item.label}
               aria-pressed={isActive}
               onClick={() => onTogglePanel(item.id)}
-              className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-xl transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 ${
+              className={`relative flex flex-1 items-center justify-center rounded-xl transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 ${
                 isActive ? 'text-emerald-700' : 'text-slate-500 hover:text-slate-900'
               }`}
             >
@@ -219,23 +216,20 @@ export default function MapNavRail({
                 />
               )}
               <span
-                className={`relative flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
+                className={`relative flex h-9 w-12 items-center justify-center rounded-xl transition-colors ${
                   isActive ? 'bg-emerald-50 ring-1 ring-emerald-200/70' : ''
                 }`}
               >
-                <Icon className="h-[19px] w-[19px]" strokeWidth={isActive ? 2.25 : 1.9} aria-hidden="true" />
+                <Icon className="h-[22px] w-[22px]" strokeWidth={isActive ? 2.25 : 1.95} aria-hidden="true" />
                 {item.badge !== undefined && (
                   <span
-                    className={`absolute -top-0.5 right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-black leading-none tabular-nums shadow-sm ring-2 ring-white ${
+                    className={`absolute right-1 top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-black leading-none tabular-nums shadow-sm ring-2 ring-white ${
                       isActive ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-white'
                     }`}
                   >
                     {item.badge > 99 ? '99+' : item.badge}
                   </span>
                 )}
-              </span>
-              <span className={`text-[10px] leading-none tracking-tight ${isActive ? 'font-bold text-emerald-700' : 'font-semibold'}`}>
-                {item.shortLabel}
               </span>
             </button>
           );
@@ -246,30 +240,25 @@ export default function MapNavRail({
           type="button"
           aria-label={language === 'zh' ? '帳戶設定' : 'Account settings'}
           onClick={() => setIsAccountOpen(true)}
-          className="flex flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-slate-500 transition-colors active:scale-95 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600"
+          className="flex flex-1 items-center justify-center rounded-xl text-slate-500 transition-colors active:scale-95 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600"
         >
-          <span className="flex h-7 w-11 items-center justify-center">
-            <span className="flex h-6 w-6 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-slate-50 shadow-xs">
-              {userAvatarUrl ? (
-                <Image
-                  src={userAvatarUrl}
-                  alt={userDisplayName}
-                  width={24}
-                  height={24}
-                  unoptimized
-                  className="h-full w-full object-cover"
-                />
-              ) : user ? (
-                <span className="flex h-full w-full items-center justify-center bg-gradient-to-br from-emerald-500 to-teal-600 text-[10px] font-black text-white">
-                  {userInitial || <User className="h-3.5 w-3.5" aria-hidden="true" />}
-                </span>
-              ) : (
-                <User className="h-3.5 w-3.5 text-slate-600" aria-hidden="true" />
-              )}
-            </span>
-          </span>
-          <span className="text-[10px] font-semibold leading-none tracking-tight">
-            {language === 'zh' ? '帳戶' : 'Account'}
+          <span className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-slate-50 shadow-xs">
+            {userAvatarUrl ? (
+              <Image
+                src={userAvatarUrl}
+                alt={userDisplayName}
+                width={28}
+                height={28}
+                unoptimized
+                className="h-full w-full object-cover"
+              />
+            ) : user ? (
+              <span className="flex h-full w-full items-center justify-center bg-gradient-to-br from-emerald-500 to-teal-600 text-[11px] font-black text-white">
+                {userInitial || <User className="h-4 w-4" aria-hidden="true" />}
+              </span>
+            ) : (
+              <User className="h-4 w-4 text-slate-600" aria-hidden="true" />
+            )}
           </span>
         </button>
       </nav>
