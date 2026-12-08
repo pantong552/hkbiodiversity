@@ -162,7 +162,7 @@ export default function WaypointActionMenu({
 
   const handleSaveEdit = () => {
     onUpdate(waypoint.id, {
-      name: draftName.trim() || waypoint.name,
+      name: draftName.trim(),
       note: draftNote.trim(),
     });
     setIsEditing(false);
@@ -207,8 +207,12 @@ export default function WaypointActionMenu({
               className="h-3 w-3 shrink-0 rounded-full ring-2 ring-white shadow-sm"
               style={{ backgroundColor: waypoint.color }}
             />
-            <h3 className="truncate text-sm font-black tracking-tight text-slate-900">
-              {waypoint.name}
+            <h3
+              className={`truncate text-sm font-black tracking-tight ${
+                waypoint.name.trim() ? 'text-slate-900' : 'text-slate-400'
+              }`}
+            >
+              {waypoint.name.trim() || (language === 'zh' ? '未命名標記點' : 'Untitled waypoint')}
             </h3>
           </div>
           <button
@@ -222,7 +226,7 @@ export default function WaypointActionMenu({
         </div>
 
         {waypoint.note && !isEditing && (
-          <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-600">
+          <p className="mt-1.5 max-h-32 overflow-y-auto whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-600">
             {waypoint.note}
           </p>
         )}
@@ -310,10 +314,10 @@ export default function WaypointActionMenu({
             <textarea
               value={draftNote}
               onChange={(event) => setDraftNote(event.target.value)}
-              rows={2}
-              maxLength={200}
-              placeholder={language === 'zh' ? '紀錄生境、物種或注意事項…' : 'Add habitat, species, or field notes…'}
-              className="w-full resize-none rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+              rows={3}
+              maxLength={500}
+              placeholder={language === 'zh' ? '紀錄生境、物種或注意事項（支援 Enter 換行）…' : 'Add habitat, species, or field notes (Enter for new line)…'}
+              className="w-full resize-y rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs leading-relaxed text-slate-700 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
             />
           </div>
           <div className="flex items-center justify-end gap-1.5 pt-0.5">

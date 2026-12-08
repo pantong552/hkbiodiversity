@@ -43,7 +43,8 @@ export default function CustomWaypointMarker({
   const isDraggingRef = useRef(false);
   const [isDragging, setIsDragging] = useState(false);
 
-  const label = waypoint.name.trim() || (language === 'zh' ? `標記點 ${index + 1}` : `Waypoint ${index + 1}`);
+  const trimmedName = waypoint.name.trim();
+  const ariaLabel = trimmedName || (language === 'zh' ? `標記點 ${index + 1}` : `Waypoint ${index + 1}`);
   const gradientId = `waypoint-pin-grad-${waypoint.id}`;
 
   return (
@@ -75,22 +76,24 @@ export default function CustomWaypointMarker({
         transition={{ type: 'spring', stiffness: 460, damping: 26 }}
         className="group relative flex flex-col items-center select-none"
       >
-        {/* 標記點名稱浮動標籤 */}
-        <div
-          className={`pointer-events-none mb-1 max-w-[140px] truncate rounded-full border px-2 py-0.5 text-[11px] font-bold tracking-tight shadow-sm backdrop-blur-md transition-all duration-150 ${
-            isSelected
-              ? 'border-slate-900/15 bg-slate-900/90 text-white shadow-md'
-              : 'border-white/80 bg-white/92 text-slate-800 group-hover:bg-white group-hover:shadow-md'
-          }`}
-        >
-          {label}
-        </div>
+        {/* 標記點名稱浮動標籤（名稱為空白時不顯示） */}
+        {trimmedName && (
+          <div
+            className={`pointer-events-none mb-1 max-w-[140px] truncate rounded-full border px-2 py-0.5 text-[11px] font-bold tracking-tight shadow-sm backdrop-blur-md transition-all duration-150 ${
+              isSelected
+                ? 'border-slate-900/15 bg-slate-900/90 text-white shadow-md'
+                : 'border-white/80 bg-white/92 text-slate-800 group-hover:bg-white group-hover:shadow-md'
+            }`}
+          >
+            {trimmedName}
+          </div>
+        )}
 
         {/* 標記點本體按鈕 */}
         <button
           ref={buttonRef}
           type="button"
-          aria-label={language === 'zh' ? `標記點：${label}` : `Waypoint: ${label}`}
+          aria-label={language === 'zh' ? `標記點：${ariaLabel}` : `Waypoint: ${ariaLabel}`}
           aria-expanded={isSelected}
           aria-haspopup="menu"
           onClick={(event) => {

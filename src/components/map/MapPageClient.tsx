@@ -2533,10 +2533,9 @@ export default function MapPageClient() {
 
   const createCustomWaypoint = useCallback((coordinates: [number, number]) => {
     setCustomWaypoints((current) => {
-      const nextIndex = current.length + 1;
       const newWaypoint: CustomWaypoint = {
         id: `wp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        name: language === 'zh' ? `標記點 ${nextIndex}` : `Waypoint ${nextIndex}`,
+        name: '',
         note: '',
         coordinates,
         color: WAYPOINT_COLOR_PRESETS[0].hex,
@@ -2544,7 +2543,7 @@ export default function MapPageClient() {
       };
       return [...current, newWaypoint];
     });
-  }, [language]);
+  }, []);
 
   const updateCustomWaypoint = useCallback((
     id: string,
@@ -2575,10 +2574,17 @@ export default function MapPageClient() {
   const zoomToWaypoint = useCallback((coordinates: [number, number]) => {
     const map = mapRef.current?.getMap();
     if (!map) return;
+    stopFollowingLiveLocationRef.current?.();
+    const currentZoom = map.getZoom();
+    const targetZoom = Math.min(map.getMaxZoom(), Math.max(currentZoom + 1.5, 16.5));
+    map.stop();
     map.flyTo({
       center: coordinates,
-      zoom: Math.max(map.getZoom(), 16),
-      duration: 750,
+      zoom: targetZoom,
+      duration: 1100,
+      curve: 1.42,
+      easing: (t) => 1 - (1 - t) ** 3,
+      essential: true,
     });
   }, []);
 
