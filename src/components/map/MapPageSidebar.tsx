@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { AlertCircle, ArrowLeft, ArrowUpDown, ChevronDown, ChevronLeft, ChevronUp, LoaderCircle, Search } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowUpDown, ChevronDown, ChevronUp, LoaderCircle, Search } from 'lucide-react';
 import SidebarFilter, { type SelectedFilters } from '@/components/SidebarFilter';
 import type { SuggestionItem } from '@/app/api/species/suggest/route';
 import { useLanguage } from '@/context/LanguageContext';
@@ -208,19 +208,6 @@ export default function MapPageSidebar({
         onSpeciesSelect={handleSpeciesSelect}
         isMapSidebarCollapsed={sidebarView === 'results' || isDesktopCollapsed}
       />
-      {sidebarView === 'filters' && !isDesktopCollapsed && (
-        <button
-          type="button"
-          onClick={() => onPanelOpenChange(false)}
-          aria-expanded={true}
-          aria-controls="map-page-species-sidebar"
-          aria-label={language === 'zh' ? '收合物種篩選側欄' : 'Collapse species filter sidebar'}
-          title={language === 'zh' ? '收合側欄' : 'Collapse sidebar'}
-          className="fixed left-[396px] top-1/2 z-[102] hidden h-11 w-5 -translate-y-1/2 items-center justify-center rounded-r-md border border-l-0 border-slate-200/70 bg-white text-slate-400 shadow-sm transition-[color,background-color,box-shadow] duration-200 hover:text-emerald-700 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 min-[1101px]:flex"
-        >
-          <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
-      )}
       {sidebarView === 'results' && isOpen && (
         <button
           type="button"

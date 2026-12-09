@@ -1,7 +1,6 @@
 'use client';
 
 import Image from 'next/image';
-import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Compass, Home, MapPin, Route as RouteIcon, User } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -15,6 +14,7 @@ interface MapNavRailProps {
   waypointsCount: number;
   tracksCount: number;
   onTogglePanel: (panel: MapSidebarPanelId) => void;
+  onRequestBackHome: () => void;
 }
 
 export default function MapNavRail({
@@ -23,6 +23,7 @@ export default function MapNavRail({
   waypointsCount,
   tracksCount,
   onTogglePanel,
+  onRequestBackHome,
 }: MapNavRailProps) {
   const { user } = useAuth();
   const { setIsAccountOpen } = useSpeciesPanel();
@@ -73,13 +74,14 @@ export default function MapNavRail({
       >
         {/* 返回首頁按鈕 */}
         <div className="group relative flex w-full justify-center">
-          <Link
-            href="/"
+          <button
+            type="button"
+            onClick={onRequestBackHome}
             aria-label={language === 'zh' ? '返回首頁' : 'Back to Home'}
-            className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 transition-all duration-150 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+            className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl text-slate-600 transition-all duration-150 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
           >
             <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-          </Link>
+          </button>
           <span
             role="tooltip"
             className="pointer-events-none absolute left-full top-1/2 z-[130] ml-2.5 -translate-y-1/2 whitespace-nowrap rounded-lg bg-slate-900/95 px-2.5 py-1.5 text-xs font-semibold text-white opacity-0 shadow-lg transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100"
@@ -182,15 +184,16 @@ export default function MapNavRail({
         className="fixed inset-x-0 bottom-0 z-[110] flex h-12 items-stretch border-t border-slate-200/90 bg-white/95 px-1 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(15,23,42,0.08)] backdrop-blur-xl select-none min-[1101px]:hidden"
       >
         {/* 返回首頁 */}
-        <Link
-          href="/"
+        <button
+          type="button"
+          onClick={onRequestBackHome}
           aria-label={language === 'zh' ? '返回首頁' : 'Back to Home'}
-          className="flex flex-1 items-center justify-center rounded-xl text-slate-500 transition-colors active:scale-95 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600"
+          className="flex flex-1 cursor-pointer items-center justify-center rounded-xl text-slate-500 transition-colors active:scale-95 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600"
         >
           <span className="flex h-9 w-12 items-center justify-center rounded-xl">
             <Home className="h-[22px] w-[22px]" strokeWidth={1.95} aria-hidden="true" />
           </span>
-        </Link>
+        </button>
 
         {/* 物種探索 / 標記點 / 路線軌跡 */}
         {navItems.map((item) => {

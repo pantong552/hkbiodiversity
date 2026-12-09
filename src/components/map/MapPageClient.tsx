@@ -45,6 +45,7 @@ import { useTrackSync } from '@/hooks/useTrackSync';
 import { Bug, Building2, Calendar, Camera, Check, ChevronDown, ChevronLeft, ChevronUp, CircleAlert, Eye, EyeOff, ExternalLink, Info, Layers, Leaf, LoaderCircle, Lock, Map as MapIcon, MapPin, Mountain, Plus, RefreshCw, Route as RouteIcon, Search, Download, Sparkles, Trash2, X } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
+import { useSpeciesPanel } from '@/context/SpeciesPanelContext';
 import { BASEMAP_CATEGORIES, BASEMAPS } from '@/constants/basemaps';
 import MapPageSidebar from '@/components/map/MapPageSidebar';
 import MapNavRail, { type MapSidebarPanelId } from '@/components/map/MapNavRail';
@@ -1268,19 +1269,31 @@ function RouteElevationPanel({
         }}
       >
         <div ref={panelContentRef} className="min-h-0 overflow-hidden">
-          {coordinates.length > 1 ? <div className="mx-auto grid max-w-screen-2xl grid-cols-1 gap-3 px-3 pb-3 sm:grid-cols-[112px_minmax(0,1fr)] sm:items-center sm:gap-0 sm:px-3 sm:pb-2">
+          <div className="mx-auto grid max-w-screen-2xl grid-cols-1 gap-3 px-3 pb-3 sm:grid-cols-[112px_minmax(0,1fr)] sm:items-center sm:gap-0 sm:px-3 sm:pb-2">
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-1 sm:gap-2">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{labels.distance}</p>
-                <AnimatedMetric value={stats.distance} format={formatDistance} className="mt-0.5 text-sm font-bold text-slate-900" />
+                {hasChart ? (
+                  <AnimatedMetric value={stats.distance} format={formatDistance} className="mt-0.5 text-sm font-bold text-slate-900" />
+                ) : (
+                  <p className="mt-0.5 text-sm font-bold text-slate-300">--</p>
+                )}
               </div>
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{labels.ascent}</p>
-                <p className="mt-0.5 text-sm font-bold text-emerald-700">↗ <AnimatedMetric value={stats.ascent} format={(value) => `${Math.round(value)} m`} className="inline-block" /></p>
+                {hasChart ? (
+                  <p className="mt-0.5 text-sm font-bold text-emerald-700">↗ <AnimatedMetric value={stats.ascent} format={(value) => `${Math.round(value)} m`} className="inline-block" /></p>
+                ) : (
+                  <p className="mt-0.5 text-sm font-bold text-slate-300">↗ --</p>
+                )}
               </div>
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{labels.descent}</p>
-                <p className="mt-0.5 text-sm font-bold text-sky-700">↘ <AnimatedMetric value={stats.descent} format={(value) => `${Math.round(value)} m`} className="inline-block" /></p>
+                {hasChart ? (
+                  <p className="mt-0.5 text-sm font-bold text-sky-700">↘ <AnimatedMetric value={stats.descent} format={(value) => `${Math.round(value)} m`} className="inline-block" /></p>
+                ) : (
+                  <p className="mt-0.5 text-sm font-bold text-slate-300">↘ --</p>
+                )}
               </div>
             </div>
             <div className="min-w-0">
@@ -1290,53 +1303,70 @@ function RouteElevationPanel({
                     {language === 'zh' ? '海拔（米）' : 'Altitude (m)'}
                   </span>
                   <div className="absolute inset-y-0 left-3 right-0 text-right text-[9px] leading-none text-slate-500">
-                    <span className="absolute right-0 top-[17%] -translate-y-1/2">{Math.round(stats.maxElevation)}</span>
-                    <span className="absolute right-0 top-1/2 -translate-y-1/2">{Math.round((stats.minElevation + stats.maxElevation) / 2)}</span>
-                    <span className="absolute right-0 top-[83%] -translate-y-1/2">{Math.round(stats.minElevation)}</span>
+                    <span className="absolute right-0 top-[17%] -translate-y-1/2">{hasChart ? Math.round(stats.maxElevation) : '--'}</span>
+                    <span className="absolute right-0 top-1/2 -translate-y-1/2">{hasChart ? Math.round((stats.minElevation + stats.maxElevation) / 2) : '--'}</span>
+                    <span className="absolute right-0 top-[83%] -translate-y-1/2">{hasChart ? Math.round(stats.minElevation) : '--'}</span>
                   </div>
                 </div>
                 <div className="min-w-0 flex-1">
-                  <svg ref={chartContainerRef} viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label={language === 'zh' ? '海拔對距離圖表，包含途經點位置' : 'Altitude by distance chart with waypoint positions'} className="h-24 w-full touch-none select-none overflow-visible sm:h-32" onPointerDown={(event) => {
-                    event.currentTarget.setPointerCapture(event.pointerId);
-                    handleChartPointerMove(event);
-                  }} onPointerMove={handleChartPointerMove} onPointerUp={(event) => {
-                    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-                      event.currentTarget.releasePointerCapture(event.pointerId);
-                    }
-                  }} onPointerCancel={() => { setChartHover(null); onHoverRoutePoint(null); }} onPointerLeave={() => { setChartHover(null); onHoverRoutePoint(null); }}>
-                    <defs><linearGradient id="route-elevation-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#38bdf8" stopOpacity="0.34" /><stop offset="100%" stopColor="#38bdf8" stopOpacity="0.04" /></linearGradient></defs>
-                    {[18, 53, 88].map((y) => <line key={y} x1="0" x2="1000" y1={y} y2={y} stroke="#cbd5e1" strokeDasharray="3 5" strokeWidth="1" />)}
-                    <AnimatePresence initial={false} mode="sync">
-                      <motion.g
-                        key={stats.linePath}
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        transition={{ duration: 0.35, ease: 'easeInOut' }}
-                      >
-                        <path d={stats.areaPath} fill="url(#route-elevation-fill)" />
-                        <path d={stats.linePath} fill="none" stroke="#0284c7" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" vectorEffect="non-scaling-stroke" />
-                        {stats.waypointMarks.map((mark) => <g key={mark.index}>
-                          <g transform={`translate(${mark.x} 0) scale(${chartSize.width > 0 ? (chartSize.height / chartSize.width) * (1000 / 100) : 1} 1) translate(${-mark.x} 0)`}>
-                            <line x1={mark.x} x2={mark.x} y1="12" y2="94" stroke="#64748b" strokeDasharray="3 4" strokeOpacity="0.65" vectorEffect="non-scaling-stroke" />
-                            <circle cx={mark.x} cy={mark.y} r="5" fill="#fff" stroke="#1d4ed8" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-                            <text x={mark.x} y="10" textAnchor="middle" fill="#1e3a8a" fontSize="10" fontWeight="700">{mark.index + 1}</text>
-                          </g>
-                        </g>)}
-                      </motion.g>
-                    </AnimatePresence>
-                    {chartHover && <g pointerEvents="none">
-                      <g transform={`translate(${chartHover.x} 0) scale(${chartSize.width > 0 ? (chartSize.height / chartSize.width) * (1000 / 100) : 1} 1) translate(${-chartHover.x} 0)`}>
-                        <line x1={chartHover.x} x2={chartHover.x} y1="12" y2="94" stroke="#f59e0b" strokeDasharray="3 3" strokeOpacity="0.8" vectorEffect="non-scaling-stroke" />
-                        <circle cx={chartHover.x} cy={chartHover.y} r="5" fill="#fff" stroke="#f59e0b" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
-                        <text x={chartHover.x} y={Math.max(10, chartHover.y - 8)} textAnchor="middle" fill="#b45309" fontSize="10" fontWeight="700">{Math.round(chartHover.elevation)} m</text>
-                        <text x={chartHover.x} y="104" textAnchor={chartHover.x < 60 ? 'start' : chartHover.x > 940 ? 'end' : 'middle'} fill="#b45309" fontSize="10" fontWeight="700">{formatDistance(chartHover.distance)}</text>
-                      </g>
-                    </g>}
-                  </svg>
+                  <div className="relative">
+                    <svg ref={chartContainerRef} viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label={language === 'zh' ? '海拔對距離圖表，包含途經點位置' : 'Altitude by distance chart with waypoint positions'} className="h-24 w-full touch-none select-none overflow-visible sm:h-32" onPointerDown={(event) => {
+                      if (!hasChart) return;
+                      event.currentTarget.setPointerCapture(event.pointerId);
+                      handleChartPointerMove(event);
+                    }} onPointerMove={(event) => {
+                      if (!hasChart) return;
+                      handleChartPointerMove(event);
+                    }} onPointerUp={(event) => {
+                      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                        event.currentTarget.releasePointerCapture(event.pointerId);
+                      }
+                    }} onPointerCancel={() => { setChartHover(null); onHoverRoutePoint(null); }} onPointerLeave={() => { setChartHover(null); onHoverRoutePoint(null); }}>
+                      <defs><linearGradient id="route-elevation-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#38bdf8" stopOpacity="0.34" /><stop offset="100%" stopColor="#38bdf8" stopOpacity="0.04" /></linearGradient></defs>
+                      {[18, 53, 88].map((y) => <line key={y} x1="0" x2="1000" y1={y} y2={y} stroke="#cbd5e1" strokeDasharray="3 5" strokeWidth="1" />)}
+                      {hasChart && (
+                        <AnimatePresence initial={false} mode="sync">
+                          <motion.g
+                            key={stats.linePath}
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            transition={{ duration: 0.35, ease: 'easeInOut' }}
+                          >
+                            <path d={stats.areaPath} fill="url(#route-elevation-fill)" />
+                            <path d={stats.linePath} fill="none" stroke="#0284c7" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" vectorEffect="non-scaling-stroke" />
+                            {stats.waypointMarks.map((mark) => <g key={mark.index}>
+                              <g transform={`translate(${mark.x} 0) scale(${chartSize.width > 0 ? (chartSize.height / chartSize.width) * (1000 / 100) : 1} 1) translate(${-mark.x} 0)`}>
+                                <line x1={mark.x} x2={mark.x} y1="12" y2="94" stroke="#64748b" strokeDasharray="3 4" strokeOpacity="0.65" vectorEffect="non-scaling-stroke" />
+                                <circle cx={mark.x} cy={mark.y} r="5" fill="#fff" stroke="#1d4ed8" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+                                <text x={mark.x} y="10" textAnchor="middle" fill="#1e3a8a" fontSize="10" fontWeight="700">{mark.index + 1}</text>
+                              </g>
+                            </g>)}
+                          </motion.g>
+                        </AnimatePresence>
+                      )}
+                      {hasChart && chartHover && <g pointerEvents="none">
+                        <g transform={`translate(${chartHover.x} 0) scale(${chartSize.width > 0 ? (chartSize.height / chartSize.width) * (1000 / 100) : 1} 1) translate(${-chartHover.x} 0)`}>
+                          <line x1={chartHover.x} x2={chartHover.x} y1="12" y2="94" stroke="#f59e0b" strokeDasharray="3 3" strokeOpacity="0.8" vectorEffect="non-scaling-stroke" />
+                          <circle cx={chartHover.x} cy={chartHover.y} r="5" fill="#fff" stroke="#f59e0b" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+                          <text x={chartHover.x} y={Math.max(10, chartHover.y - 8)} textAnchor="middle" fill="#b45309" fontSize="10" fontWeight="700">{Math.round(chartHover.elevation)} m</text>
+                          <text x={chartHover.x} y="104" textAnchor={chartHover.x < 60 ? 'start' : chartHover.x > 940 ? 'end' : 'middle'} fill="#b45309" fontSize="10" fontWeight="700">{formatDistance(chartHover.distance)}</text>
+                        </g>
+                      </g>}
+                    </svg>
+                    {!hasChart && (
+                      <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-3">
+                        <span className="rounded-full border border-slate-200/80 bg-white/90 px-3 py-1 text-center text-[11px] font-semibold text-slate-500 shadow-xs backdrop-blur-sm">
+                          {language === 'zh'
+                            ? '在地圖上點擊至少 2 個途經點以顯示高度圖'
+                            : 'Click at least 2 points on the map to show elevation profile'}
+                        </span>
+                      </div>
+                    )}
+                  </div>
                   <div className="relative h-3 text-[10px] font-medium text-slate-400">
                     <span className="absolute left-0 top-0">0 km</span>
-                    {stats.waypointMarks
+                    {hasChart && stats.waypointMarks
                       .filter((mark) => mark.index > 0 && mark.index < anchors.length - 1)
                       .map((mark) => (
                         <span
@@ -1347,12 +1377,12 @@ function RouteElevationPanel({
                           {formatDistance(mark.distance)}
                         </span>
                       ))}
-                    <span className="absolute right-0 top-0">{formatDistance(stats.distance)}</span>
+                    <span className="absolute right-0 top-0">{hasChart ? formatDistance(stats.distance) : '--'}</span>
                   </div>
                 </div>
               </div>
             </div>
-          </div> : <p className="px-4 pb-3 text-xs font-medium text-slate-500">{language === 'zh' ? '啟用路線規劃後，在地圖上點擊以新增途經點。' : 'Enable routing, then click the map to add waypoints.'}</p>}
+          </div>
         </div>
       </div>
     </section>
@@ -2146,6 +2176,7 @@ function ThreeDModeControl({ language, isEnabled, onToggle }: ThreeDModeControlP
 export default function MapPageClient() {
   const { language } = useLanguage();
   const { user, isAuthorized, isLoading: isAuthLoading, openAuthReminder, profile } = useAuth();
+  const { isAccountOpen, setIsAccountOpen } = useSpeciesPanel();
   const isAdmin = profile?.role === 'admin';
   const prefersReducedMotion = useReducedMotion();
   const offlineRouting = useOfflineRouting();
@@ -2455,6 +2486,62 @@ export default function MapPageClient() {
   const [isLocationTracking, setIsLocationTracking] = useState(false);
   const [routeFailurePopup, setRouteFailurePopup] = useState<{ error: string; privateRoadsAllowed: boolean } | null>(null);
   const [incompleteTrackPopup, setIncompleteTrackPopup] = useState<{ routeId: string } | null>(null);
+  const [exitMapConfirmIntent, setExitMapConfirmIntent] = useState<'back' | 'home' | null>(null);
+
+  const isAccountOpenRef = useRef(isAccountOpen);
+  const activeSidebarPanelRef = useRef(activeSidebarPanel);
+  const exitMapConfirmIntentRef = useRef(exitMapConfirmIntent);
+  const isAllowingExitRef = useRef(false);
+  const hasBackGuardRef = useRef(false);
+
+  useEffect(() => {
+    isAccountOpenRef.current = isAccountOpen;
+  }, [isAccountOpen]);
+  useEffect(() => {
+    activeSidebarPanelRef.current = activeSidebarPanel;
+  }, [activeSidebarPanel]);
+  useEffect(() => {
+    exitMapConfirmIntentRef.current = exitMapConfirmIntent;
+  }, [exitMapConfirmIntent]);
+
+  // 攔截瀏覽器／系統「上一頁」按鈕（桌面與行動版皆適用）：
+  // 1. 行動版若帳戶面板或任一側欄開啟，優先關閉該面板
+  // 2. 其餘情況彈出即將離開地圖頁面確認視窗
+  useEffect(() => {
+    if (!hasBackGuardRef.current) {
+      window.history.pushState({ hkMapBackGuard: true }, '', window.location.href);
+      hasBackGuardRef.current = true;
+    }
+
+    const handlePopState = () => {
+      if (isAllowingExitRef.current) return;
+
+      // 重新補回哨兵歷史紀錄，保持停留在 Map Page
+      window.history.pushState({ hkMapBackGuard: true }, '', window.location.href);
+      hasBackGuardRef.current = true;
+
+      if (window.innerWidth <= 1100) {
+        if (isAccountOpenRef.current) {
+          setIsAccountOpen(false);
+          return;
+        }
+
+        if (activeSidebarPanelRef.current !== null) {
+          setActiveSidebarPanel(null);
+          return;
+        }
+      }
+
+      if (exitMapConfirmIntentRef.current === null) {
+        setExitMapConfirmIntent('back');
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, [setIsAccountOpen]);
   const [liveLocationCoordinates, setLiveLocationCoordinates] = useState<{
     longitude: number;
     latitude: number;
@@ -2624,6 +2711,9 @@ export default function MapPageClient() {
         return;
       }
       setIsRouting(true);
+      if (window.innerWidth <= 1100) {
+        setActiveSidebarPanel(null);
+      }
       return;
     }
     setActiveRouteId(routeId);
@@ -2633,6 +2723,9 @@ export default function MapPageClient() {
     setRouteInsertPreview(null);
     setRouteProfileHover(null);
     setWaypointMenu(null);
+    if (window.innerWidth <= 1100) {
+      setActiveSidebarPanel(null);
+    }
   }, [activeRoute.anchors.length, activeRoute.coordinates.length, activeRouteId, flushTrackSync, isRouting, setIsRouting]);
 
   const focusTrackBounds = useCallback((coordinates: RouteCoordinate[]) => {
@@ -4484,6 +4577,52 @@ export default function MapPageClient() {
           </div>
         </section>
       </div>}
+      {exitMapConfirmIntent && <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-slate-950/40 p-4">
+        <section
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="exit-map-confirm-title"
+          className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl"
+        >
+          <h2 id="exit-map-confirm-title" className="text-base font-black text-slate-900">
+            {language === 'zh' ? '即將離開地圖頁面' : 'Leave Map Page?'}
+          </h2>
+          <p className="mt-2 text-sm text-slate-700">
+            {language === 'zh'
+              ? '尚未儲存或同步的路線與資料可能會流失，確定要離開嗎？'
+              : 'Any unsaved or unsynced tracks and data may be lost. Are you sure you want to leave?'}
+          </p>
+          <div className="mt-5 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setExitMapConfirmIntent(null)}
+              className="cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
+            >
+              {language === 'zh' ? '留在地圖' : 'Stay'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const intent = exitMapConfirmIntent;
+                setExitMapConfirmIntent(null);
+                isAllowingExitRef.current = true;
+                if (intent === 'home') {
+                  window.location.assign('/');
+                  return;
+                }
+                if (window.history.length > 2) {
+                  window.history.go(-2);
+                } else {
+                  window.location.assign('/');
+                }
+              }}
+              className="cursor-pointer rounded-lg bg-red-600 px-3 py-2 text-sm font-bold text-white hover:bg-red-700"
+            >
+              {language === 'zh' ? '確定離開' : 'Leave'}
+            </button>
+          </div>
+        </section>
+      </div>}
       {(routeBusy || isHabitatLoading || isSpeciesGridLoading) && <div className="pointer-events-none fixed inset-x-0 top-0 z-[1000]" role="status" aria-label={language === 'zh'
         ? (isHabitatLoading
           ? `正在載入${HABITAT_TYPES.find(({ id }) => id === loadingHabitatType)?.name.zh ?? '棲地'} (${habitatProgressCount}/${habitatFetchSelection.size})`
@@ -4505,6 +4644,7 @@ export default function MapPageClient() {
         waypointsCount={customWaypoints.length}
         tracksCount={routes.filter((route) => route.coordinates.length > 1 || route.anchors.length > 0).length}
         onTogglePanel={toggleSidebarPanel}
+        onRequestBackHome={() => setExitMapConfirmIntent('home')}
       />
       <div ref={speciesGridPanelBoundsRef} className={`relative min-h-0 flex-1 transition-[margin-left] duration-300 ease-in-out ${isMapSidebarCollapsed ? 'min-[1101px]:ml-14' : 'min-[1101px]:ml-[396px]'
         }`}>
@@ -5879,7 +6019,12 @@ export default function MapPageClient() {
             if (window.innerWidth <= 1100) setActiveSidebarPanel(null);
           }}
           onToggleTrackRouting={toggleTrackRouting}
-          onAddTrack={addRoute}
+          onAddTrack={() => {
+            addRoute();
+            if (window.innerWidth <= 1100) {
+              setActiveSidebarPanel(null);
+            }
+          }}
           onRenameTrack={renameRoute}
           onDeleteTrack={removeRoute}
           onExportTrackGpx={downloadRouteGpx}
