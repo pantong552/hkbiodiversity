@@ -1184,10 +1184,14 @@ function RouteElevationPanel({
   };
 
   return (
-    <section
+    <motion.section
       ref={panelRef}
       data-route-elevation-panel="true"
       aria-label={language === 'zh' ? '路線高度資料' : 'Route elevation profile'}
+      initial={{ y: '100%', opacity: 0 }}
+      animate={{ y: 0, opacity: 1 }}
+      exit={{ y: '100%', opacity: 0 }}
+      transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
       className={`absolute left-0 right-0 ${isMapSidebarCollapsed ? 'min-[1101px]:left-14' : 'min-[1101px]:left-[396px]'
         } ${isMobileViewport && isLocationTracking ? 'bottom-[6.5rem] min-[1101px]:bottom-14' : 'bottom-12 min-[1101px]:bottom-0'} z-20 rounded-t-2xl border-t border-white/70 bg-white transition-[bottom,left] duration-300 ease-in-out ${isMobileViewport ? 'touch-pan-x overscroll-y-contain' : ''}`}
     >
@@ -1385,7 +1389,7 @@ function RouteElevationPanel({
           </div>
         </div>
       </div>
-    </section>
+    </motion.section>
   );
 }
 
@@ -2218,6 +2222,7 @@ export default function MapPageClient() {
   const [hasOpenedBasemapPicker, setHasOpenedBasemapPicker] = useState(false);
   const [isTerrainPickerOpen, setIsTerrainPickerOpen] = useState(false);
   const [isHabitatPickerOpen, setIsHabitatPickerOpen] = useState(false);
+  const [isElevationPanelVisible, setIsElevationPanelVisible] = useState(false);
   const [isHillshadeEnabled, setIsHillshadeEnabled] = useState(false);
   const [is3DModeEnabled, setIs3DModeEnabled] = useState(false);
   const [are3DBuildingsEnabled, setAre3DBuildingsEnabled] = useState(true);
@@ -2621,6 +2626,7 @@ export default function MapPageClient() {
     setIsLocationSearchExpanded(false);
     setAreLocationSuggestionsOpen(false);
     setActiveWaypointMenu(null);
+    setWaypointMenu(null);
   };
   const [routes, setRoutes] = useState<PlannedRoute[]>(() => [{
     id: 'route-1', name: 'Route 1', enabled: false, allowPrivateRoads: false,
@@ -2640,6 +2646,8 @@ export default function MapPageClient() {
     setActiveRouteId,
   });
   const lastRoutedConfigByRouteRef = useRef<globalThis.Map<string, string>>(new globalThis.Map());
+  // 記錄進入編輯前的路線快照（null 表示該路線為本次新建尚未儲存）
+  const trackEditSnapshotsRef = useRef<globalThis.Map<string, PlannedRoute | null>>(new globalThis.Map());
   const activeRouteIndex = Math.max(0, routes.findIndex((route) => route.id === activeRouteId));
   const activeRoute = routes[activeRouteIndex] ?? routes[0];
   const activeRouteColor = getRouteColor(activeRoute.id, activeRouteId, activeRouteIndex);
@@ -2677,6 +2685,30 @@ export default function MapPageClient() {
   const [routeInsertPreview, setRouteInsertPreview] = useState<{ point: RoutePoint; index: number } | null>(null);
   const [routeProfileHover, setRouteProfileHover] = useState<{ coordinate: RoutePoint; distance: number; elevation: number } | null>(null);
   const [waypointMenu, setWaypointMenu] = useState<WaypointMenuState | null>(null);
+  const waypointMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!waypointMenu) return;
+    const handlePointerDown = (event: globalThis.PointerEvent) => {
+      if (
+        waypointMenuRef.current
+        && event.target instanceof Node
+        && waypointMenuRef.current.contains(event.target)
+      ) {
+        return;
+      }
+      setWaypointMenu(null);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setWaypointMenu(null);
+    };
+    document.addEventListener('pointerdown', handlePointerDown, true);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown, true);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [waypointMenu]);
   const {
     waypoints: customWaypoints,
     setWaypoints: setCustomWaypoints,
@@ -2768,6 +2800,7 @@ export default function MapPageClient() {
           setIncompleteTrackPopup({ routeId });
           return;
         }
+        trackEditSnapshotsRef.current.delete(routeId);
         setIsRouting(false);
         // 儲存時立即將已完成的路線同步至 Supabase
         window.setTimeout(() => {
@@ -2775,11 +2808,31 @@ export default function MapPageClient() {
         }, 0);
         return;
       }
+      // 開始編輯現有路線前保存快照，供取消時完整還原
+      trackEditSnapshotsRef.current.set(routeId, {
+        ...activeRoute,
+        anchors: activeRoute.anchors.map(([lng, lat]) => [lng, lat]),
+        routedAnchors: activeRoute.routedAnchors.map(([lng, lat]) => [lng, lat]),
+        coordinates: activeRoute.coordinates.map((pt) => (
+          pt.length === 3 ? [pt[0], pt[1], pt[2]] : [pt[0], pt[1]]
+        )),
+      });
       setIsRouting(true);
       if (window.innerWidth <= 1100) {
         setActiveSidebarPanel(null);
       }
       return;
+    }
+    const targetRoute = routes.find((route) => route.id === routeId);
+    if (targetRoute && !targetRoute.enabled) {
+      trackEditSnapshotsRef.current.set(routeId, {
+        ...targetRoute,
+        anchors: targetRoute.anchors.map(([lng, lat]) => [lng, lat]),
+        routedAnchors: targetRoute.routedAnchors.map(([lng, lat]) => [lng, lat]),
+        coordinates: targetRoute.coordinates.map((pt) => (
+          pt.length === 3 ? [pt[0], pt[1], pt[2]] : [pt[0], pt[1]]
+        )),
+      });
     }
     setActiveRouteId(routeId);
     setRoutes((currentRoutes) => currentRoutes.map((route) => (
@@ -2791,7 +2844,64 @@ export default function MapPageClient() {
     if (window.innerWidth <= 1100) {
       setActiveSidebarPanel(null);
     }
-  }, [activeRoute.anchors.length, activeRoute.coordinates.length, activeRouteId, flushTrackSync, isRouting, setIsRouting]);
+  }, [activeRoute, activeRouteId, flushTrackSync, isRouting, routes, setIsRouting]);
+
+  const cancelTrackEdit = useCallback((routeId: string) => {
+    const hasSnapshot = trackEditSnapshotsRef.current.has(routeId);
+    const snapshot = trackEditSnapshotsRef.current.get(routeId);
+    trackEditSnapshotsRef.current.delete(routeId);
+    setRouteInsertPreview(null);
+    setRouteProfileHover(null);
+    setWaypointMenu(null);
+
+    if (hasSnapshot && snapshot === null) {
+      // 本次新建但尚未儲存的路線：直接放棄並移除
+      if (routes.length === 1) {
+        setRoutes((currentRoutes) => currentRoutes.map((route) => (
+          route.id === routeId
+            ? {
+              ...route,
+              enabled: false,
+              anchors: [],
+              routedAnchors: [],
+              coordinates: [],
+              busy: false,
+              error: null,
+              createdAt: Date.now(),
+            }
+            : route
+        )));
+      } else {
+        const removedIndex = routes.findIndex((route) => route.id === routeId);
+        const remainingRoutes = routes.filter((route) => route.id !== routeId);
+        setRoutes(remainingRoutes);
+        if (activeRouteId === routeId && remainingRoutes.length > 0) {
+          setActiveRouteId(remainingRoutes[Math.min(removedIndex, remainingRoutes.length - 1)].id);
+        }
+      }
+      return;
+    }
+
+    if (snapshot) {
+      // 還原至開始編輯前的快照狀態並關閉編輯模式
+      setRoutes((currentRoutes) => currentRoutes.map((route) => (
+        route.id === routeId
+          ? {
+            ...snapshot,
+            enabled: false,
+            busy: false,
+            error: null,
+          }
+          : route
+      )));
+      return;
+    }
+
+    // 無快照時直接關閉編輯模式
+    setRoutes((currentRoutes) => currentRoutes.map((route) => (
+      route.id === routeId ? { ...route, enabled: false } : route
+    )));
+  }, [activeRouteId, routes]);
 
   const focusTrackBounds = useCallback((coordinates: RouteCoordinate[]) => {
     const map = mapRef.current?.getMap();
@@ -3624,6 +3734,7 @@ export default function MapPageClient() {
       && routes[0].coordinates.length <= 1;
     if (onlyEmptyPlaceholder) {
       const activatedId = routes[0].id;
+      trackEditSnapshotsRef.current.set(activatedId, null);
       setRoutes((currentRoutes) => currentRoutes.map((route) => (
         route.id === activatedId
           ? {
@@ -3654,6 +3765,7 @@ export default function MapPageClient() {
       error: null,
       createdAt: Date.now(),
     };
+    trackEditSnapshotsRef.current.set(newRoute.id, null);
     setRoutes((currentRoutes) => [...currentRoutes, newRoute]);
     setActiveRouteId(newRoute.id);
     setRouteInsertPreview(null);
@@ -3790,12 +3902,20 @@ export default function MapPageClient() {
   }, [activeRoute.useOfflineRouting, activeRouteId, allowPrivateRoads, calculateOfflineRoute, isRouting, routeAnchors, routeProfile, setRouteAnchors, setRouteBusy, setRouteCoordinates, setRouteError, setRoutedAnchors]);
 
   useEffect(() => {
+    if (!isRouting) {
+      setWaypointMenu((current) => (current?.type === 'waypoint' ? null : current));
+    }
+  }, [isRouting]);
+
+  useEffect(() => {
     const map = mapRef.current?.getMap();
     if (!mapReady || !map) return;
     routeMarkersRef.current.forEach((marker) => marker.remove());
     routeMarkersRef.current = Array.from({ length: routeAnchors.length }, (_, index) => {
       const element = document.createElement('div');
-      element.className = 'flex h-[22px] w-[22px] cursor-grab select-none items-center justify-center rounded-full border-[2.5px] border-white text-[10px] font-bold leading-none text-white shadow-[0_1px_5px_rgba(15,23,42,0.55)] ring-1 ring-slate-900/25 active:cursor-grabbing';
+      element.className = `flex h-[22px] w-[22px] select-none items-center justify-center rounded-full border-[2.5px] border-white text-[10px] font-bold leading-none text-white shadow-[0_1px_5px_rgba(15,23,42,0.55)] ring-1 ring-slate-900/25 ${
+        isRouting ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
+      }`;
       element.style.backgroundColor = activeRouteColor;
       element.textContent = String(index + 1);
       element.dataset.routeWaypointMarker = 'true';
@@ -3808,7 +3928,7 @@ export default function MapPageClient() {
         waypointTouchStart = null;
       };
       element.addEventListener('touchstart', (event) => {
-        if (!isMobileViewport || event.touches.length !== 1) return;
+        if (!isRouting || !isMobileViewport || event.touches.length !== 1) return;
         clearWaypointLongPress();
         const touch = event.touches[0];
         waypointTouchStart = { x: touch.clientX, y: touch.clientY };
@@ -3846,6 +3966,7 @@ export default function MapPageClient() {
       element.addEventListener('contextmenu', (event) => {
         event.preventDefault();
         event.stopPropagation();
+        if (!isRouting) return;
         const suppressedMenu = suppressWaypointContextMenuRef.current;
         if (
           suppressedMenu?.index === index
@@ -3862,7 +3983,7 @@ export default function MapPageClient() {
       });
       const marker = new MapLibreMarkerConstructor({
         element,
-        draggable: true,
+        draggable: isRouting,
         anchor: 'center',
       })
         .setOpacity(1, 1)
@@ -3876,8 +3997,11 @@ export default function MapPageClient() {
           pointIndex === index ? [lng, lat] : point
         )));
       };
+      marker.on('dragstart', () => {
+        setWaypointMenu(null);
+      });
       marker.on('drag', () => {
-        if (!activeRoute.useOfflineRouting) return;
+        if (!isRouting || !activeRoute.useOfflineRouting) return;
         const now = Date.now();
         if (now - lastRouteUpdate >= 200) {
           lastRouteUpdate = now;
@@ -3891,6 +4015,7 @@ export default function MapPageClient() {
         }
       });
       marker.on('dragend', () => {
+        if (!isRouting) return;
         if (pendingRouteUpdate !== null) window.clearTimeout(pendingRouteUpdate);
         pendingRouteUpdate = null;
         updateAnchor();
@@ -3901,7 +4026,7 @@ export default function MapPageClient() {
       routeMarkersRef.current.forEach((marker) => marker.remove());
       routeMarkersRef.current = [];
     };
-  }, [activeRoute.id, activeRoute.useOfflineRouting, activeRouteColor, isMobileViewport, language, mapReady, routeAnchors.length, setRouteAnchors]);
+  }, [activeRoute.id, activeRoute.useOfflineRouting, activeRouteColor, isMobileViewport, isRouting, language, mapReady, routeAnchors.length, setRouteAnchors]);
 
   useEffect(() => {
     routeMarkersRef.current.forEach((marker, index) => {
@@ -3912,7 +4037,7 @@ export default function MapPageClient() {
         : anchor;
       marker.setLngLat(markerPosition);
     });
-  }, [isMobileViewport, routeAnchors, routeCoordinates, routedAnchors]);
+  }, [isMobileViewport, isRouting, routeAnchors, routeCoordinates, routedAnchors]);
 
   useEffect(() => {
     const map = mapRef.current?.getMap();
@@ -4732,7 +4857,9 @@ export default function MapPageClient() {
           minZoom={3}
           reuseMaps
           interactiveLayerIds={[
-            ...(routeCoordinates.length > 1 ? [`planned-route-line-${activeRouteId}`] : []),
+            ...routes
+              .filter((route) => route.coordinates.length > 1)
+              .map((route) => `planned-route-line-${route.id}`),
             ...visibleSpeciesGridLayerIds,
             ...(areHabitatsEnabled
               ? HABITAT_TYPES
@@ -4806,8 +4933,21 @@ export default function MapPageClient() {
                 setRouteAnchors((points) => [...points, [event.lngLat.lng, event.lngLat.lat]]);
               }
               setRouteInsertPreview(null);
-            } else if (!clickedSpeciesGrid && !hadOpenOverlay) {
-              createCustomWaypoint([event.lngLat.lng, event.lngLat.lat]);
+            } else {
+              const clickedRouteFeature = event.features?.find(
+                (feature) => feature.layer.id.startsWith('planned-route-line-'),
+              );
+              const clickedRouteId = typeof clickedRouteFeature?.properties?.routeId === 'string'
+                ? clickedRouteFeature.properties.routeId
+                : clickedRouteFeature?.layer.id.replace(/^planned-route-line-/, '');
+              if (clickedRouteId && routes.some((route) => route.id === clickedRouteId)) {
+                setActiveRouteId(clickedRouteId);
+                setRouteInsertPreview(null);
+                setRouteProfileHover(null);
+                setWaypointMenu(null);
+              } else if (!clickedSpeciesGrid && !hadOpenOverlay) {
+                createCustomWaypoint([event.lngLat.lng, event.lngLat.lat]);
+              }
             }
           }}
           onMoveStart={(event) => {
@@ -4816,6 +4956,7 @@ export default function MapPageClient() {
             setProtectedAreaHover(null);
             if (event.originalEvent) {
               setActiveWaypointMenu(null);
+              setWaypointMenu(null);
             }
           }}
           onMouseMove={(event) => {
@@ -4844,6 +4985,9 @@ export default function MapPageClient() {
             }).filter((species, index, entries) => (
               entries.findIndex(({ speciesKey }) => speciesKey === species.speciesKey) === index
             ));
+            const hoveredRouteFeature = event.features?.find(
+              (feature) => feature.layer.id.startsWith('planned-route-line-'),
+            );
             if (speciesGridFeature && speciesGridId !== undefined && speciesGridId !== null && hoveredSpecies.length > 0) {
               setHoveredSpeciesGrid({
                 gridId: String(speciesGridId),
@@ -4855,7 +4999,11 @@ export default function MapPageClient() {
               mapRef.current?.getMap().getCanvas().style.setProperty('cursor', 'pointer');
             } else {
               setHoveredSpeciesGrid(null);
-              mapRef.current?.getMap().getCanvas().style.removeProperty('cursor');
+              if (hoveredRouteFeature) {
+                mapRef.current?.getMap().getCanvas().style.setProperty('cursor', 'pointer');
+              } else {
+                mapRef.current?.getMap().getCanvas().style.removeProperty('cursor');
+              }
             }
 
             const protectedAreaFeature = event.features?.find(
@@ -6082,6 +6230,8 @@ export default function MapPageClient() {
             setRouteAnchors([]);
             setRouteCoordinates([]);
           }}
+          isElevationPanelVisible={isElevationPanelVisible}
+          onToggleElevationPanel={() => setIsElevationPanelVisible((visible) => !visible)}
           onClose={() => setActiveSidebarPanel(null)}
           onSelectTrack={(id) => {
             setActiveRouteId(id);
@@ -6094,6 +6244,7 @@ export default function MapPageClient() {
             if (window.innerWidth <= 1100) setActiveSidebarPanel(null);
           }}
           onToggleTrackRouting={toggleTrackRouting}
+          onCancelTrackEdit={cancelTrackEdit}
           onAddTrack={() => {
             addRoute();
             if (window.innerWidth <= 1100) {
@@ -6313,43 +6464,46 @@ export default function MapPageClient() {
         )}
       </AnimatePresence>
 
-      {(routes.length > 1 || routes.some((route) => route.coordinates.length > 1)) && (
-        <RouteElevationPanel
-          coordinates={routeCoordinates.map(([longitude, latitude, elevation]) => (
-            elevation === undefined
-              ? [longitude, latitude]
-              : [longitude, latitude, elevation]
-          ))}
-          anchors={routedAnchors}
-          language={language}
-          tabs={routes.map((route) => ({
-            id: route.id,
-            name: language === 'zh'
-              ? route.name.replace(/^Route/, '路線')
-              : route.name.replace(/^路線/, 'Route'),
-            color: getRouteColor(route.id, activeRouteId, routes.indexOf(route)),
-          }))}
-          activeRouteId={activeRouteId}
-          onSelectRoute={(id) => {
-            setActiveRouteId(id);
-            setRouteInsertPreview(null);
-            setRouteProfileHover(null);
-            setWaypointMenu(null);
-            const selectedRoute = routes.find((route) => route.id === id);
-            if (selectedRoute && selectedRoute.coordinates.length > 1) {
-              focusTrackBounds(selectedRoute.coordinates);
-            }
-          }}
-          onAddRoute={addRoute}
-          onRemoveRoute={removeRoute}
-          onHoverRoutePoint={setRouteProfileHover}
-          mapRef={mapRef}
-          mapReady={mapReady}
-          isMobileViewport={isMobileViewport}
-          isLocationTracking={isLocationTracking}
-          isMapSidebarCollapsed={isMapSidebarCollapsed}
-        />
-      )}
+      <AnimatePresence initial={false}>
+        {isElevationPanelVisible && (
+          <RouteElevationPanel
+            key="route-elevation-panel"
+            coordinates={routeCoordinates.map(([longitude, latitude, elevation]) => (
+              elevation === undefined
+                ? [longitude, latitude]
+                : [longitude, latitude, elevation]
+            ))}
+            anchors={routedAnchors}
+            language={language}
+            tabs={routes.map((route) => ({
+              id: route.id,
+              name: language === 'zh'
+                ? route.name.replace(/^Route/, '路線')
+                : route.name.replace(/^路線/, 'Route'),
+              color: getRouteColor(route.id, activeRouteId, routes.indexOf(route)),
+            }))}
+            activeRouteId={activeRouteId}
+            onSelectRoute={(id) => {
+              setActiveRouteId(id);
+              setRouteInsertPreview(null);
+              setRouteProfileHover(null);
+              setWaypointMenu(null);
+              const selectedRoute = routes.find((route) => route.id === id);
+              if (selectedRoute && selectedRoute.coordinates.length > 1) {
+                focusTrackBounds(selectedRoute.coordinates);
+              }
+            }}
+            onAddRoute={addRoute}
+            onRemoveRoute={removeRoute}
+            onHoverRoutePoint={setRouteProfileHover}
+            mapRef={mapRef}
+            mapReady={mapReady}
+            isMobileViewport={isMobileViewport}
+            isLocationTracking={isLocationTracking}
+            isMapSidebarCollapsed={isMapSidebarCollapsed}
+          />
+        )}
+      </AnimatePresence>
 
       {waypointMenu && (() => {
         const isLocationMarker = waypointMenu.type === 'location';
@@ -6372,6 +6526,7 @@ export default function MapPageClient() {
         ];
         return (
           <div
+            ref={waypointMenuRef}
             role="menu"
             aria-label={language === 'zh'
               ? (isLocationMarker ? '地點標記選項' : '途經點選項')
@@ -6549,114 +6704,6 @@ export default function MapPageClient() {
               </div>
             </motion.section>
           )}
-        </div>
-
-        <div className="relative">
-          <button
-            type="button"
-            aria-label={language === 'zh' ? '地形設定' : 'Terrain settings'}
-            aria-expanded={isTerrainPickerOpen}
-            aria-controls="map-layer-picker"
-            onClick={() => {
-              const shouldOpen = !isTerrainPickerOpen;
-              closeMapPanels();
-              setIsTerrainPickerOpen(shouldOpen);
-            }}
-            className={MAP_ICON_BUTTON_CLASS}
-          >
-            <Mountain className="h-5 w-5 text-slate-700" />
-          </button>
-
-          <AnimatePresence initial={false}>
-            {isTerrainPickerOpen && (
-              <motion.section
-                id="map-layer-picker"
-                aria-label={language === 'zh' ? '地形設定' : 'Terrain settings'}
-                initial={{ opacity: 0, x: 12, scale: 0.96 }}
-                animate={{ opacity: 1, x: 0, scale: 1 }}
-                exit={{ opacity: 0, x: 12, scale: 0.96 }}
-                transition={{ duration: 0.18, ease: 'easeOut' }}
-                style={{ transformOrigin: 'right center' }}
-                className="pointer-events-auto absolute right-full top-0 mr-3 max-h-[85dvh] w-[min(18rem,calc(100vw-6rem))] overflow-y-auto rounded-2xl border border-white/70 bg-white/95 p-4 shadow-2xl backdrop-blur-xl"
-              >
-                <h2 className="mb-3 text-sm font-black text-slate-900">
-                  {language === 'zh' ? '地形設定' : 'Terrain settings'}
-                </h2>
-                <div className="space-y-2">
-                  <div className="space-y-1">
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={isHillshadeEnabled}
-                      onClick={() => setIsHillshadeEnabled((enabled) => !enabled)}
-                      className="flex w-full items-center justify-between rounded-xl px-2 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                    >
-                      <span>{language === 'zh' ? '陰影地形' : 'Hillshade'}</span>
-                      <span className={`relative h-5 w-9 rounded-full transition ${isHillshadeEnabled ? 'bg-emerald-600' : 'bg-slate-300'}`}>
-                        <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${isHillshadeEnabled ? 'left-[18px]' : 'left-0.5'}`} />
-                      </span>
-                    </button>
-                    {isHillshadeEnabled && (
-                      <CustomDropdown
-                        options={(Object.keys(HILLSHADE_SOURCES) as HillshadeSourceId[]).map((id) => ({
-                          value: id,
-                          label: HILLSHADE_SOURCES[id].name[language],
-                        }))}
-                        value={hillshadeSourceId}
-                        onChange={(value) => setHillshadeSourceId(value as HillshadeSourceId)}
-                        appearance="map"
-                        ariaLabel={language === 'zh' ? '陰影地形高程資料' : 'Hillshade elevation data'}
-                      />
-                    )}
-                  </div>
-                  <div className="space-y-1">
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={areContoursEnabled}
-                      aria-label={language === 'zh' ? '等高線' : 'Contour lines'}
-                      onClick={() => setAreContoursEnabled((enabled) => !enabled)}
-                      className="flex w-full items-center justify-between rounded-xl px-2 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50"
-                    >
-                      <span>{language === 'zh' ? '等高線' : 'Contour lines'}</span>
-                      <span className={`relative h-5 w-9 rounded-full transition ${areContoursEnabled ? 'bg-emerald-600' : 'bg-slate-300'}`}>
-                        <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${areContoursEnabled ? 'left-[18px]' : 'left-0.5'}`} />
-                      </span>
-                    </button>
-                    {areContoursEnabled && (
-                      <CustomDropdown
-                        options={(Object.keys(DEM_SOURCES) as DemSourceId[]).map((id) => ({
-                          value: id,
-                          label: DEM_SOURCES[id].name[language],
-                        }))}
-                        value={contourDemSourceId}
-                        onChange={(value) => setContourDemSourceId(value as DemSourceId)}
-                        appearance="map"
-                        ariaLabel={language === 'zh' ? '等高線高程資料' : 'Contour lines elevation data'}
-                      />
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={are3DBuildingsEnabled}
-                    aria-label={language === 'zh' ? '3D 建築' : '3D buildings'}
-                    disabled={!is3DModeEnabled}
-                    onClick={() => setAre3DBuildingsEnabled((enabled) => !enabled)}
-                    className={`flex w-full items-center justify-between rounded-xl px-2 py-2 text-left text-sm font-semibold ${is3DModeEnabled
-                        ? 'text-slate-700 hover:bg-slate-50'
-                        : 'cursor-not-allowed text-slate-400 opacity-60'
-                      }`}
-                  >
-                    <span>{language === 'zh' ? '3D 建築' : '3D buildings'}</span>
-                    <span className={`relative h-5 w-9 rounded-full transition ${are3DBuildingsEnabled ? 'bg-emerald-600' : 'bg-slate-300'}`}>
-                      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${are3DBuildingsEnabled ? 'left-[18px]' : 'left-0.5'}`} />
-                    </span>
-                  </button>
-                </div>
-              </motion.section>
-            )}
-          </AnimatePresence>
         </div>
 
         <div className="relative">
@@ -6930,6 +6977,114 @@ export default function MapPageClient() {
                       )}
                     </div>
                   )}
+                </div>
+              </motion.section>
+            )}
+          </AnimatePresence>
+        </div>
+
+        <div className="relative">
+          <button
+            type="button"
+            aria-label={language === 'zh' ? '地形設定' : 'Terrain settings'}
+            aria-expanded={isTerrainPickerOpen}
+            aria-controls="map-layer-picker"
+            onClick={() => {
+              const shouldOpen = !isTerrainPickerOpen;
+              closeMapPanels();
+              setIsTerrainPickerOpen(shouldOpen);
+            }}
+            className={MAP_ICON_BUTTON_CLASS}
+          >
+            <Mountain className="h-5 w-5 text-slate-700" />
+          </button>
+
+          <AnimatePresence initial={false}>
+            {isTerrainPickerOpen && (
+              <motion.section
+                id="map-layer-picker"
+                aria-label={language === 'zh' ? '地形設定' : 'Terrain settings'}
+                initial={{ opacity: 0, x: 12, scale: 0.96 }}
+                animate={{ opacity: 1, x: 0, scale: 1 }}
+                exit={{ opacity: 0, x: 12, scale: 0.96 }}
+                transition={{ duration: 0.18, ease: 'easeOut' }}
+                style={{ transformOrigin: 'right center' }}
+                className="pointer-events-auto absolute right-full top-0 mr-3 max-h-[85dvh] w-[min(18rem,calc(100vw-6rem))] overflow-y-auto rounded-2xl border border-white/70 bg-white/95 p-4 shadow-2xl backdrop-blur-xl"
+              >
+                <h2 className="mb-3 text-sm font-black text-slate-900">
+                  {language === 'zh' ? '地形設定' : 'Terrain settings'}
+                </h2>
+                <div className="space-y-2">
+                  <div className="space-y-1">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={isHillshadeEnabled}
+                      onClick={() => setIsHillshadeEnabled((enabled) => !enabled)}
+                      className="flex w-full items-center justify-between rounded-xl px-2 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      <span>{language === 'zh' ? '陰影地形' : 'Hillshade'}</span>
+                      <span className={`relative h-5 w-9 rounded-full transition ${isHillshadeEnabled ? 'bg-emerald-600' : 'bg-slate-300'}`}>
+                        <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${isHillshadeEnabled ? 'left-[18px]' : 'left-0.5'}`} />
+                      </span>
+                    </button>
+                    {isHillshadeEnabled && (
+                      <CustomDropdown
+                        options={(Object.keys(HILLSHADE_SOURCES) as HillshadeSourceId[]).map((id) => ({
+                          value: id,
+                          label: HILLSHADE_SOURCES[id].name[language],
+                        }))}
+                        value={hillshadeSourceId}
+                        onChange={(value) => setHillshadeSourceId(value as HillshadeSourceId)}
+                        appearance="map"
+                        ariaLabel={language === 'zh' ? '陰影地形高程資料' : 'Hillshade elevation data'}
+                      />
+                    )}
+                  </div>
+                  <div className="space-y-1">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={areContoursEnabled}
+                      aria-label={language === 'zh' ? '等高線' : 'Contour lines'}
+                      onClick={() => setAreContoursEnabled((enabled) => !enabled)}
+                      className="flex w-full items-center justify-between rounded-xl px-2 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      <span>{language === 'zh' ? '等高線' : 'Contour lines'}</span>
+                      <span className={`relative h-5 w-9 rounded-full transition ${areContoursEnabled ? 'bg-emerald-600' : 'bg-slate-300'}`}>
+                        <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${areContoursEnabled ? 'left-[18px]' : 'left-0.5'}`} />
+                      </span>
+                    </button>
+                    {areContoursEnabled && (
+                      <CustomDropdown
+                        options={(Object.keys(DEM_SOURCES) as DemSourceId[]).map((id) => ({
+                          value: id,
+                          label: DEM_SOURCES[id].name[language],
+                        }))}
+                        value={contourDemSourceId}
+                        onChange={(value) => setContourDemSourceId(value as DemSourceId)}
+                        appearance="map"
+                        ariaLabel={language === 'zh' ? '等高線高程資料' : 'Contour lines elevation data'}
+                      />
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={are3DBuildingsEnabled}
+                    aria-label={language === 'zh' ? '3D 建築' : '3D buildings'}
+                    disabled={!is3DModeEnabled}
+                    onClick={() => setAre3DBuildingsEnabled((enabled) => !enabled)}
+                    className={`flex w-full items-center justify-between rounded-xl px-2 py-2 text-left text-sm font-semibold ${is3DModeEnabled
+                        ? 'text-slate-700 hover:bg-slate-50'
+                        : 'cursor-not-allowed text-slate-400 opacity-60'
+                      }`}
+                  >
+                    <span>{language === 'zh' ? '3D 建築' : '3D buildings'}</span>
+                    <span className={`relative h-5 w-9 rounded-full transition ${are3DBuildingsEnabled ? 'bg-emerald-600' : 'bg-slate-300'}`}>
+                      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${are3DBuildingsEnabled ? 'left-[18px]' : 'left-0.5'}`} />
+                    </span>
+                  </button>
                 </div>
               </motion.section>
             )}

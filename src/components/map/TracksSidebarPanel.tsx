@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Bike,
@@ -20,6 +20,7 @@ import {
   Save,
   SlidersHorizontal,
   Trash2,
+  TrendingUp,
   Upload,
   X,
 } from 'lucide-react';
@@ -68,10 +69,13 @@ interface TracksSidebarPanelProps {
   onAllowPrivateRoadsChange: (allowed: boolean) => void;
   onOfflineModeChange: (enabled: boolean) => void;
   onClearActiveAnchors: () => void;
+  isElevationPanelVisible: boolean;
+  onToggleElevationPanel: () => void;
   onClose: () => void;
   onSelectTrack: (id: string) => void;
   onFocusTrack: (coordinates: ([number, number] | [number, number, number])[]) => void;
   onToggleTrackRouting: (id: string) => void;
+  onCancelTrackEdit: (id: string) => void;
   onAddTrack: () => void;
   onRenameTrack: (id: string, name: string) => void;
   onDeleteTrack: (id: string) => void;
@@ -193,10 +197,13 @@ export default function TracksSidebarPanel({
   onAllowPrivateRoadsChange,
   onOfflineModeChange,
   onClearActiveAnchors,
+  isElevationPanelVisible,
+  onToggleElevationPanel,
   onClose,
   onSelectTrack,
   onFocusTrack,
   onToggleTrackRouting,
+  onCancelTrackEdit,
   onAddTrack,
   onRenameTrack,
   onDeleteTrack,
@@ -209,11 +216,6 @@ export default function TracksSidebarPanel({
   const [importError, setImportError] = useState<string | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isOfflineInfoOpen, setIsOfflineInfoOpen] = useState(false);
-
-  // 進入路線編輯模式時自動展開規劃設定，方便即時調整活動類型或離線路網
-  useEffect(() => {
-    if (isRouting) setIsSettingsOpen(true);
-  }, [isRouting]);
 
   const handleFileImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -364,6 +366,24 @@ export default function TracksSidebarPanel({
             >
               <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>GPX</span>
+            </button>
+            <button
+              type="button"
+              aria-label={language === 'zh'
+                ? (isElevationPanelVisible ? '隱藏高度圖' : '顯示高度圖')
+                : (isElevationPanelVisible ? 'Hide elevation profile' : 'Show elevation profile')}
+              aria-pressed={isElevationPanelVisible}
+              title={language === 'zh'
+                ? (isElevationPanelVisible ? '隱藏高度圖' : '顯示高度圖')
+                : (isElevationPanelVisible ? 'Hide elevation profile' : 'Show elevation profile')}
+              onClick={onToggleElevationPanel}
+              className={`flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border shadow-xs transition ${
+                isElevationPanelVisible
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                  : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:bg-slate-50 hover:text-slate-900'
+              }`}
+            >
+              <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -780,28 +800,40 @@ export default function TracksSidebarPanel({
 
                     {/* 卡片動作列 */}
                     <div className="mt-2.5 flex items-center justify-between gap-1.5 border-t border-slate-100 pt-2">
-                      <button
-                        type="button"
-                        onClick={() => onToggleTrackRouting(track.id)}
-                        style={isActive && track.enabled ? { backgroundColor: track.color } : undefined}
-                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
-                          isActive && track.enabled
-                            ? 'text-white shadow-xs hover:brightness-95'
-                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80'
-                        }`}
-                      >
-                        {isActive && track.enabled ? (
-                          <>
-                            <Save className="h-3 w-3" />
-                            <span>{language === 'zh' ? '儲存' : 'Save'}</span>
-                          </>
-                        ) : (
-                          <>
-                            <Pencil className="h-3 w-3" />
-                            <span>{language === 'zh' ? '編輯' : 'Edit'}</span>
-                          </>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onToggleTrackRouting(track.id)}
+                          style={isActive && track.enabled ? { backgroundColor: track.color } : undefined}
+                          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                            isActive && track.enabled
+                              ? 'text-white shadow-xs hover:brightness-95'
+                              : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80'
+                          }`}
+                        >
+                          {isActive && track.enabled ? (
+                            <>
+                              <Save className="h-3 w-3" />
+                              <span>{language === 'zh' ? '儲存' : 'Save'}</span>
+                            </>
+                          ) : (
+                            <>
+                              <Pencil className="h-3 w-3" />
+                              <span>{language === 'zh' ? '編輯' : 'Edit'}</span>
+                            </>
+                          )}
+                        </button>
+                        {isActive && track.enabled && (
+                          <button
+                            type="button"
+                            onClick={() => onCancelTrackEdit(track.id)}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-bold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                          >
+                            <X className="h-3 w-3" />
+                            <span>{language === 'zh' ? '取消' : 'Cancel'}</span>
+                          </button>
                         )}
-                      </button>
+                      </div>
 
                       <div className="flex items-center gap-1">
                         <button
