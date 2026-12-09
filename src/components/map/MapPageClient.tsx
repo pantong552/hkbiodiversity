@@ -2492,7 +2492,18 @@ export default function MapPageClient() {
   const activeSidebarPanelRef = useRef(activeSidebarPanel);
   const exitMapConfirmIntentRef = useRef(exitMapConfirmIntent);
   const isAllowingExitRef = useRef(false);
-  const hasBackGuardRef = useRef(false);
+  const isGuardReadyRef = useRef(false);
+  const ignoreOwnPopCountRef = useRef(0);
+  const closingByPopStateRef = useRef(false);
+  const prevSidebarOpenRef = useRef(false);
+  const prevAccountOpenRef = useRef(false);
+
+  const pushGuardLayer = useCallback((layer: 'base' | 'sidebar' | 'account') => {
+    const currentState = (typeof window.history.state === 'object' && window.history.state !== null)
+      ? window.history.state as Record<string, unknown>
+      : {};
+    window.history.pushState({ ...currentState, hkMapGuardLayer: layer }, '', window.location.href);
+  }, []);
 
   useEffect(() => {
     isAccountOpenRef.current = isAccountOpen;
@@ -2504,30 +2515,39 @@ export default function MapPageClient() {
     exitMapConfirmIntentRef.current = exitMapConfirmIntent;
   }, [exitMapConfirmIntent]);
 
-  // 攔截瀏覽器／系統「上一頁」按鈕（桌面與行動版皆適用）：
-  // 1. 行動版若帳戶面板或任一側欄開啟，優先關閉該面板
-  // 2. 其餘情況彈出即將離開地圖頁面確認視窗
+  // 1. 延遲至 Next.js 路由完成穩定後，才推入基底返回哨兵（避免從主頁切入 /map 時誤觸發 popstate）
   useEffect(() => {
-    if (!hasBackGuardRef.current) {
-      window.history.pushState({ hkMapBackGuard: true }, '', window.location.href);
-      hasBackGuardRef.current = true;
-    }
+    if (!isAuthorized) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      if (!active) return;
+      const currentLayer = (window.history.state as { hkMapGuardLayer?: string } | null)?.hkMapGuardLayer;
+      if (!currentLayer) {
+        pushGuardLayer('base');
+      }
+      isGuardReadyRef.current = true;
+    }, 250);
 
     const handlePopState = () => {
       if (isAllowingExitRef.current) return;
-
-      // 重新補回哨兵歷史紀錄，保持停留在 Map Page
-      window.history.pushState({ hkMapBackGuard: true }, '', window.location.href);
-      hasBackGuardRef.current = true;
+      if (ignoreOwnPopCountRef.current > 0) {
+        ignoreOwnPopCountRef.current -= 1;
+        return;
+      }
+      if (!isGuardReadyRef.current) return;
 
       if (window.innerWidth <= 1100) {
         if (isAccountOpenRef.current) {
+          closingByPopStateRef.current = true;
           setIsAccountOpen(false);
+          window.setTimeout(() => { closingByPopStateRef.current = false; }, 0);
           return;
         }
 
         if (activeSidebarPanelRef.current !== null) {
+          closingByPopStateRef.current = true;
           setActiveSidebarPanel(null);
+          window.setTimeout(() => { closingByPopStateRef.current = false; }, 0);
           return;
         }
       }
@@ -2539,9 +2559,54 @@ export default function MapPageClient() {
 
     window.addEventListener('popstate', handlePopState);
     return () => {
+      active = false;
+      window.clearTimeout(timer);
       window.removeEventListener('popstate', handlePopState);
     };
-  }, [setIsAccountOpen]);
+  }, [isAuthorized, pushGuardLayer, setIsAccountOpen]);
+
+  // 2. 行動版開啟側欄時於真實使用者點擊下推入 'sidebar' 層；手動按 X 關閉時同步彈出該層
+  useEffect(() => {
+    const isSidebarOpenNow = activeSidebarPanel !== null;
+    const wasSidebarOpen = prevSidebarOpenRef.current;
+    prevSidebarOpenRef.current = isSidebarOpenNow;
+
+    if (!isGuardReadyRef.current || window.innerWidth > 1100) return;
+
+    if (isSidebarOpenNow && !wasSidebarOpen) {
+      const currentLayer = (window.history.state as { hkMapGuardLayer?: string } | null)?.hkMapGuardLayer;
+      if (currentLayer !== 'sidebar' && currentLayer !== 'account') {
+        pushGuardLayer('sidebar');
+      }
+    } else if (!isSidebarOpenNow && wasSidebarOpen && !closingByPopStateRef.current) {
+      const currentLayer = (window.history.state as { hkMapGuardLayer?: string } | null)?.hkMapGuardLayer;
+      if (currentLayer === 'sidebar') {
+        ignoreOwnPopCountRef.current += 1;
+        window.history.back();
+      }
+    }
+  }, [activeSidebarPanel, pushGuardLayer]);
+
+  // 3. 行動版開啟帳戶面板時於真實使用者點擊下推入 'account' 層；手動按 X 關閉時同步彈出該層
+  useEffect(() => {
+    const wasAccountOpen = prevAccountOpenRef.current;
+    prevAccountOpenRef.current = isAccountOpen;
+
+    if (!isGuardReadyRef.current || window.innerWidth > 1100) return;
+
+    if (isAccountOpen && !wasAccountOpen) {
+      const currentLayer = (window.history.state as { hkMapGuardLayer?: string } | null)?.hkMapGuardLayer;
+      if (currentLayer !== 'account') {
+        pushGuardLayer('account');
+      }
+    } else if (!isAccountOpen && wasAccountOpen && !closingByPopStateRef.current) {
+      const currentLayer = (window.history.state as { hkMapGuardLayer?: string } | null)?.hkMapGuardLayer;
+      if (currentLayer === 'account') {
+        ignoreOwnPopCountRef.current += 1;
+        window.history.back();
+      }
+    }
+  }, [isAccountOpen, pushGuardLayer]);
   const [liveLocationCoordinates, setLiveLocationCoordinates] = useState<{
     longitude: number;
     latitude: number;
@@ -4595,7 +4660,17 @@ export default function MapPageClient() {
           <div className="mt-5 flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setExitMapConfirmIntent(null)}
+              onClick={() => {
+                const intent = exitMapConfirmIntent;
+                setExitMapConfirmIntent(null);
+                // 若是由系統上一頁觸發，趁本次真實點擊補回基底哨兵層
+                if (intent === 'back') {
+                  const currentLayer = (window.history.state as { hkMapGuardLayer?: string } | null)?.hkMapGuardLayer;
+                  if (!currentLayer) {
+                    pushGuardLayer('base');
+                  }
+                }
+              }}
               className="cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
             >
               {language === 'zh' ? '留在地圖' : 'Stay'}
@@ -4610,8 +4685,8 @@ export default function MapPageClient() {
                   window.location.assign('/');
                   return;
                 }
-                if (window.history.length > 2) {
-                  window.history.go(-2);
+                if (window.history.length > 1) {
+                  window.history.back();
                 } else {
                   window.location.assign('/');
                 }
