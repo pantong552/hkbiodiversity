@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Bike,
@@ -18,12 +18,14 @@ import {
   RefreshCw,
   Route as RouteIcon,
   Save,
+  Search,
   SlidersHorizontal,
   Trash2,
   TrendingUp,
   Upload,
   X,
 } from 'lucide-react';
+import { WAYPOINT_COLOR_PRESETS } from '@/components/map/CustomWaypointMarker';
 import type { TrackSyncStatus } from '@/hooks/useTrackSync';
 
 export interface TrackSummaryItem {
@@ -78,6 +80,7 @@ interface TracksSidebarPanelProps {
   onCancelTrackEdit: (id: string) => void;
   onAddTrack: () => void;
   onRenameTrack: (id: string, name: string) => void;
+  onChangeTrackColor: (id: string, color: string) => void;
   onDeleteTrack: (id: string) => void;
   onExportTrackGpx: (
     coordinates: ([number, number] | [number, number, number])[],
@@ -90,6 +93,8 @@ interface TracksSidebarPanelProps {
     createdAt?: number,
   ) => void;
 }
+
+type DatePreset = 'all' | 'today' | '7d' | '30d' | 'custom';
 
 function haversineMeters(a: [number, number], b: [number, number]): number {
   const toRad = (deg: number) => (deg * Math.PI) / 180;
@@ -137,6 +142,13 @@ function formatCreatedAt(timestamp: number): string {
   const hh = String(date.getHours()).padStart(2, '0');
   const min = String(date.getMinutes()).padStart(2, '0');
   return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
+}
+
+function formatShortDate(dateStr: string): string {
+  if (!dateStr) return '';
+  const parts = dateStr.split('-');
+  if (parts.length !== 3) return dateStr;
+  return `${parts[1]}/${parts[2]}`;
 }
 
 function parseGpxTrack(xmlText: string, fallbackName: string): {
@@ -206,16 +218,113 @@ export default function TracksSidebarPanel({
   onCancelTrackEdit,
   onAddTrack,
   onRenameTrack,
+  onChangeTrackColor,
   onDeleteTrack,
   onExportTrackGpx,
   onImportGpxTrack,
 }: TracksSidebarPanelProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const dateFilterContainerRef = useRef<HTMLDivElement>(null);
   const [editingTrackId, setEditingTrackId] = useState<string | null>(null);
+  const [colorPickerTrackId, setColorPickerTrackId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isOfflineInfoOpen, setIsOfflineInfoOpen] = useState(false);
+
+  // 搜尋、顏色與日期篩選狀態（與 WaypointsSidebarPanel 一致）
+  const [searchQuery, setSearchQuery] = useState('');
+  const [colorFilter, setColorFilter] = useState<string | null>(null);
+  const [datePreset, setDatePreset] = useState<DatePreset>('all');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [isDatePopoverOpen, setIsDatePopoverOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isDatePopoverOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        dateFilterContainerRef.current
+        && event.target instanceof Node
+        && !dateFilterContainerRef.current.contains(event.target)
+      ) {
+        setIsDatePopoverOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsDatePopoverOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isDatePopoverOpen]);
+
+  const hasActiveDateFilter = datePreset !== 'all';
+
+  const activeDateBadgeLabel = useMemo(() => {
+    if (datePreset === 'today') return language === 'zh' ? '今天' : 'Today';
+    if (datePreset === '7d') return language === 'zh' ? '7天' : '7d';
+    if (datePreset === '30d') return language === 'zh' ? '30天' : '30d';
+    if (datePreset === 'custom') {
+      if (dateFrom && dateTo) {
+        return dateFrom === dateTo
+          ? formatShortDate(dateFrom)
+          : `${formatShortDate(dateFrom)}–${formatShortDate(dateTo)}`;
+      }
+      if (dateFrom) return `${formatShortDate(dateFrom)}+`;
+      if (dateTo) return `≤${formatShortDate(dateTo)}`;
+    }
+    return '';
+  }, [dateFrom, datePreset, dateTo, language]);
+
+  const clearDateFilter = () => {
+    setDatePreset('all');
+    setDateFrom('');
+    setDateTo('');
+  };
+
+  const selectDatePreset = (preset: Exclude<DatePreset, 'custom'>) => {
+    setDatePreset(preset);
+    setDateFrom('');
+    setDateTo('');
+    if (preset === 'all') setIsDatePopoverOpen(false);
+  };
+
+  const filteredTracks = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const fromMs = dateFrom ? new Date(`${dateFrom}T00:00:00`).getTime() : null;
+    const toMs = dateTo ? new Date(`${dateTo}T23:59:59.999`).getTime() : null;
+
+    return tracks.filter((track) => {
+      // 編輯中的路線一律保持顯示，避免篩選隱藏掉正在畫的路線
+      if (track.enabled && track.id === activeTrackId) return true;
+
+      if (colorFilter && track.color.toLowerCase() !== colorFilter.toLowerCase()) return false;
+
+      if (datePreset === 'today' && track.createdAt < startOfToday) return false;
+      if (datePreset === '7d' && track.createdAt < now.getTime() - 7 * 24 * 60 * 60 * 1000) return false;
+      if (datePreset === '30d' && track.createdAt < now.getTime() - 30 * 24 * 60 * 60 * 1000) return false;
+      if (datePreset === 'custom') {
+        if (fromMs !== null && Number.isFinite(fromMs) && track.createdAt < fromMs) return false;
+        if (toMs !== null && Number.isFinite(toMs) && track.createdAt > toMs) return false;
+      }
+
+      if (!query) return true;
+      const profileLabel = track.profile === 'bike'
+        ? (language === 'zh' ? '單車 cycling bike' : 'cycling bike')
+        : (language === 'zh' ? '步行 行山 hiking foot' : 'hiking walking foot');
+      return (
+        track.name.toLowerCase().includes(query)
+        || profileLabel.includes(query)
+        || formatCreatedAt(track.createdAt).includes(query)
+      );
+    });
+  }, [activeTrackId, colorFilter, dateFrom, datePreset, dateTo, language, searchQuery, tracks]);
 
   const handleFileImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -303,7 +412,7 @@ export default function TracksSidebarPanel({
                           ? (language === 'zh' ? '有待同步的路線，點擊立即同步' : 'Pending track changes — click to sync now')
                           : (language === 'zh' ? '已與雲端同步，點擊重新整理' : 'Synced with cloud — click to refresh')
                     }
-                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold transition disabled:cursor-wait ${
+                    className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold transition disabled:cursor-wait ${
                       syncStatus === 'error'
                         ? 'bg-red-50 text-red-600 ring-1 ring-red-200 hover:bg-red-100'
                         : syncStatus === 'pending'
@@ -342,13 +451,13 @@ export default function TracksSidebarPanel({
               type="button"
               aria-label={language === 'zh' ? '關閉路線軌跡面板' : 'Close tracks panel'}
               onClick={onClose}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
 
-          {/* 精簡單行工具列：新增路線 + 匯入 GPX + 規劃設定 */}
+          {/* 精簡單行工具列：新增路線 + 匯入 GPX + 高度圖開關 + 規劃設定 */}
           <div className="mt-3.5 flex items-center gap-1.5">
             <button
               type="button"
@@ -432,223 +541,391 @@ export default function TracksSidebarPanel({
                 className="overflow-hidden"
               >
                 <div className="mt-2.5 space-y-2 rounded-xl border border-slate-200/80 bg-slate-50/75 p-2.5">
-                {/* 活動類型：步行／行山 vs 單車 */}
-                <div
-                  role="group"
-                  aria-label={language === 'zh' ? '活動類型' : 'Activity'}
-                  className="grid grid-cols-2 gap-1 rounded-xl bg-slate-200/60 p-0.5"
-                >
-                  <button
-                    type="button"
-                    aria-pressed={routeProfile === 'foot'}
-                    onClick={() => onProfileChange('foot')}
-                    className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-bold transition ${
-                      routeProfile === 'foot'
-                        ? 'bg-white text-emerald-700 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
+                  {/* 活動類型：步行／行山 vs 單車 */}
+                  <div
+                    role="group"
+                    aria-label={language === 'zh' ? '活動類型' : 'Activity'}
+                    className="grid grid-cols-2 gap-1 rounded-xl bg-slate-200/60 p-0.5"
                   >
-                    <Footprints className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{language === 'zh' ? '步行／行山' : 'Hiking'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={routeProfile === 'bike'}
-                    onClick={() => onProfileChange('bike')}
-                    className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-bold transition ${
-                      routeProfile === 'bike'
-                        ? 'bg-white text-emerald-700 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    <Bike className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{language === 'zh' ? '單車' : 'Cycling'}</span>
-                  </button>
-                </div>
+                    <button
+                      type="button"
+                      aria-pressed={routeProfile === 'foot'}
+                      onClick={() => onProfileChange('foot')}
+                      className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-bold transition ${
+                        routeProfile === 'foot'
+                          ? 'bg-white text-emerald-700 shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <Footprints className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{language === 'zh' ? '步行／行山' : 'Hiking'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={routeProfile === 'bike'}
+                      onClick={() => onProfileChange('bike')}
+                      className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-bold transition ${
+                        routeProfile === 'bike'
+                          ? 'bg-white text-emerald-700 shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <Bike className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{language === 'zh' ? '單車' : 'Cycling'}</span>
+                    </button>
+                  </div>
 
-                {/* 允許私人道路 */}
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={allowPrivateRoads}
-                  onClick={() => onAllowPrivateRoadsChange(!allowPrivateRoads)}
-                  className="flex w-full cursor-pointer items-center justify-between rounded-lg px-1 py-1 text-left text-xs font-semibold text-slate-700"
-                >
-                  <span>{language === 'zh' ? '允許私人道路' : 'Allow private roads'}</span>
-                  <span className={`relative h-5 w-9 shrink-0 rounded-full transition ${allowPrivateRoads ? 'bg-emerald-600' : 'bg-slate-300'}`}>
-                    <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${allowPrivateRoads ? 'left-[18px]' : 'left-0.5'}`} />
-                  </span>
-                </button>
-
-                {/* 離線路線規劃 */}
-                <div
-                  className={`flex w-full items-stretch rounded-xl border transition ${
-                    useOfflineRouting
-                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                      : 'border-slate-200 bg-white text-slate-700'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    aria-label={offlineRouting.isAvailable
-                      ? (language === 'zh' ? '更新香港離線路網' : 'Update Hong Kong offline network')
-                      : (language === 'zh' ? '下載路網並啟用離線路線規劃' : 'Download network and enable offline routing')}
-                    title={offlineRouting.isAvailable
-                      ? (language === 'zh' ? '更新香港離線路網' : 'Update Hong Kong offline network')
-                      : (language === 'zh' ? '下載路網並啟用離線路線規劃' : 'Download network and enable offline routing')}
-                    disabled={offlineRouting.isChecking || offlineRouting.isDownloading}
-                    onClick={async () => {
-                      if (offlineRouting.isAvailable) {
-                        await offlineRouting.download(true);
-                        return;
-                      }
-                      if (await offlineRouting.download()) onOfflineModeChange(true);
-                    }}
-                    className={`inline-flex w-8 shrink-0 cursor-pointer items-center justify-center rounded-l-xl transition hover:bg-black/5 disabled:cursor-wait disabled:opacity-70 ${
-                      useOfflineRouting ? 'text-emerald-700' : 'text-slate-500'
-                    }`}
-                  >
-                    {offlineRouting.isChecking || (offlineRouting.isDownloading && !offlineRouting.isAvailable)
-                      ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-                      : offlineRouting.isAvailable
-                        ? <RefreshCw className={`h-3.5 w-3.5 ${offlineRouting.isDownloading ? 'animate-spin' : ''}`} />
-                        : <Download className="h-3.5 w-3.5" />}
-                  </button>
+                  {/* 允許私人道路 */}
                   <button
                     type="button"
                     role="switch"
-                    aria-checked={useOfflineRouting}
-                    disabled={offlineRouting.isChecking || offlineRouting.isDownloading}
-                    onClick={async () => {
-                      if (useOfflineRouting) {
-                        onOfflineModeChange(false);
-                        return;
-                      }
-                      if (!offlineRouting.isAvailable && !(await offlineRouting.download())) return;
-                      onOfflineModeChange(true);
-                    }}
-                    className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 px-2 py-1.5 text-left text-xs font-bold disabled:cursor-wait disabled:opacity-70"
+                    aria-checked={allowPrivateRoads}
+                    onClick={() => onAllowPrivateRoadsChange(!allowPrivateRoads)}
+                    className="flex w-full cursor-pointer items-center justify-between rounded-lg px-1 py-1 text-left text-xs font-semibold text-slate-700"
                   >
-                    <span className="min-w-0 truncate">
-                      {offlineRouting.isChecking
-                        ? (language === 'zh' ? '檢查離線路網…' : 'Checking network…')
-                        : offlineRouting.isDownloading
-                          ? (language === 'zh'
-                            ? (offlineRouting.isAvailable ? '更新離線路網…' : '下載離線路網…')
-                            : (offlineRouting.isAvailable ? 'Updating network…' : 'Downloading…'))
-                          : useOfflineRouting
-                            ? (language === 'zh' ? '離線規劃已啟用' : 'Offline routing on')
-                            : offlineRouting.isAvailable
-                              ? (language === 'zh' ? '啟用離線規劃' : 'Enable offline')
-                              : (language === 'zh' ? '下載離線路網' : 'Download offline')}
+                    <span>{language === 'zh' ? '允許私人道路' : 'Allow private roads'}</span>
+                    <span className={`relative h-5 w-9 shrink-0 rounded-full transition ${allowPrivateRoads ? 'bg-emerald-600' : 'bg-slate-300'}`}>
+                      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${allowPrivateRoads ? 'left-[18px]' : 'left-0.5'}`} />
                     </span>
-                    {!offlineRouting.isChecking && !offlineRouting.isDownloading && (
-                      <span className={`relative h-4 w-8 shrink-0 rounded-full transition ${useOfflineRouting ? 'bg-emerald-600' : 'bg-slate-300'}`}>
-                        <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition ${useOfflineRouting ? 'left-[18px]' : 'left-0.5'}`} />
-                      </span>
-                    )}
                   </button>
-                  <button
-                    type="button"
-                    aria-label={language === 'zh' ? '離線路網資料說明' : 'Offline routing info'}
-                    aria-expanded={isOfflineInfoOpen}
-                    onClick={() => setIsOfflineInfoOpen((open) => !open)}
-                    className={`inline-flex h-full w-8 shrink-0 cursor-pointer items-center justify-center rounded-r-xl transition hover:bg-slate-100 hover:text-slate-700 ${
-                      isOfflineInfoOpen ? 'text-emerald-700' : 'text-slate-400'
+
+                  {/* 離線路線規劃 */}
+                  <div
+                    className={`flex w-full items-stretch rounded-xl border transition ${
+                      useOfflineRouting
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                        : 'border-slate-200 bg-white text-slate-700'
                     }`}
                   >
-                    <Info className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-
-                {/* 離線路網說明（行內平滑展開，避免被 overflow 裁切） */}
-                <AnimatePresence initial={false}>
-                  {isOfflineInfoOpen && (
-                    <motion.p
-                      key="offline-routing-info-inline"
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: 'auto', opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.18, ease: 'easeOut' }}
-                      className="overflow-hidden rounded-lg bg-white/90 px-2.5 py-2 text-[11px] leading-4 text-slate-600 ring-1 ring-slate-200/80"
+                    <button
+                      type="button"
+                      aria-label={offlineRouting.isAvailable
+                        ? (language === 'zh' ? '更新香港離線路網' : 'Update Hong Kong offline network')
+                        : (language === 'zh' ? '下載路網並啟用離線路線規劃' : 'Download network and enable offline routing')}
+                      title={offlineRouting.isAvailable
+                        ? (language === 'zh' ? '更新香港離線路網' : 'Update Hong Kong offline network')
+                        : (language === 'zh' ? '下載路網並啟用離線路線規劃' : 'Download network and enable offline routing')}
+                      disabled={offlineRouting.isChecking || offlineRouting.isDownloading}
+                      onClick={async () => {
+                        if (offlineRouting.isAvailable) {
+                          await offlineRouting.download(true);
+                          return;
+                        }
+                        if (await offlineRouting.download()) onOfflineModeChange(true);
+                      }}
+                      className={`inline-flex w-8 shrink-0 cursor-pointer items-center justify-center rounded-l-xl transition hover:bg-black/5 disabled:cursor-wait disabled:opacity-70 ${
+                        useOfflineRouting ? 'text-emerald-700' : 'text-slate-500'
+                      }`}
                     >
-                      {language === 'zh'
-                        ? '首次使用會下載香港 OpenStreetMap 路網及高程資料並儲存於此裝置；離線路線與線上結果可能不同。'
-                        : 'Downloads Hong Kong OpenStreetMap roads and elevation data to this device. Offline routes may differ from online results.'}
-                    </motion.p>
-                  )}
-                </AnimatePresence>
-
-                {/* 離線路網下載進度條 */}
-                {offlineRouting.isDownloading && (
-                  <div className="px-0.5" role="status" aria-live="polite">
-                    <div
-                      className="h-1.5 overflow-hidden rounded-full bg-slate-200"
-                      role="progressbar"
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={offlineRouting.downloadProgress ?? undefined}
+                      {offlineRouting.isChecking || (offlineRouting.isDownloading && !offlineRouting.isAvailable)
+                        ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                        : offlineRouting.isAvailable
+                          ? <RefreshCw className={`h-3.5 w-3.5 ${offlineRouting.isDownloading ? 'animate-spin' : ''}`} />
+                          : <Download className="h-3.5 w-3.5" />}
+                    </button>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={useOfflineRouting}
+                      disabled={offlineRouting.isChecking || offlineRouting.isDownloading}
+                      onClick={async () => {
+                        if (useOfflineRouting) {
+                          onOfflineModeChange(false);
+                          return;
+                        }
+                        if (!offlineRouting.isAvailable && !(await offlineRouting.download())) return;
+                        onOfflineModeChange(true);
+                      }}
+                      className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 px-2 py-1.5 text-left text-xs font-bold disabled:cursor-wait disabled:opacity-70"
                     >
-                      <div
-                        className={`h-full rounded-full bg-emerald-600 transition-[width] duration-300 ${
-                          offlineRouting.downloadProgress === null ? 'w-1/3 animate-pulse' : ''
-                        }`}
-                        style={offlineRouting.downloadProgress === null ? undefined : { width: `${offlineRouting.downloadProgress}%` }}
-                      />
-                    </div>
-                    <p className="mt-1 text-right text-[10px] font-semibold text-slate-500">
-                      {offlineRouting.downloadAttempt > 1
-                        ? (language === 'zh'
-                          ? `連線不穩，重試中（${offlineRouting.downloadAttempt}/${offlineRouting.maxDownloadAttempts}）…`
-                          : `Retrying (${offlineRouting.downloadAttempt}/${offlineRouting.maxDownloadAttempts})…`)
-                        : offlineRouting.downloadProgress !== null && offlineRouting.downloadProgress < 90
-                          ? `${offlineRouting.downloadProgress}%`
-                          : offlineRouting.downloadProgress !== null && offlineRouting.downloadProgress < 95
-                            ? (language === 'zh' ? '解碼路網與高程…' : 'Decoding data…')
-                            : offlineRouting.downloadProgress !== null && offlineRouting.downloadProgress < 97
-                              ? (language === 'zh' ? '整理路網…' : 'Processing…')
-                              : offlineRouting.downloadProgress !== null
-                                ? (language === 'zh' ? '儲存至裝置…' : 'Saving…')
-                                : (language === 'zh' ? '下載中…' : 'Downloading…')}
-                    </p>
+                      <span className="min-w-0 truncate">
+                        {offlineRouting.isChecking
+                          ? (language === 'zh' ? '檢查離線路網…' : 'Checking network…')
+                          : offlineRouting.isDownloading
+                            ? (language === 'zh'
+                              ? (offlineRouting.isAvailable ? '更新離線路網…' : '下載離線路網…')
+                              : (offlineRouting.isAvailable ? 'Updating network…' : 'Downloading…'))
+                            : useOfflineRouting
+                              ? (language === 'zh' ? '離線規劃已啟用' : 'Offline routing on')
+                              : offlineRouting.isAvailable
+                                ? (language === 'zh' ? '啟用離線規劃' : 'Enable offline')
+                                : (language === 'zh' ? '下載離線路網' : 'Download offline')}
+                      </span>
+                      {!offlineRouting.isChecking && !offlineRouting.isDownloading && (
+                        <span className={`relative h-4 w-8 shrink-0 rounded-full transition ${useOfflineRouting ? 'bg-emerald-600' : 'bg-slate-300'}`}>
+                          <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition ${useOfflineRouting ? 'left-[18px]' : 'left-0.5'}`} />
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={language === 'zh' ? '離線路網資料說明' : 'Offline routing info'}
+                      aria-expanded={isOfflineInfoOpen}
+                      onClick={() => setIsOfflineInfoOpen((open) => !open)}
+                      className={`inline-flex h-full w-8 shrink-0 cursor-pointer items-center justify-center rounded-r-xl transition hover:bg-slate-100 hover:text-slate-700 ${
+                        isOfflineInfoOpen ? 'text-emerald-700' : 'text-slate-400'
+                      }`}
+                    >
+                      <Info className="h-3.5 w-3.5" />
+                    </button>
                   </div>
-                )}
 
-                {offlineRouting.error && (
-                  <p role="alert" className="rounded-lg bg-red-50 px-2 py-1.5 text-[11px] font-medium text-red-700">
-                    {language === 'zh' ? '離線路線規劃失敗：' : 'Offline routing failed: '}{offlineRouting.error}
-                  </p>
-                )}
-
-                {/* 編輯中的即時狀態與清除點位 */}
-                {isRouting && (
-                  <div className="flex items-center justify-between gap-2 border-t border-slate-200/70 pt-2">
-                    <span className="min-w-0 truncate text-[11px] font-semibold text-slate-600">
-                      {routeBusy
-                        ? (language === 'zh' ? '正在尋找路線…' : 'Finding route…')
-                        : (language === 'zh' ? `點擊地圖新增途經點（${activeAnchorCount}）` : `Click map to add points (${activeAnchorCount})`)}
-                    </span>
-                    {activeAnchorCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={onClearActiveAnchors}
-                        className="shrink-0 cursor-pointer rounded-lg px-2 py-0.5 text-[11px] font-bold text-red-600 transition hover:bg-red-50"
+                  {/* 離線路網說明 */}
+                  <AnimatePresence initial={false}>
+                    {isOfflineInfoOpen && (
+                      <motion.p
+                        key="offline-routing-info-inline"
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: 'auto', opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.18, ease: 'easeOut' }}
+                        className="overflow-hidden rounded-lg bg-white/90 px-2.5 py-2 text-[11px] leading-4 text-slate-600 ring-1 ring-slate-200/80"
                       >
-                        {language === 'zh' ? '清除點位' : 'Clear pts'}
-                      </button>
+                        {language === 'zh'
+                          ? '首次使用會下載香港 OpenStreetMap 路網及高程資料並儲存於此裝置；離線路線與線上結果可能不同。'
+                          : 'Downloads Hong Kong OpenStreetMap roads and elevation data to this device. Offline routes may differ from online results.'}
+                      </motion.p>
                     )}
-                  </div>
-                )}
+                  </AnimatePresence>
 
-                {routeError && (
-                  <p role="alert" className="rounded-lg bg-red-50 px-2 py-1.5 text-[11px] font-medium text-red-700">
-                    {language === 'zh' ? '尋路失敗：' : 'Routing failed: '}{routeError}
-                  </p>
-                )}
+                  {/* 離線路網下載進度條 */}
+                  {offlineRouting.isDownloading && (
+                    <div className="px-0.5" role="status" aria-live="polite">
+                      <div
+                        className="h-1.5 overflow-hidden rounded-full bg-slate-200"
+                        role="progressbar"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={offlineRouting.downloadProgress ?? undefined}
+                      >
+                        <div
+                          className={`h-full rounded-full bg-emerald-600 transition-[width] duration-300 ${
+                            offlineRouting.downloadProgress === null ? 'w-1/3 animate-pulse' : ''
+                          }`}
+                          style={offlineRouting.downloadProgress === null ? undefined : { width: `${offlineRouting.downloadProgress}%` }}
+                        />
+                      </div>
+                      <p className="mt-1 text-right text-[10px] font-semibold text-slate-500">
+                        {offlineRouting.downloadAttempt > 1
+                          ? (language === 'zh'
+                            ? `連線不穩，重試中（${offlineRouting.downloadAttempt}/${offlineRouting.maxDownloadAttempts}）…`
+                            : `Retrying (${offlineRouting.downloadAttempt}/${offlineRouting.maxDownloadAttempts})…`)
+                          : offlineRouting.downloadProgress !== null && offlineRouting.downloadProgress < 90
+                            ? `${offlineRouting.downloadProgress}%`
+                            : offlineRouting.downloadProgress !== null && offlineRouting.downloadProgress < 95
+                              ? (language === 'zh' ? '解碼路網與高程…' : 'Decoding data…')
+                              : offlineRouting.downloadProgress !== null && offlineRouting.downloadProgress < 97
+                                ? (language === 'zh' ? '整理路網…' : 'Processing…')
+                                : offlineRouting.downloadProgress !== null
+                                  ? (language === 'zh' ? '儲存至裝置…' : 'Saving…')
+                                  : (language === 'zh' ? '下載中…' : 'Downloading…')}
+                      </p>
+                    </div>
+                  )}
+
+                  {offlineRouting.error && (
+                    <p role="alert" className="rounded-lg bg-red-50 px-2 py-1.5 text-[11px] font-medium text-red-700">
+                      {language === 'zh' ? '離線路線規劃失敗：' : 'Offline routing failed: '}{offlineRouting.error}
+                    </p>
+                  )}
+
+                  {/* 編輯中的即時狀態與清除點位 */}
+                  {isRouting && (
+                    <div className="flex items-center justify-between gap-2 border-t border-slate-200/70 pt-2">
+                      <span className="min-w-0 truncate text-[11px] font-semibold text-slate-600">
+                        {routeBusy
+                          ? (language === 'zh' ? '正在尋找路線…' : 'Finding route…')
+                          : (language === 'zh' ? `點擊地圖新增途經點（${activeAnchorCount}）` : `Click map to add points (${activeAnchorCount})`)}
+                      </span>
+                      {activeAnchorCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={onClearActiveAnchors}
+                          className="shrink-0 cursor-pointer rounded-lg px-2 py-0.5 text-[11px] font-bold text-red-600 transition hover:bg-red-50"
+                        >
+                          {language === 'zh' ? '清除點位' : 'Clear pts'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {routeError && (
+                    <p role="alert" className="rounded-lg bg-red-50 px-2 py-1.5 text-[11px] font-medium text-red-700">
+                      {language === 'zh' ? '尋路失敗：' : 'Routing failed: '}{routeError}
+                    </p>
+                  )}
                 </div>
               </motion.div>
             )}
           </AnimatePresence>
+
+          {/* 融合式搜尋列（關鍵字 + 日期篩選）與色票篩選 */}
+          {tracks.length > 0 && (
+            <div className="mt-3 space-y-2">
+              <div ref={dateFilterContainerRef} className="relative">
+                <div
+                  className={`flex items-center rounded-xl border bg-slate-50/70 transition focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-emerald-500/15 ${
+                    isDatePopoverOpen ? 'border-emerald-500 bg-white ring-2 ring-emerald-500/15' : 'border-slate-200'
+                  }`}
+                >
+                  <Search className="ml-2.5 h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(event) => setSearchQuery(event.target.value)}
+                    placeholder={language === 'zh' ? '搜尋路線名稱或類型…' : 'Search track name or type…'}
+                    className="min-w-0 flex-1 bg-transparent py-1.5 pl-2 pr-1 text-xs font-medium text-slate-800 outline-none placeholder:text-slate-400"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      aria-label={language === 'zh' ? '清除搜尋' : 'Clear search'}
+                      onClick={() => setSearchQuery('')}
+                      className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-slate-400 transition hover:text-slate-600"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+
+                  <span className="mx-1 h-4 w-px shrink-0 bg-slate-200" aria-hidden="true" />
+
+                  <button
+                    type="button"
+                    aria-label={language === 'zh' ? '依日期篩選' : 'Filter by date'}
+                    aria-expanded={isDatePopoverOpen}
+                    title={language === 'zh' ? '依建立日期篩選' : 'Filter by created date'}
+                    onClick={() => setIsDatePopoverOpen((open) => !open)}
+                    className={`mr-1 flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-[11px] font-bold transition ${
+                      hasActiveDateFilter || isDatePopoverOpen
+                        ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80'
+                        : 'text-slate-500 hover:bg-slate-200/60 hover:text-slate-800'
+                    }`}
+                  >
+                    <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    {hasActiveDateFilter && activeDateBadgeLabel && (
+                      <span className="max-w-[5.5rem] truncate tabular-nums">
+                        {activeDateBadgeLabel}
+                      </span>
+                    )}
+                  </button>
+                </div>
+
+                {isDatePopoverOpen && (
+                  <div
+                    role="dialog"
+                    aria-label={language === 'zh' ? '日期篩選' : 'Date filter'}
+                    className="absolute left-0 right-0 top-full z-30 mt-1.5 rounded-2xl border border-slate-200/90 bg-white/98 p-3 shadow-xl shadow-slate-900/12 backdrop-blur-xl"
+                  >
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-slate-500">
+                        {language === 'zh' ? '建立日期篩選' : 'Created date'}
+                      </span>
+                      {hasActiveDateFilter && (
+                        <button
+                          type="button"
+                          onClick={clearDateFilter}
+                          className="cursor-pointer text-[11px] font-bold text-emerald-700 hover:underline"
+                        >
+                          {language === 'zh' ? '重設' : 'Reset'}
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-4 gap-1">
+                      {([
+                        { id: 'all', zh: '全部', en: 'All' },
+                        { id: 'today', zh: '今天', en: 'Today' },
+                        { id: '7d', zh: '近 7 天', en: '7 days' },
+                        { id: '30d', zh: '近 30 天', en: '30 days' },
+                      ] as const).map((preset) => {
+                        const active = datePreset === preset.id;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => selectDatePreset(preset.id)}
+                            className={`cursor-pointer rounded-lg py-1 text-[11px] font-bold transition ${
+                              active
+                                ? 'bg-emerald-600 text-white shadow-xs'
+                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
+                            }`}
+                          >
+                            {preset[language]}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="mt-2.5 grid grid-cols-2 gap-2 border-t border-slate-100 pt-2.5">
+                      <div>
+                        <label className="mb-1 block text-[10px] font-bold text-slate-500">
+                          {language === 'zh' ? '開始日期' : 'From'}
+                        </label>
+                        <input
+                          type="date"
+                          value={dateFrom}
+                          max={dateTo || undefined}
+                          onChange={(event) => {
+                            const val = event.target.value;
+                            setDateFrom(val);
+                            setDatePreset(val || dateTo ? 'custom' : 'all');
+                          }}
+                          className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 outline-none transition focus:border-emerald-500 focus:bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[10px] font-bold text-slate-500">
+                          {language === 'zh' ? '結束日期' : 'To'}
+                        </label>
+                        <input
+                          type="date"
+                          value={dateTo}
+                          min={dateFrom || undefined}
+                          onChange={(event) => {
+                            const val = event.target.value;
+                            setDateTo(val);
+                            setDatePreset(dateFrom || val ? 'custom' : 'all');
+                          }}
+                          className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 outline-none transition focus:border-emerald-500 focus:bg-white"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setColorFilter(null)}
+                  className={`cursor-pointer rounded-full px-2 py-0.5 text-[11px] font-bold transition ${
+                    colorFilter === null
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {language === 'zh' ? '全部' : 'All'}
+                </button>
+                {WAYPOINT_COLOR_PRESETS.map((preset) => {
+                  const active = colorFilter?.toLowerCase() === preset.hex.toLowerCase();
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      aria-label={language === 'zh' ? `篩選${preset.zh}` : `Filter by ${preset.en}`}
+                      aria-pressed={active}
+                      onClick={() => setColorFilter((curr) => (curr === preset.hex ? null : preset.hex))}
+                      className={`h-4 w-4 cursor-pointer rounded-full transition-transform hover:scale-110 ${
+                        active ? 'ring-2 ring-slate-900 ring-offset-1' : 'opacity-80 hover:opacity-100'
+                      }`}
+                      style={{ backgroundColor: preset.hex }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </header>
 
         {/* 路線列表區 */}
@@ -667,11 +944,16 @@ export default function TracksSidebarPanel({
                   : 'Click "New Track" above to start drawing on the map, or "Import GPX" to load an existing track.'}
               </p>
             </div>
+          ) : filteredTracks.length === 0 ? (
+            <div className="rounded-2xl border border-slate-100 bg-slate-50/60 px-4 py-8 text-center text-xs font-medium text-slate-500">
+              {language === 'zh' ? '找不到符合條件的路線軌跡' : 'No matching tracks found'}
+            </div>
           ) : (
-            <ul className="space-y-2.5">
-              {tracks.map((track) => {
+            <ul className="space-y-2">
+              {filteredTracks.map((track) => {
                 const isActive = track.id === activeTrackId;
                 const isEditingName = editingTrackId === track.id;
+                const isColorPickerOpen = colorPickerTrackId === track.id;
                 const hasGeometry = track.coordinates.length > 1;
                 const stats = hasGeometry ? computeTrackStats(track.coordinates) : null;
 
@@ -683,7 +965,7 @@ export default function TracksSidebarPanel({
                       backgroundColor: `${track.color}12`,
                       boxShadow: `0 0 0 1px ${track.color}38, 0 4px 12px -2px ${track.color}22`,
                     } : undefined}
-                    className={`rounded-2xl border p-3 transition-all ${
+                    className={`rounded-2xl border px-3 py-2.5 transition-all ${
                       isActive
                         ? ''
                         : 'border-slate-200/80 bg-white shadow-sm hover:border-slate-300 hover:shadow-md'
@@ -754,6 +1036,24 @@ export default function TracksSidebarPanel({
                           )}
                           <button
                             type="button"
+                            aria-label={language === 'zh' ? '切換路線顏色' : 'Change track color'}
+                            aria-expanded={isColorPickerOpen}
+                            title={language === 'zh' ? '切換路線顏色' : 'Change track color'}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setColorPickerTrackId((curr) => (curr === track.id ? null : track.id));
+                            }}
+                            className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg transition hover:bg-slate-100 ${
+                              isColorPickerOpen ? 'bg-slate-100' : ''
+                            }`}
+                          >
+                            <span
+                              className="h-3.5 w-3.5 rounded-full ring-2 ring-white shadow-xs"
+                              style={{ backgroundColor: track.color }}
+                            />
+                          </button>
+                          <button
+                            type="button"
                             aria-label={language === 'zh' ? '重新命名路線' : 'Rename track'}
                             onClick={(event) => {
                               event.stopPropagation();
@@ -768,8 +1068,51 @@ export default function TracksSidebarPanel({
                       )}
                     </div>
 
+                    {/* 展開式 6 色快速分類色票列 */}
+                    <AnimatePresence initial={false}>
+                      {isColorPickerOpen && (
+                        <motion.div
+                          key={`color-picker-${track.id}`}
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: 'auto', opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={{ duration: 0.16, ease: 'easeOut' }}
+                          className="overflow-hidden"
+                        >
+                          <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-slate-200/70 bg-white/90 px-2.5 py-1.5">
+                            <span className="text-[10px] font-bold text-slate-500">
+                              {language === 'zh' ? '路線顏色' : 'Color'}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {WAYPOINT_COLOR_PRESETS.map((preset) => {
+                                const active = track.color.toLowerCase() === preset.hex.toLowerCase();
+                                return (
+                                  <button
+                                    key={preset.id}
+                                    type="button"
+                                    aria-label={language === 'zh' ? `切換為${preset.zh}` : `Switch to ${preset.en}`}
+                                    aria-pressed={active}
+                                    onClick={() => {
+                                      onChangeTrackColor(track.id, preset.hex);
+                                      setColorPickerTrackId(null);
+                                    }}
+                                    className={`flex h-4 w-4 cursor-pointer items-center justify-center rounded-full transition-transform hover:scale-110 ${
+                                      active ? 'ring-2 ring-slate-900 ring-offset-1' : 'ring-1 ring-black/10'
+                                    }`}
+                                    style={{ backgroundColor: preset.hex }}
+                                  >
+                                    {active && <Check className="h-2.5 w-2.5 text-white" strokeWidth={3} />}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+
                     {/* 統計資訊 */}
-                    <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold text-slate-500">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-semibold text-slate-500">
                       <span className="inline-flex items-center gap-1">
                         {track.profile === 'bike'
                           ? <Bike className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
@@ -799,7 +1142,7 @@ export default function TracksSidebarPanel({
                     </div>
 
                     {/* 卡片動作列 */}
-                    <div className="mt-2.5 flex items-center justify-between gap-1.5 border-t border-slate-100 pt-2">
+                    <div className="mt-2 flex items-center justify-between gap-1.5">
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"

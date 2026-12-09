@@ -17,6 +17,7 @@ export type TrackSyncStatus = 'idle' | 'loading' | 'pending' | 'syncing' | 'sync
 export interface SyncableTrack {
   id: string;
   name: string;
+  color: string;
   enabled: boolean;
   allowPrivateRoads: boolean;
   profile: 'foot' | 'bike';
@@ -33,6 +34,7 @@ interface UserTrackRow {
   id: string;
   user_id: string;
   name: string;
+  color: string | null;
   profile: 'foot' | 'bike';
   allow_private_roads: boolean;
   polyline: string;
@@ -61,6 +63,7 @@ function trackToRow(track: SyncableTrack, userId: string): UserTrackRow {
     id: track.id,
     user_id: userId,
     name: track.name,
+    color: track.color || '#059669',
     profile: track.profile,
     allow_private_roads: track.allowPrivateRoads,
     polyline,
@@ -82,6 +85,7 @@ function rowToTrack(row: UserTrackRow): SyncableTrack {
   return {
     id: row.id,
     name: row.name || 'Route',
+    color: row.color || '#059669',
     enabled: false,
     allowPrivateRoads: Boolean(row.allow_private_roads),
     profile: row.profile === 'bike' ? 'bike' : 'foot',
@@ -102,6 +106,7 @@ function getTrackSignature(track: SyncableTrack): string {
   const anchorsPolyline = encodePolyline2D(track.anchors);
   return JSON.stringify([
     track.name,
+    track.color,
     track.profile,
     track.allowPrivateRoads,
     polyline,
@@ -259,7 +264,7 @@ export function useTrackSync({
     try {
       const { data, error } = await supabase
         .from('user_tracks')
-        .select('id, user_id, name, profile, allow_private_roads, polyline, elevations, anchors_polyline, distance_m, elevation_gain_m, point_count, created_at, updated_at')
+        .select('id, user_id, name, color, profile, allow_private_roads, polyline, elevations, anchors_polyline, distance_m, elevation_gain_m, point_count, created_at, updated_at')
         .eq('user_id', userId)
         .order('created_at', { ascending: true });
 

@@ -751,6 +751,7 @@ type WaypointMenuState =
 type PlannedRoute = {
   id: string;
   name: string;
+  color: string;
   enabled: boolean;
   allowPrivateRoads: boolean;
   profile: 'foot' | 'bike';
@@ -763,7 +764,7 @@ type PlannedRoute = {
   createdAt: number;
 };
 const CUSTOM_WAYPOINTS_STORAGE_KEY = 'hk-biodiversity-map-waypoints-v1';
-const ROUTE_COLORS = ['#059669', '#7c3aed', '#ea580c', '#0891b2', '#e11d48', '#2563eb'];
+const ROUTE_COLORS = WAYPOINT_COLOR_PRESETS.map((preset) => preset.hex);
 const LOT_LAYER_MIN_ZOOM = 16;
 const GLA_LAYER_MIN_ZOOM = 16;
 function getStringProperty(properties: Record<string, unknown>, key: string) {
@@ -836,8 +837,8 @@ function parseLocationSearchResults(data: unknown): LocationSearchResult[] {
   return results;
 }
 
-function getRouteColor(_routeId: string, _activeRouteId: string, index: number) {
-  return ROUTE_COLORS[index % ROUTE_COLORS.length];
+function getRouteColor(route: Pick<PlannedRoute, 'color'>, index: number) {
+  return route.color || ROUTE_COLORS[index % ROUTE_COLORS.length];
 }
 
 function getRouteErrorMessage(error: string, language: 'zh' | 'en') {
@@ -2629,7 +2630,7 @@ export default function MapPageClient() {
     setWaypointMenu(null);
   };
   const [routes, setRoutes] = useState<PlannedRoute[]>(() => [{
-    id: 'route-1', name: 'Route 1', enabled: false, allowPrivateRoads: false,
+    id: 'route-1', name: 'Route 1', color: ROUTE_COLORS[0], enabled: false, allowPrivateRoads: false,
     profile: 'foot', anchors: [], routedAnchors: [], coordinates: [], busy: false, error: null,
     useOfflineRouting: false, createdAt: Date.now(),
   }]);
@@ -2650,7 +2651,7 @@ export default function MapPageClient() {
   const trackEditSnapshotsRef = useRef<globalThis.Map<string, PlannedRoute | null>>(new globalThis.Map());
   const activeRouteIndex = Math.max(0, routes.findIndex((route) => route.id === activeRouteId));
   const activeRoute = routes[activeRouteIndex] ?? routes[0];
-  const activeRouteColor = getRouteColor(activeRoute.id, activeRouteId, activeRouteIndex);
+  const activeRouteColor = getRouteColor(activeRoute, activeRouteIndex);
   const isRouting = activeRoute.enabled;
   const allowPrivateRoads = activeRoute.allowPrivateRoads;
   const routeProfile = activeRoute.profile;
@@ -2789,6 +2790,12 @@ export default function MapPageClient() {
   const renameRoute = useCallback((routeId: string, name: string) => {
     setRoutes((currentRoutes) => currentRoutes.map((route) => (
       route.id === routeId ? { ...route, name } : route
+    )));
+  }, []);
+
+  const updateRouteColor = useCallback((routeId: string, color: string) => {
+    setRoutes((currentRoutes) => currentRoutes.map((route) => (
+      route.id === routeId ? { ...route, color } : route
     )));
   }, []);
 
@@ -2944,25 +2951,27 @@ export default function MapPageClient() {
 
   const importGpxTrack = useCallback((name: string, coordinates: RouteCoordinate[], createdAt?: number) => {
     const newId = `track-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    const importedRoute: PlannedRoute = {
-      id: newId,
-      name,
-      enabled: false,
-      allowPrivateRoads: false,
-      profile: 'foot',
-      useOfflineRouting: false,
-      anchors: [],
-      routedAnchors: [],
-      coordinates,
-      busy: false,
-      error: null,
-      createdAt: createdAt && createdAt > 0 ? createdAt : Date.now(),
-    };
     setRoutes((currentRoutes) => {
       const onlyEmptyPlaceholder = currentRoutes.length === 1
         && !currentRoutes[0].enabled
         && currentRoutes[0].anchors.length === 0
         && currentRoutes[0].coordinates.length <= 1;
+      const colorIndex = onlyEmptyPlaceholder ? 0 : currentRoutes.length;
+      const importedRoute: PlannedRoute = {
+        id: newId,
+        name,
+        color: ROUTE_COLORS[colorIndex % ROUTE_COLORS.length],
+        enabled: false,
+        allowPrivateRoads: false,
+        profile: 'foot',
+        useOfflineRouting: false,
+        anchors: [],
+        routedAnchors: [],
+        coordinates,
+        busy: false,
+        error: null,
+        createdAt: createdAt && createdAt > 0 ? createdAt : Date.now(),
+      };
       return onlyEmptyPlaceholder ? [importedRoute] : [...currentRoutes, importedRoute];
     });
     setActiveRouteId(newId);
@@ -3754,6 +3763,7 @@ export default function MapPageClient() {
     const newRoute: PlannedRoute = {
       id: `route-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name: language === 'zh' ? `路線 ${nextRouteNumber}` : `Route ${nextRouteNumber}`,
+      color: ROUTE_COLORS[routes.length % ROUTE_COLORS.length],
       enabled: true,
       allowPrivateRoads: false,
       profile: 'foot',
@@ -3981,13 +3991,14 @@ export default function MapPageClient() {
       element.addEventListener('mousedown', (event) => {
         if (event.button === 2) event.stopPropagation();
       });
+      const initialAnchor = routeAnchors[index] ?? [0, 0];
       const marker = new MapLibreMarkerConstructor({
         element,
         draggable: isRouting,
         anchor: 'center',
       })
         .setOpacity(1, 1)
-        .setLngLat([0, 0])
+        .setLngLat(initialAnchor)
         .addTo(map);
       let lastRouteUpdate = 0;
       let pendingRouteUpdate: number | null = null;
@@ -4029,6 +4040,7 @@ export default function MapPageClient() {
   }, [activeRoute.id, activeRoute.useOfflineRouting, activeRouteColor, isMobileViewport, isRouting, language, mapReady, routeAnchors.length, setRouteAnchors]);
 
   useEffect(() => {
+    if (!mapReady) return;
     routeMarkersRef.current.forEach((marker, index) => {
       const anchor = routeAnchors[index];
       if (!anchor) return;
@@ -4037,7 +4049,7 @@ export default function MapPageClient() {
         : anchor;
       marker.setLngLat(markerPosition);
     });
-  }, [isMobileViewport, isRouting, routeAnchors, routeCoordinates, routedAnchors]);
+  }, [activeRoute.id, activeRouteColor, isMobileViewport, isRouting, language, mapReady, routeAnchors, routeCoordinates, routedAnchors]);
 
   useEffect(() => {
     const map = mapRef.current?.getMap();
@@ -5256,7 +5268,7 @@ export default function MapPageClient() {
           })}
           {routes.map((route, index) => {
             if (route.coordinates.length <= 1) return null;
-            const routeColor = getRouteColor(route.id, activeRouteId, index);
+            const routeColor = getRouteColor(route, index);
             const isSelectedRoute = route.id === activeRouteId;
             return (
               <Source key={route.id} id={`planned-route-${route.id}`} type="geojson" data={{
@@ -6203,7 +6215,7 @@ export default function MapPageClient() {
               name: language === 'zh'
                 ? route.name.replace(/^Route/, '路線')
                 : route.name.replace(/^路線/, 'Route'),
-              color: getRouteColor(route.id, activeRouteId, index),
+              color: getRouteColor(route, index),
               enabled: route.enabled,
               profile: route.profile,
               anchorCount: route.anchors.length,
@@ -6252,6 +6264,7 @@ export default function MapPageClient() {
             }
           }}
           onRenameTrack={renameRoute}
+          onChangeTrackColor={updateRouteColor}
           onDeleteTrack={removeRoute}
           onExportTrackGpx={downloadRouteGpx}
           onImportGpxTrack={importGpxTrack}
@@ -6480,7 +6493,7 @@ export default function MapPageClient() {
               name: language === 'zh'
                 ? route.name.replace(/^Route/, '路線')
                 : route.name.replace(/^路線/, 'Route'),
-              color: getRouteColor(route.id, activeRouteId, routes.indexOf(route)),
+              color: getRouteColor(route, routes.indexOf(route)),
             }))}
             activeRouteId={activeRouteId}
             onSelectRoute={(id) => {
