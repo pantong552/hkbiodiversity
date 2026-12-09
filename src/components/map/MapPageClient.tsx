@@ -1036,6 +1036,14 @@ function RouteElevationPanel({
   const [handleDragHeight, setHandleDragHeight] = useState<number | null>(null);
   const [panelContentHeight, setPanelContentHeight] = useState(0);
   const [isDraggingHandle, setIsDraggingHandle] = useState(false);
+
+  // 掛載與內容高度變化時預先量測像素高度，確保第 1 次收合即可平滑插值（避免 1fr -> 0px 跳動卡頓）
+  useLayoutEffect(() => {
+    const contentEl = panelContentRef.current;
+    if (!contentEl) return;
+    const measured = contentEl.scrollHeight;
+    if (measured > 0) setPanelContentHeight(measured);
+  }, [hasChart, isMobileViewport]);
   useEffect(() => {
     const element = chartContainerRef.current;
     if (!element) return;
@@ -1253,11 +1261,9 @@ function RouteElevationPanel({
         style={{
           gridTemplateRows: handleDragHeight !== null
             ? `${handleDragHeight}px`
-            : isCollapsed
-              ? '0px'
-              : panelContentHeight > 0
-                ? `${panelContentHeight}px`
-                : '1fr',
+            : panelContentHeight > 0
+              ? (isCollapsed ? '0px' : `${panelContentHeight}px`)
+              : (isCollapsed ? '0fr' : '1fr'),
           transitionDuration: isDraggingHandle ? '0ms' : undefined,
         }}
       >
@@ -2448,6 +2454,7 @@ export default function MapPageClient() {
   const [areLocationSuggestionsOpen, setAreLocationSuggestionsOpen] = useState(false);
   const [isLocationTracking, setIsLocationTracking] = useState(false);
   const [routeFailurePopup, setRouteFailurePopup] = useState<{ error: string; privateRoadsAllowed: boolean } | null>(null);
+  const [incompleteTrackPopup, setIncompleteTrackPopup] = useState<{ routeId: string } | null>(null);
   const [liveLocationCoordinates, setLiveLocationCoordinates] = useState<{
     longitude: number;
     latitude: number;
@@ -2455,14 +2462,10 @@ export default function MapPageClient() {
   } | null>(null);
   const [coordinateSystem, setCoordinateSystem] = useState<'wgs84' | 'hk1980'>('wgs84');
   const [deviceHeading, setDeviceHeading] = useState<number | null>(null);
-  const [isRoutingPanelOpen, setIsRoutingPanelOpen] = useState(false);
-  const [isOfflineRoutingInfoOpen, setIsOfflineRoutingInfoOpen] = useState(false);
   const closeMapPanels = () => {
     setIsBasemapPickerOpen(false);
     setIsTerrainPickerOpen(false);
     setIsHabitatPickerOpen(false);
-    setIsRoutingPanelOpen(false);
-    setIsOfflineRoutingInfoOpen(false);
     setIsLocationSearchExpanded(false);
     setAreLocationSuggestionsOpen(false);
     setActiveWaypointMenu(null);
@@ -2608,13 +2611,19 @@ export default function MapPageClient() {
   const toggleTrackRouting = useCallback((routeId: string) => {
     if (routeId === activeRouteId) {
       const wasEnabled = isRouting;
-      setIsRouting((active) => !active);
       if (wasEnabled) {
-        // 停止繪製時立即將已完成的路線同步至 Supabase
+        if (activeRoute.coordinates.length < 2 && activeRoute.anchors.length < 2) {
+          setIncompleteTrackPopup({ routeId });
+          return;
+        }
+        setIsRouting(false);
+        // 儲存時立即將已完成的路線同步至 Supabase
         window.setTimeout(() => {
           void flushTrackSync();
         }, 0);
+        return;
       }
+      setIsRouting(true);
       return;
     }
     setActiveRouteId(routeId);
@@ -2624,7 +2633,7 @@ export default function MapPageClient() {
     setRouteInsertPreview(null);
     setRouteProfileHover(null);
     setWaypointMenu(null);
-  }, [activeRouteId, flushTrackSync, isRouting, setIsRouting]);
+  }, [activeRoute.anchors.length, activeRoute.coordinates.length, activeRouteId, flushTrackSync, isRouting, setIsRouting]);
 
   const focusTrackBounds = useCallback((coordinates: RouteCoordinate[]) => {
     const map = mapRef.current?.getMap();
@@ -2681,7 +2690,13 @@ export default function MapPageClient() {
       error: null,
       createdAt: createdAt && createdAt > 0 ? createdAt : Date.now(),
     };
-    setRoutes((currentRoutes) => [...currentRoutes, importedRoute]);
+    setRoutes((currentRoutes) => {
+      const onlyEmptyPlaceholder = currentRoutes.length === 1
+        && !currentRoutes[0].enabled
+        && currentRoutes[0].anchors.length === 0
+        && currentRoutes[0].coordinates.length <= 1;
+      return onlyEmptyPlaceholder ? [importedRoute] : [...currentRoutes, importedRoute];
+    });
     setActiveRouteId(newId);
     setRouteInsertPreview(null);
     setRouteProfileHover(null);
@@ -3445,6 +3460,27 @@ export default function MapPageClient() {
   }, [mapReady, selectedLocationResults]);
 
   const addRoute = () => {
+    const onlyEmptyPlaceholder = routes.length === 1
+      && !routes[0].enabled
+      && routes[0].anchors.length === 0
+      && routes[0].coordinates.length <= 1;
+    if (onlyEmptyPlaceholder) {
+      const activatedId = routes[0].id;
+      setRoutes((currentRoutes) => currentRoutes.map((route) => (
+        route.id === activatedId
+          ? {
+            ...route,
+            name: language === 'zh' ? '路線 1' : 'Route 1',
+            enabled: true,
+            createdAt: Date.now(),
+          }
+          : route
+      )));
+      setActiveRouteId(activatedId);
+      setRouteInsertPreview(null);
+      setRouteProfileHover(null);
+      return;
+    }
     const nextRouteNumber = routes.length + 1;
     const newRoute: PlannedRoute = {
       id: `route-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -4412,6 +4448,42 @@ export default function MapPageClient() {
           </div>
         </section>
       </div>}
+      {incompleteTrackPopup && <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-slate-950/40 p-4">
+        <section
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="incomplete-track-title"
+          className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl"
+        >
+          <h2 id="incomplete-track-title" className="text-base font-black text-slate-900">
+            {language === 'zh' ? '無法儲存路線' : 'Unable to save track'}
+          </h2>
+          <p className="mt-2 text-sm text-slate-700">
+            {language === 'zh'
+              ? '請在地圖上至少加入 2 個途經點以建立路線軌跡，才可進行儲存。'
+              : 'Please add at least 2 waypoints on the map to create a track before saving.'}
+          </p>
+          <div className="mt-5 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                removeRoute(incompleteTrackPopup.routeId);
+                setIncompleteTrackPopup(null);
+              }}
+              className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-bold text-red-600 hover:bg-red-100"
+            >
+              {language === 'zh' ? '放棄建立' : 'Discard track'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setIncompleteTrackPopup(null)}
+              className="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-bold text-white hover:bg-emerald-700"
+            >
+              {language === 'zh' ? '繼續編輯' : 'Continue editing'}
+            </button>
+          </div>
+        </section>
+      </div>}
       {(routeBusy || isHabitatLoading || isSpeciesGridLoading) && <div className="pointer-events-none fixed inset-x-0 top-0 z-[1000]" role="status" aria-label={language === 'zh'
         ? (isHabitatLoading
           ? `正在載入${HABITAT_TYPES.find(({ id }) => id === loadingHabitatType)?.name.zh ?? '棲地'} (${habitatProgressCount}/${habitatFetchSelection.size})`
@@ -4463,14 +4535,12 @@ export default function MapPageClient() {
               .map(({ id }) => `protected-area-fills-${id}`),
           ]}
           onClick={(event) => {
-            const hadOpenOverlay = isRoutingPanelOpen
-              || isBasemapPickerOpen
+            const hadOpenOverlay = isBasemapPickerOpen
               || isTerrainPickerOpen
               || isHabitatPickerOpen
               || waypointMenu !== null
               || activeWaypointMenu !== null
               || selectedSpeciesGrid !== null;
-            setIsRoutingPanelOpen(false);
             if (ignoreNextRouteMapClickRef.current) {
               ignoreNextRouteMapClickRef.current = false;
               if (ignoreNextRouteMapClickTimerRef.current !== null) {
@@ -4530,7 +4600,6 @@ export default function MapPageClient() {
             setHabitatHover(null);
             setProtectedAreaHover(null);
             if (event.originalEvent) {
-              setIsRoutingPanelOpen(false);
               setActiveWaypointMenu(null);
             }
           }}
@@ -5763,23 +5832,41 @@ export default function MapPageClient() {
         />
         <TracksSidebarPanel
           isOpen={activeSidebarPanel === 'tracks'}
-          tracks={routes.map((route, index) => ({
-            id: route.id,
-            name: language === 'zh'
-              ? route.name.replace(/^Route/, '路線')
-              : route.name.replace(/^路線/, 'Route'),
-            color: getRouteColor(route.id, activeRouteId, index),
-            enabled: route.enabled,
-            profile: route.profile,
-            anchorCount: route.anchors.length,
-            coordinates: route.coordinates,
-            createdAt: route.createdAt,
-          }))}
+          tracks={routes
+            .map((route, index) => ({ route, index }))
+            .filter(({ route }) => route.enabled || route.coordinates.length > 1 || route.anchors.length > 0)
+            .map(({ route, index }) => ({
+              id: route.id,
+              name: language === 'zh'
+                ? route.name.replace(/^Route/, '路線')
+                : route.name.replace(/^路線/, 'Route'),
+              color: getRouteColor(route.id, activeRouteId, index),
+              enabled: route.enabled,
+              profile: route.profile,
+              anchorCount: route.anchors.length,
+              coordinates: route.coordinates,
+              createdAt: route.createdAt,
+            }))}
           activeTrackId={activeRouteId}
           language={language}
           syncStatus={trackSyncStatus}
           syncError={trackSyncError}
           onSyncNow={syncTracksNow}
+          isRouting={isRouting}
+          routeProfile={routeProfile}
+          allowPrivateRoads={allowPrivateRoads}
+          useOfflineRouting={activeRoute.useOfflineRouting}
+          routeBusy={routeBusy}
+          routeError={routeError ? getRouteErrorMessage(routeError, language) : null}
+          activeAnchorCount={routeAnchors.length}
+          offlineRouting={offlineRouting}
+          onProfileChange={setRouteProfile}
+          onAllowPrivateRoadsChange={setAllowPrivateRoads}
+          onOfflineModeChange={setRouteOfflineMode}
+          onClearActiveAnchors={() => {
+            setRouteAnchors([]);
+            setRouteCoordinates([]);
+          }}
           onClose={() => setActiveSidebarPanel(null)}
           onSelectTrack={(id) => {
             setActiveRouteId(id);
@@ -6626,231 +6713,6 @@ export default function MapPageClient() {
                 </div>
               </motion.section>
             )}
-          </AnimatePresence>
-        </div>
-
-        <div className="relative">
-          <button type="button" aria-label={language === 'zh' ? '路線規劃' : 'Routing'} aria-expanded={isRoutingPanelOpen} onClick={() => { const shouldOpen = !isRoutingPanelOpen; closeMapPanels(); setIsRoutingPanelOpen(shouldOpen); }} className={`${MAP_ICON_BUTTON_CLASS} ${isRouting ? '!border-emerald-600 !bg-emerald-600 !text-white hover:!bg-emerald-700' : ''}`}>
-            <RouteIcon className="h-5 w-5" />
-          </button>
-          <AnimatePresence initial={false}>
-            {isRoutingPanelOpen && <motion.section
-              aria-label={language === 'zh' ? '路線規劃' : 'Routing'}
-              initial={{ opacity: 0, x: 12, scale: 0.96 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={{ opacity: 0, x: 12, scale: 0.96 }}
-              transition={{ duration: 0.18, ease: 'easeOut' }}
-              style={{ transformOrigin: 'right center' }}
-              className="pointer-events-auto absolute right-full top-0 mr-3 w-[min(20rem,calc(100vw-6rem))] rounded-2xl border border-white/70 bg-white/95 p-3 shadow-2xl backdrop-blur-xl"
-            >
-              <h2 className="mb-2 flex items-center justify-between gap-2 px-1 text-sm font-black text-slate-900">
-                <span className="flex min-w-0 items-center gap-2">
-                  <RouteIcon className="h-4 w-4" />
-                  {language === 'zh' ? '路線規劃' : 'Routing'}
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-label={language === 'zh' ? '啟用路線規劃' : 'Enable routing'}
-                  aria-checked={isRouting}
-                  onClick={() => setIsRouting((active) => !active)}
-                  className={`relative h-5 w-9 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${isRouting ? 'bg-emerald-600' : 'bg-slate-300'
-                    }`}
-                >
-                  <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${isRouting ? 'left-[18px]' : 'left-0.5'
-                    }`} />
-                </button>
-              </h2>
-              <div className="mb-2"><RouteTabs
-                tabs={routes.map((route) => ({
-                  id: route.id,
-                  name: language === 'zh'
-                    ? route.name.replace(/^Route/, '路線')
-                    : route.name.replace(/^路線/, 'Route'),
-                  color: getRouteColor(route.id, activeRouteId, routes.indexOf(route)),
-                }))}
-                activeRouteId={activeRouteId}
-                language={language}
-                onSelect={(id) => {
-                  setActiveRouteId(id);
-                  setRouteInsertPreview(null);
-                  setRouteProfileHover(null);
-                  setWaypointMenu(null);
-                  const selectedRoute = routes.find((route) => route.id === id);
-                  if (selectedRoute && selectedRoute.coordinates.length > 1) {
-                    focusTrackBounds(selectedRoute.coordinates);
-                  }
-                }}
-                onAdd={addRoute}
-              /></div>
-              {isRouting && <>
-                <CustomDropdown
-                  options={[
-                    { value: 'foot', label: language === 'zh' ? '步行／行山' : 'Walking / hiking' },
-                    { value: 'bike', label: language === 'zh' ? '單車' : 'Cycling' },
-                  ]}
-                  value={routeProfile}
-                  onChange={(value) => setRouteProfile(value as 'foot' | 'bike')}
-                  className="mt-2"
-                  appearance="map"
-                  ariaLabel={language === 'zh' ? '活動類型' : 'Activity'}
-                />
-                <button type="button" role="switch" aria-checked={allowPrivateRoads} onClick={() => setAllowPrivateRoads((allowed) => !allowed)} className="mt-2 flex w-full items-center justify-between rounded-xl px-2 py-2 text-left text-sm font-semibold text-slate-700"><span>{language === 'zh' ? '允許私人道路' : 'Allow private roads'}</span><span className={`relative h-5 w-9 rounded-full transition ${allowPrivateRoads ? 'bg-emerald-600' : 'bg-slate-300'}`}><span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${allowPrivateRoads ? 'left-[18px]' : 'left-0.5'}`} /></span></button>
-                <div
-                  className={`mt-2 flex w-full items-stretch rounded-xl border transition ${activeRoute.useOfflineRouting
-                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                    }`}
-                >
-                  <button
-                    type="button"
-                    aria-label={offlineRouting.isAvailable
-                      ? (language === 'zh' ? '更新香港離線路網' : 'Update Hong Kong offline network')
-                      : (language === 'zh' ? '下載路網並啟用離線路線規劃' : 'Download network and enable offline routing')}
-                    title={offlineRouting.isAvailable
-                      ? (language === 'zh' ? '更新香港離線路網' : 'Update Hong Kong offline network')
-                      : (language === 'zh' ? '下載路網並啟用離線路線規劃' : 'Download network and enable offline routing')}
-                    disabled={offlineRouting.isChecking || offlineRouting.isDownloading}
-                    onClick={async () => {
-                      if (offlineRouting.isAvailable) {
-                        await offlineRouting.download(true);
-                        return;
-                      }
-                      if (await offlineRouting.download()) setRouteOfflineMode(true);
-                    }}
-                    className={`inline-flex w-9 shrink-0 items-center justify-center rounded-l-xl transition hover:bg-black/5 disabled:cursor-wait disabled:opacity-70 ${activeRoute.useOfflineRouting ? 'text-emerald-700' : 'text-slate-500'
-                      }`}
-                  >
-                    {offlineRouting.isChecking || (offlineRouting.isDownloading && !offlineRouting.isAvailable)
-                      ? <LoaderCircle className="h-4 w-4 animate-spin" />
-                      : offlineRouting.isAvailable
-                        ? <RefreshCw className={`h-4 w-4 ${offlineRouting.isDownloading ? 'animate-spin' : ''}`} />
-                        : <Download className="h-4 w-4" />}
-                  </button>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={activeRoute.useOfflineRouting}
-                    disabled={offlineRouting.isChecking || offlineRouting.isDownloading}
-                    onClick={async () => {
-                      if (activeRoute.useOfflineRouting) {
-                        setRouteOfflineMode(false);
-                        return;
-                      }
-                      if (!offlineRouting.isAvailable && !(await offlineRouting.download())) return;
-                      setRouteOfflineMode(true);
-                    }}
-                    className="flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-2 text-left text-sm font-bold disabled:cursor-wait disabled:opacity-70"
-                  >
-                    <span className="min-w-0">
-                      {offlineRouting.isChecking
-                        ? (language === 'zh' ? '檢查離線路網…' : 'Checking offline network…')
-                        : offlineRouting.isDownloading
-                          ? (language === 'zh'
-                            ? (offlineRouting.isAvailable ? '更新香港離線路網…' : '下載香港離線路網…')
-                            : (offlineRouting.isAvailable ? 'Updating Hong Kong network…' : 'Downloading Hong Kong network…'))
-                          : activeRoute.useOfflineRouting
-                            ? (language === 'zh' ? '離線路線規劃已啟用' : 'Offline routing enabled')
-                            : offlineRouting.isAvailable
-                              ? (language === 'zh' ? '啟用離線路線規劃' : 'Enable offline routing')
-                              : (language === 'zh' ? '下載路網並啟用離線路線規劃' : 'Download network & enable offline routing')}
-                    </span>
-                    {!offlineRouting.isChecking && !offlineRouting.isDownloading && (
-                      <span className={`relative h-5 w-9 shrink-0 rounded-full transition ${activeRoute.useOfflineRouting ? 'bg-emerald-600' : 'bg-slate-300'
-                        }`}>
-                        <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${activeRoute.useOfflineRouting ? 'left-[18px]' : 'left-0.5'
-                          }`} />
-                      </span>
-                    )}
-                  </button>
-                  <div
-                    className="relative shrink-0"
-                    onPointerEnter={(event) => {
-                      if (event.pointerType !== 'touch') setIsOfflineRoutingInfoOpen(true);
-                    }}
-                    onPointerLeave={(event) => {
-                      if (event.pointerType !== 'touch') setIsOfflineRoutingInfoOpen(false);
-                    }}
-                    onFocusCapture={() => setIsOfflineRoutingInfoOpen(true)}
-                    onBlurCapture={(event) => {
-                      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                        setIsOfflineRoutingInfoOpen(false);
-                      }
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Escape') setIsOfflineRoutingInfoOpen(false);
-                    }}
-                  >
-                    <button
-                      type="button"
-                      aria-label={language === 'zh' ? '離線路網資料說明' : 'Offline routing data information'}
-                      aria-expanded={isOfflineRoutingInfoOpen}
-                      aria-describedby={isOfflineRoutingInfoOpen ? 'offline-routing-info' : undefined}
-                      onClick={() => setIsOfflineRoutingInfoOpen(true)}
-                      className="inline-flex h-full w-9 items-center justify-center rounded-r-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600"
-                    >
-                      <Info className="h-4 w-4" />
-                    </button>
-                    {isOfflineRoutingInfoOpen && (
-                      <div
-                        id="offline-routing-info"
-                        role="tooltip"
-                        className="absolute right-0 top-full z-20 mt-1 w-[min(18rem,calc(100vw-5rem))] rounded-xl border border-slate-200 bg-white p-3 text-[11px] leading-4 text-slate-600 shadow-xl"
-                      >
-                        {language === 'zh'
-                          ? '首次使用會下載香港 OpenStreetMap 路網及高程資料並儲存於此裝置；離線路線與線上結果可能不同。'
-                          : 'First use downloads Hong Kong OpenStreetMap roads and elevation data to this device. Offline routes may differ from online results.'}
-                        {' '}<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" className="underline">© OpenStreetMap</a>
-                        {' · '}<a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener noreferrer" className="underline">AWS Terrain Tiles (Mapzen/SRTM)</a>
-                      </div>
-                    )}
-                  </div>
-                </div>
-                {offlineRouting.isDownloading && (
-                  <div className="mt-2 px-1" role="status" aria-live="polite">
-                    <div
-                      className="h-2 overflow-hidden rounded-full bg-slate-200"
-                      role="progressbar"
-                      aria-label={language === 'zh' ? '下載香港離線路網' : 'Downloading Hong Kong offline network'}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={offlineRouting.downloadProgress ?? undefined}
-                    >
-                      <div
-                        className={`h-full rounded-full bg-emerald-600 transition-[width] duration-300 ${offlineRouting.downloadProgress === null ? 'w-1/3 animate-pulse' : ''
-                          }`}
-                        style={offlineRouting.downloadProgress === null
-                          ? undefined
-                          : { width: `${offlineRouting.downloadProgress}%` }}
-                      />
-                    </div>
-                    <p className="mt-1 text-right text-[11px] font-semibold text-slate-600">
-                      {offlineRouting.downloadAttempt > 1
-                        ? (language === 'zh'
-                          ? `連線不穩，正在重試（${offlineRouting.downloadAttempt}/${offlineRouting.maxDownloadAttempts}）…`
-                          : `Connection interrupted; retrying (${offlineRouting.downloadAttempt}/${offlineRouting.maxDownloadAttempts})…`)
-                        : offlineRouting.downloadProgress !== null && offlineRouting.downloadProgress < 90
-                          ? `${offlineRouting.downloadProgress}%`
-                          : offlineRouting.downloadProgress !== null && offlineRouting.downloadProgress < 95
-                            ? (language === 'zh' ? '正在解碼路網及高程…' : 'Decoding roads and elevation…')
-                            : offlineRouting.downloadProgress !== null && offlineRouting.downloadProgress < 97
-                              ? (language === 'zh' ? '正在整理路網…' : 'Processing road network…')
-                              : offlineRouting.downloadProgress !== null
-                                ? (language === 'zh' ? '正在儲存到此裝置…' : 'Saving to this device…')
-                                : (language === 'zh' ? '下載中…' : 'Downloading…')}
-                    </p>
-                  </div>
-                )}
-                {offlineRouting.error && (
-                  <p role="alert" className="mt-1 rounded-lg bg-red-50 px-2 py-1.5 text-xs text-red-700">
-                    {language === 'zh' ? '離線路線規劃失敗：' : 'Offline routing failed: '}{offlineRouting.error}
-                  </p>
-                )}
-                <p className="px-1 py-2 text-xs text-slate-600">{routeBusy ? (language === 'zh' ? '正在尋找路線…' : 'Finding route…') : (language === 'zh' ? `點擊地圖新增途經點（${routeAnchors.length}）` : `Click map to add waypoint (${routeAnchors.length})`)}</p>
-                {routeError && <p role="alert" className="mb-2 rounded-lg bg-red-50 px-2 py-1.5 text-xs text-red-700">{language === 'zh' ? '尋路失敗：' : 'Routing failed: '}{getRouteErrorMessage(routeError, language)}</p>}
-                <div className="flex gap-2"><button type="button" disabled={!routeCoordinates.length} onClick={() => downloadRouteGpx(routeCoordinates, activeRoute.name, activeRoute.createdAt)} className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-slate-800 px-2 py-2 text-xs font-bold text-white disabled:opacity-40"><Download className="h-3.5 w-3.5" />GPX</button><button type="button" disabled={!routeAnchors.length} onClick={() => { setRouteAnchors([]); setRouteCoordinates([]); }} className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-200 px-2 py-2 text-xs font-bold text-slate-700 disabled:opacity-40"><Trash2 className="h-3.5 w-3.5" />{language === 'zh' ? '清除' : 'Clear'}</button></div>
-              </>}
-            </motion.section>}
           </AnimatePresence>
         </div>
       </div>
