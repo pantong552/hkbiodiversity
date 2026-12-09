@@ -762,7 +762,7 @@ type PlannedRoute = {
   createdAt: number;
 };
 const CUSTOM_WAYPOINTS_STORAGE_KEY = 'hk-biodiversity-map-waypoints-v1';
-const INACTIVE_ROUTE_COLORS = ['#059669', '#7c3aed', '#ea580c', '#0891b2'];
+const ROUTE_COLORS = ['#059669', '#7c3aed', '#ea580c', '#0891b2', '#e11d48', '#2563eb'];
 const LOT_LAYER_MIN_ZOOM = 16;
 const GLA_LAYER_MIN_ZOOM = 16;
 function getStringProperty(properties: Record<string, unknown>, key: string) {
@@ -835,8 +835,8 @@ function parseLocationSearchResults(data: unknown): LocationSearchResult[] {
   return results;
 }
 
-function getRouteColor(routeId: string, activeRouteId: string, index: number) {
-  return routeId === activeRouteId ? '#2563eb' : INACTIVE_ROUTE_COLORS[index % INACTIVE_ROUTE_COLORS.length];
+function getRouteColor(_routeId: string, _activeRouteId: string, index: number) {
+  return ROUTE_COLORS[index % ROUTE_COLORS.length];
 }
 
 function getRouteErrorMessage(error: string, language: 'zh' | 'en') {
@@ -1177,6 +1177,7 @@ function RouteElevationPanel({
   return (
     <section
       ref={panelRef}
+      data-route-elevation-panel="true"
       aria-label={language === 'zh' ? '路線高度資料' : 'Route elevation profile'}
       className={`absolute left-0 right-0 ${isMapSidebarCollapsed ? 'min-[1101px]:left-14' : 'min-[1101px]:left-[396px]'
         } ${isMobileViewport && isLocationTracking ? 'bottom-[6.5rem] min-[1101px]:bottom-14' : 'bottom-12 min-[1101px]:bottom-0'} z-20 rounded-t-2xl border-t border-white/70 bg-white transition-[bottom,left] duration-300 ease-in-out ${isMobileViewport ? 'touch-pan-x overscroll-y-contain' : ''}`}
@@ -2484,7 +2485,9 @@ export default function MapPageClient() {
     setActiveRouteId,
   });
   const lastRoutedConfigByRouteRef = useRef<globalThis.Map<string, string>>(new globalThis.Map());
-  const activeRoute = routes.find((route) => route.id === activeRouteId) ?? routes[0];
+  const activeRouteIndex = Math.max(0, routes.findIndex((route) => route.id === activeRouteId));
+  const activeRoute = routes[activeRouteIndex] ?? routes[0];
+  const activeRouteColor = getRouteColor(activeRoute.id, activeRouteId, activeRouteIndex);
   const isRouting = activeRoute.enabled;
   const allowPrivateRoads = activeRoute.allowPrivateRoads;
   const routeProfile = activeRoute.profile;
@@ -2638,10 +2641,27 @@ export default function MapPageClient() {
       if (lat > maxLat) maxLat = lat;
     }
     if (!Number.isFinite(minLng) || !Number.isFinite(minLat)) return;
+    const basePadding = 64;
+    const elevationPanel = document.querySelector<HTMLElement>('[data-route-elevation-panel="true"]');
+    const elevationPanelHeight = elevationPanel
+      ? Math.round(elevationPanel.getBoundingClientRect().height)
+      : 0;
+    const mapHeight = map.getContainer().clientHeight;
+    const maxBottomPadding = Math.max(basePadding, Math.floor(mapHeight * 0.65));
+    const bottomPadding = Math.min(basePadding + elevationPanelHeight, maxBottomPadding);
     map.stop();
     map.fitBounds(
       [[minLng, minLat], [maxLng, maxLat]],
-      { padding: 72, duration: 950, essential: true },
+      {
+        padding: {
+          top: basePadding,
+          right: basePadding,
+          bottom: bottomPadding,
+          left: basePadding,
+        },
+        duration: 950,
+        essential: true,
+      },
     );
   }, []);
 
@@ -3581,7 +3601,8 @@ export default function MapPageClient() {
     routeMarkersRef.current.forEach((marker) => marker.remove());
     routeMarkersRef.current = Array.from({ length: routeAnchors.length }, (_, index) => {
       const element = document.createElement('div');
-      element.className = 'flex h-[22px] w-[22px] cursor-grab select-none items-center justify-center rounded-full border-[2.5px] border-white bg-blue-600 text-[10px] font-bold leading-none text-white shadow-[0_1px_5px_rgba(15,23,42,0.55)] ring-1 ring-blue-800/70 active:cursor-grabbing';
+      element.className = 'flex h-[22px] w-[22px] cursor-grab select-none items-center justify-center rounded-full border-[2.5px] border-white text-[10px] font-bold leading-none text-white shadow-[0_1px_5px_rgba(15,23,42,0.55)] ring-1 ring-slate-900/25 active:cursor-grabbing';
+      element.style.backgroundColor = activeRouteColor;
       element.textContent = String(index + 1);
       element.dataset.routeWaypointMarker = 'true';
       element.setAttribute('aria-label', `${language === 'zh' ? '途經點' : 'Waypoint'} ${index + 1}`);
@@ -3686,7 +3707,7 @@ export default function MapPageClient() {
       routeMarkersRef.current.forEach((marker) => marker.remove());
       routeMarkersRef.current = [];
     };
-  }, [activeRoute.id, activeRoute.useOfflineRouting, isMobileViewport, language, mapReady, routeAnchors.length, setRouteAnchors]);
+  }, [activeRoute.id, activeRoute.useOfflineRouting, activeRouteColor, isMobileViewport, language, mapReady, routeAnchors.length, setRouteAnchors]);
 
   useEffect(() => {
     routeMarkersRef.current.forEach((marker, index) => {
@@ -4801,53 +4822,68 @@ export default function MapPageClient() {
               </Source>
             );
           })}
-          {routes.map((route, index) => route.coordinates.length > 1 && (
-            <Source key={route.id} id={`planned-route-${route.id}`} type="geojson" data={{
-              type: 'Feature',
-              properties: { routeId: route.id },
-              geometry: {
-                type: 'LineString',
-                coordinates: route.coordinates.map(([longitude, latitude, elevation]) => (
-                  elevation === undefined
-                    ? [longitude, latitude]
-                    : [longitude, latitude, elevation]
-                )),
-              },
-            }}>
-              <Layer
-                id={`planned-route-line-${route.id}`}
-                type="line"
-                paint={{
-                  'line-color': getRouteColor(route.id, activeRouteId, index),
-                  'line-width': route.id === activeRouteId ? 6 : 4.5,
-                  'line-opacity': route.id === activeRouteId ? 0.95 : 0.68,
-                }}
-                layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-              />
-              {routeDirectionImageStyleId === currentStyleId && <Layer
-                id={`planned-route-arrows-${route.id}`}
-                type="symbol"
-                layout={{
-                  'symbol-placement': 'line',
-                  'symbol-spacing': 120,
-                  'icon-image': ROUTE_DIRECTION_IMAGE_ID,
-                  'icon-size': 0.75,
-                  'icon-rotation-alignment': 'map',
-                  'icon-keep-upright': false,
-                  'icon-allow-overlap': true,
-                  'icon-ignore-placement': true,
-                }}
-              />}
-            </Source>
-          ))}
+          {routes.map((route, index) => {
+            if (route.coordinates.length <= 1) return null;
+            const routeColor = getRouteColor(route.id, activeRouteId, index);
+            const isSelectedRoute = route.id === activeRouteId;
+            return (
+              <Source key={route.id} id={`planned-route-${route.id}`} type="geojson" data={{
+                type: 'Feature',
+                properties: { routeId: route.id },
+                geometry: {
+                  type: 'LineString',
+                  coordinates: route.coordinates.map(([longitude, latitude, elevation]) => (
+                    elevation === undefined
+                      ? [longitude, latitude]
+                      : [longitude, latitude, elevation]
+                  )),
+                },
+              }}>
+                <Layer
+                  id={`planned-route-casing-${route.id}`}
+                  type="line"
+                  paint={{
+                    'line-color': '#ffffff',
+                    'line-width': 9.5,
+                    'line-opacity': isSelectedRoute ? 0.92 : 0,
+                  }}
+                  layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+                />
+                <Layer
+                  id={`planned-route-line-${route.id}`}
+                  type="line"
+                  paint={{
+                    'line-color': routeColor,
+                    'line-width': isSelectedRoute ? 6 : 4,
+                    'line-opacity': isSelectedRoute ? 1 : 0.58,
+                  }}
+                  layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+                />
+                {routeDirectionImageStyleId === currentStyleId && <Layer
+                  id={`planned-route-arrows-${route.id}`}
+                  type="symbol"
+                  layout={{
+                    'symbol-placement': 'line',
+                    'symbol-spacing': 120,
+                    'icon-image': ROUTE_DIRECTION_IMAGE_ID,
+                    'icon-size': 0.75,
+                    'icon-rotation-alignment': 'map',
+                    'icon-keep-upright': false,
+                    'icon-allow-overlap': true,
+                    'icon-ignore-placement': true,
+                  }}
+                />}
+              </Source>
+            );
+          })}
           {routeInsertPreview && isRouting && !isMobileViewport && (
             <Source id="route-insert-preview" type="geojson" data={{
               type: 'Feature',
               properties: { label: '+' },
               geometry: { type: 'Point', coordinates: routeInsertPreview.point },
             }}>
-              <Layer id="route-insert-preview-circle" type="circle" paint={{ 'circle-radius': 9, 'circle-color': '#ffffff', 'circle-stroke-color': '#2563eb', 'circle-stroke-width': 2, 'circle-opacity': 0.95 }} />
-              <Layer id="route-insert-preview-label" type="symbol" layout={{ 'text-field': '+', 'text-size': 14, 'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'], 'text-allow-overlap': true }} paint={{ 'text-color': '#2563eb' }} />
+              <Layer id="route-insert-preview-circle" type="circle" paint={{ 'circle-radius': 9, 'circle-color': '#ffffff', 'circle-stroke-color': activeRouteColor, 'circle-stroke-width': 2, 'circle-opacity': 0.95 }} />
+              <Layer id="route-insert-preview-label" type="symbol" layout={{ 'text-field': '+', 'text-size': 14, 'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'], 'text-allow-overlap': true }} paint={{ 'text-color': activeRouteColor }} />
             </Source>
           )}
           {isHillshadeEnabled && hillshadeSourceId === 'arcgisWorldHillshade' && (
@@ -5992,6 +6028,10 @@ export default function MapPageClient() {
             setRouteInsertPreview(null);
             setRouteProfileHover(null);
             setWaypointMenu(null);
+            const selectedRoute = routes.find((route) => route.id === id);
+            if (selectedRoute && selectedRoute.coordinates.length > 1) {
+              focusTrackBounds(selectedRoute.coordinates);
+            }
           }}
           onAddRoute={addRoute}
           onRemoveRoute={removeRoute}
@@ -6636,6 +6676,10 @@ export default function MapPageClient() {
                   setRouteInsertPreview(null);
                   setRouteProfileHover(null);
                   setWaypointMenu(null);
+                  const selectedRoute = routes.find((route) => route.id === id);
+                  if (selectedRoute && selectedRoute.coordinates.length > 1) {
+                    focusTrackBounds(selectedRoute.coordinates);
+                  }
                 }}
                 onAdd={addRoute}
               /></div>

@@ -346,21 +346,32 @@ export default function TracksSidebarPanel({
               return (
                 <li
                   key={track.id}
+                  style={isActive ? {
+                    borderColor: track.color,
+                    backgroundColor: `${track.color}12`,
+                    boxShadow: `0 0 0 1px ${track.color}38, 0 4px 12px -2px ${track.color}22`,
+                  } : undefined}
                   className={`rounded-2xl border p-3 transition-all ${
                     isActive
-                      ? 'border-emerald-400 bg-emerald-50/35 shadow-md shadow-emerald-900/5'
+                      ? ''
                       : 'border-slate-200/80 bg-white shadow-sm hover:border-slate-300 hover:shadow-md'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-2">
+                  <div
+                    onClick={!isEditingName ? () => {
+                      onSelectTrack(track.id);
+                      if (hasGeometry) onFocusTrack(track.coordinates);
+                    } : undefined}
+                    className={`flex items-start justify-between gap-2 ${!isEditingName ? 'cursor-pointer' : ''}`}
+                  >
                     <div className="flex min-w-0 flex-1 items-center gap-2">
                       <span
                         aria-hidden="true"
-                        className="h-3.5 w-1.5 shrink-0 rounded-full"
+                        className={`shrink-0 rounded-full transition-all ${isActive ? 'h-4 w-1.5' : 'h-3.5 w-1'}`}
                         style={{ backgroundColor: track.color }}
                       />
                       {isEditingName ? (
-                        <div className="flex min-w-0 flex-1 items-center gap-1">
+                        <div className="flex min-w-0 flex-1 items-center gap-1" onClick={(event) => event.stopPropagation()}>
                           <input
                             type="text"
                             value={draftName}
@@ -371,13 +382,14 @@ export default function TracksSidebarPanel({
                             }}
                             autoFocus
                             maxLength={48}
-                            className="w-full rounded-lg border border-emerald-400 bg-white px-2 py-0.5 text-xs font-bold text-slate-900 outline-none focus:ring-2 focus:ring-emerald-500/20"
+                            className="w-full rounded-lg border border-slate-300 bg-white px-2 py-0.5 text-xs font-bold text-slate-900 outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-900/10"
                           />
                           <button
                             type="button"
                             aria-label={language === 'zh' ? '儲存名稱' : 'Save name'}
                             onClick={() => commitRename(track.id)}
-                            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
+                            style={{ backgroundColor: track.color }}
+                            className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-lg text-white transition hover:brightness-95"
                           >
                             <Check className="h-3.5 w-3.5" />
                           </button>
@@ -385,11 +397,13 @@ export default function TracksSidebarPanel({
                       ) : (
                         <button
                           type="button"
-                          onClick={() => {
+                          onClick={(event) => {
+                            event.stopPropagation();
                             onSelectTrack(track.id);
                             if (hasGeometry) onFocusTrack(track.coordinates);
                           }}
-                          className="min-w-0 flex-1 truncate text-left text-sm font-bold text-slate-900 hover:text-emerald-700"
+                          style={isActive ? { color: track.color } : undefined}
+                          className="min-w-0 flex-1 cursor-pointer truncate text-left text-sm font-bold text-slate-900 transition-colors hover:opacity-85"
                         >
                           {track.name}
                         </button>
@@ -399,18 +413,22 @@ export default function TracksSidebarPanel({
                     {!isEditingName && (
                       <div className="flex shrink-0 items-center gap-1">
                         {track.enabled && isActive && (
-                          <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                          <span
+                            style={{ backgroundColor: track.color }}
+                            className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white shadow-xs"
+                          >
                             {language === 'zh' ? '繪製中' : 'Drawing'}
                           </span>
                         )}
                         <button
                           type="button"
                           aria-label={language === 'zh' ? '重新命名路線' : 'Rename track'}
-                          onClick={() => {
+                          onClick={(event) => {
+                            event.stopPropagation();
                             setEditingTrackId(track.id);
                             setDraftName(track.name);
                           }}
-                          className="flex h-6 w-6 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
                         >
                           <Pencil className="h-3 w-3" />
                         </button>
@@ -453,10 +471,11 @@ export default function TracksSidebarPanel({
                     <button
                       type="button"
                       onClick={() => onToggleTrackRouting(track.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                      style={isActive && track.enabled ? { backgroundColor: track.color } : undefined}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
                         isActive && track.enabled
-                          ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                          : 'bg-slate-100 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700'
+                          ? 'text-white shadow-xs hover:brightness-95'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80'
                       }`}
                     >
                       {isActive && track.enabled ? (
