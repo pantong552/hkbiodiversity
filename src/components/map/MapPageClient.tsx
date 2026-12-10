@@ -609,22 +609,32 @@ function ZoomRequirementNotice({
   const [isFocused, setIsFocused] = useState(false);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const tooltipRef = useRef<HTMLSpanElement>(null);
   const closeTimerRef = useRef<number | null>(null);
+  const prefersReducedMotion = useReducedMotion();
   const isTooltipVisible = isOpen || isHovered || isFocused;
 
-  const scheduleClose = () => {
-    if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
-    closeTimerRef.current = window.setTimeout(() => {
-      closeTimerRef.current = null;
-      setIsHovered(false);
-    }, 120);
-  };
-  const cancelClose = () => {
+  const cancelClose = useCallback(() => {
     if (closeTimerRef.current !== null) {
       window.clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
     }
-  };
+  }, []);
+
+  const scheduleClose = useCallback(() => {
+    cancelClose();
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      setIsHovered(false);
+    }, 120);
+  }, [cancelClose]);
+
+  const closeTooltip = useCallback(() => {
+    cancelClose();
+    setIsOpen(false);
+    setIsHovered(false);
+    setIsFocused(false);
+  }, [cancelClose]);
 
   useEffect(() => {
     if (!isTooltipVisible) return;
@@ -649,9 +659,36 @@ function ZoomRequirementNotice({
     };
   }, [isTooltipVisible, wide]);
 
+  // 點擊按鈕與 tooltip 以外的其他元素，或按下 Escape 時自動關閉 tooltip
+  useEffect(() => {
+    if (!isTooltipVisible) return;
+
+    const handlePointerDown = (event: globalThis.PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (triggerRef.current?.contains(target) || tooltipRef.current?.contains(target)) {
+        return;
+      }
+      closeTooltip();
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        closeTooltip();
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown, true);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown, true);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isTooltipVisible, closeTooltip]);
+
   useEffect(() => () => {
-    if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
-  }, []);
+    cancelClose();
+  }, [cancelClose]);
 
   return (
     <>
@@ -662,7 +699,14 @@ function ZoomRequirementNotice({
         aria-expanded={isTooltipVisible}
         aria-controls={id}
         aria-describedby={isTooltipVisible ? id : undefined}
-        onClick={() => setIsOpen((open) => !open)}
+        onClick={() => {
+          if (isOpen) {
+            closeTooltip();
+          } else {
+            cancelClose();
+            setIsOpen(true);
+          }
+        }}
         onPointerEnter={() => {
           cancelClose();
           setIsHovered(true);
@@ -671,7 +715,7 @@ function ZoomRequirementNotice({
         onFocus={() => setIsFocused(true)}
         onBlur={() => setIsFocused(false)}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') setIsOpen(false);
+          if (event.key === 'Escape') closeTooltip();
         }}
         className={`inline-flex shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${icon === 'info' ? 'h-5 w-5' : 'h-4 w-4'
           }`}
@@ -680,27 +724,37 @@ function ZoomRequirementNotice({
           ? <Info aria-hidden="true" className="h-3.5 w-3.5" />
           : <CircleAlert aria-hidden="true" className="h-4 w-4" />}
       </button>
-      {isTooltipVisible && position && createPortal(
-        <span
-          id={id}
-          role="tooltip"
-          onPointerEnter={() => {
-            cancelClose();
-            setIsHovered(true);
-          }}
-          onPointerLeave={scheduleClose}
-          style={{
-            position: 'fixed',
-            left: position.left,
-            top: position.top,
-            zIndex: 10000,
-            maxHeight: wide ? 'calc(100dvh - 1rem)' : undefined,
-            overflowY: wide ? 'auto' : undefined,
-          }}
-          className={`${wide ? 'w-80 leading-relaxed' : 'w-56'} max-w-[calc(100vw-1rem)] rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 shadow-lg`}
-        >
-          {message}
-        </span>,
+      {position && createPortal(
+        <AnimatePresence>
+          {isTooltipVisible && (
+            <motion.span
+              ref={tooltipRef}
+              id={id}
+              role="tooltip"
+              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.96 }}
+              animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.96 }}
+              transition={{ duration: prefersReducedMotion ? 0.08 : 0.16, ease: 'easeOut' }}
+              onPointerEnter={() => {
+                cancelClose();
+                setIsHovered(true);
+              }}
+              onPointerLeave={scheduleClose}
+              style={{
+                position: 'fixed',
+                left: position.left,
+                top: position.top,
+                zIndex: 10000,
+                transformOrigin: 'top left',
+                maxHeight: wide ? 'calc(100dvh - 1rem)' : undefined,
+                overflowY: wide ? 'auto' : undefined,
+              }}
+              className={`${wide ? 'w-80 leading-relaxed' : 'w-56'} max-w-[calc(100vw-1rem)] rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 shadow-lg`}
+            >
+              {message}
+            </motion.span>
+          )}
+        </AnimatePresence>,
         document.body,
       )}
     </>
@@ -2724,6 +2778,34 @@ export default function MapPageClient() {
     waypointId: string;
     anchorRect: DOMRect;
   } | null>(null);
+  const [isWaypointAddMode, setIsWaypointAddMode] = useState(false);
+  const pendingWaypointClickTimerRef = useRef<number | null>(null);
+
+  const cancelPendingWaypointClick = useCallback(() => {
+    if (pendingWaypointClickTimerRef.current !== null) {
+      window.clearTimeout(pendingWaypointClickTimerRef.current);
+      pendingWaypointClickTimerRef.current = null;
+    }
+  }, []);
+
+  // 進入路線編輯模式時自動退出新增航點模式，避免點擊行為衝突
+  useEffect(() => {
+    if (isRouting) {
+      cancelPendingWaypointClick();
+      setIsWaypointAddMode(false);
+    }
+  }, [isRouting, cancelPendingWaypointClick]);
+
+  // 切換新增航點模式時清理計時器與游標狀態
+  useEffect(() => {
+    if (!isWaypointAddMode) {
+      cancelPendingWaypointClick();
+      mapRef.current?.getMap().getCanvas().style.removeProperty('cursor');
+    }
+    return () => {
+      cancelPendingWaypointClick();
+    };
+  }, [isWaypointAddMode, cancelPendingWaypointClick]);
 
   const createCustomWaypoint = useCallback((coordinates: [number, number]) => {
     setCustomWaypoints((current) => {
@@ -4933,6 +5015,10 @@ export default function MapPageClient() {
               setSelectedSpeciesGrid(null);
             }
             setHoveredSpeciesGrid(null);
+            if (isWaypointAddMode) {
+              setHabitatHover(null);
+              setProtectedAreaHover(null);
+            }
             if (isRouting) {
               const clickedRoute = event.features?.some((feature) => feature.layer.id === `planned-route-line-${activeRouteId}`);
               if (clickedRoute && routeInsertPreview) {
@@ -4953,16 +5039,33 @@ export default function MapPageClient() {
                 ? clickedRouteFeature.properties.routeId
                 : clickedRouteFeature?.layer.id.replace(/^planned-route-line-/, '');
               if (clickedRouteId && routes.some((route) => route.id === clickedRouteId)) {
+                cancelPendingWaypointClick();
                 setActiveRouteId(clickedRouteId);
                 setRouteInsertPreview(null);
                 setRouteProfileHover(null);
                 setWaypointMenu(null);
-              } else if (!clickedSpeciesGrid && !hadOpenOverlay) {
-                createCustomWaypoint([event.lngLat.lng, event.lngLat.lat]);
+              } else if (isWaypointAddMode && !clickedSpeciesGrid && !hadOpenOverlay) {
+                // 延遲單擊執行，若於雙擊視窗內再次點擊或觸發 dblclick 縮放則取消新增航點
+                const clickDetail = event.originalEvent && 'detail' in event.originalEvent
+                  ? event.originalEvent.detail
+                  : 1;
+                if (pendingWaypointClickTimerRef.current !== null || clickDetail >= 2) {
+                  cancelPendingWaypointClick();
+                } else {
+                  const coordinates: [number, number] = [event.lngLat.lng, event.lngLat.lat];
+                  pendingWaypointClickTimerRef.current = window.setTimeout(() => {
+                    pendingWaypointClickTimerRef.current = null;
+                    createCustomWaypoint(coordinates);
+                  }, 300);
+                }
               }
             }
           }}
+          onDblClick={() => {
+            cancelPendingWaypointClick();
+          }}
           onMoveStart={(event) => {
+            cancelPendingWaypointClick();
             setHoveredSpeciesGrid(null);
             setHabitatHover(null);
             setProtectedAreaHover(null);
@@ -5013,45 +5116,56 @@ export default function MapPageClient() {
               setHoveredSpeciesGrid(null);
               if (hoveredRouteFeature) {
                 mapRef.current?.getMap().getCanvas().style.setProperty('cursor', 'pointer');
+              } else if (isWaypointAddMode) {
+                mapRef.current?.getMap().getCanvas().style.setProperty('cursor', 'crosshair');
               } else {
                 mapRef.current?.getMap().getCanvas().style.removeProperty('cursor');
               }
             }
 
-            const protectedAreaFeature = event.features?.find(
-              (feature) => !speciesGridFeature && feature.layer.id.startsWith('protected-area-fills-'),
-            );
-            const protectedAreaLayer = protectedAreaFeature
-              ? PROTECTED_AREA_LAYERS.find(
-                ({ id }) => protectedAreaFeature.layer.id === `protected-area-fills-${id}`,
-              )
-              : undefined;
-            if (protectedAreaFeature && protectedAreaLayer) {
-              setProtectedAreaHover({
-                layerId: protectedAreaLayer.id,
-                name: getProtectedAreaName(
-                  protectedAreaLayer.id,
-                  protectedAreaFeature.properties,
-                  language,
-                ),
-                coordinates: [event.lngLat.lng, event.lngLat.lat],
-              });
+            // 行動裝置開啟新增航點模式時，點擊多邊形圖層不顯示名稱 tooltip
+            const suppressPolygonTooltip = isWaypointAddMode
+              && (isMobileViewport || (typeof window !== 'undefined' && window.matchMedia('(hover: none)').matches));
+
+            if (suppressPolygonTooltip) {
+              setProtectedAreaHover(null);
               setHabitatHover(null);
             } else {
-              setProtectedAreaHover(null);
-              const hoveredHabitatLayerId = speciesGridFeature
-                ? undefined
-                : event.features?.find((feature) => feature.layer.id.startsWith('habitat-map-fills-'))?.layer.id;
-              const hoveredHabitat = HABITAT_TYPES.find(
-                ({ id }) => hoveredHabitatLayerId === `habitat-map-fills-${id}`,
+              const protectedAreaFeature = event.features?.find(
+                (feature) => !speciesGridFeature && feature.layer.id.startsWith('protected-area-fills-'),
               );
-              if (hoveredHabitat) {
-                setHabitatHover({
-                  type: hoveredHabitat.id,
+              const protectedAreaLayer = protectedAreaFeature
+                ? PROTECTED_AREA_LAYERS.find(
+                  ({ id }) => protectedAreaFeature.layer.id === `protected-area-fills-${id}`,
+                )
+                : undefined;
+              if (protectedAreaFeature && protectedAreaLayer) {
+                setProtectedAreaHover({
+                  layerId: protectedAreaLayer.id,
+                  name: getProtectedAreaName(
+                    protectedAreaLayer.id,
+                    protectedAreaFeature.properties,
+                    language,
+                  ),
                   coordinates: [event.lngLat.lng, event.lngLat.lat],
                 });
-              } else {
                 setHabitatHover(null);
+              } else {
+                setProtectedAreaHover(null);
+                const hoveredHabitatLayerId = speciesGridFeature
+                  ? undefined
+                  : event.features?.find((feature) => feature.layer.id.startsWith('habitat-map-fills-'))?.layer.id;
+                const hoveredHabitat = HABITAT_TYPES.find(
+                  ({ id }) => hoveredHabitatLayerId === `habitat-map-fills-${id}`,
+                );
+                if (hoveredHabitat) {
+                  setHabitatHover({
+                    type: hoveredHabitat.id,
+                    coordinates: [event.lngLat.lng, event.lngLat.lat],
+                  });
+                } else {
+                  setHabitatHover(null);
+                }
               }
             }
 
@@ -5443,7 +5557,7 @@ export default function MapPageClient() {
               />
             </Source>
           )}
-          {habitatHover && hoveredHabitat && (
+          {habitatHover && hoveredHabitat && !(isWaypointAddMode && isMobileViewport) && (
             <Popup
               className="habitat-tooltip-popup"
               longitude={habitatHover.coordinates[0]}
@@ -5461,7 +5575,7 @@ export default function MapPageClient() {
               </div>
             </Popup>
           )}
-          {protectedAreaHover && (
+          {protectedAreaHover && !(isWaypointAddMode && isMobileViewport) && (
             <Popup
               className="habitat-tooltip-popup"
               longitude={protectedAreaHover.coordinates[0]}
@@ -7102,6 +7216,38 @@ export default function MapPageClient() {
               </motion.section>
             )}
           </AnimatePresence>
+        </div>
+
+        <div className="relative">
+          <button
+            type="button"
+            aria-label={isWaypointAddMode
+              ? (language === 'zh' ? '關閉新增航點模式' : 'Disable add waypoint mode')
+              : (language === 'zh' ? '開啟新增航點模式' : 'Enable add waypoint mode')}
+            title={isWaypointAddMode
+              ? (language === 'zh' ? '關閉新增航點模式' : 'Disable add waypoint mode')
+              : (language === 'zh' ? '開啟新增航點模式' : 'Enable add waypoint mode')}
+            aria-pressed={isWaypointAddMode}
+            onClick={() => {
+              const shouldEnable = !isWaypointAddMode;
+              if (shouldEnable) {
+                closeMapPanels();
+                if (isRouting) setIsRouting(false);
+                setHabitatHover(null);
+                setProtectedAreaHover(null);
+                setHoveredSpeciesGrid(null);
+                setIsWaypointAddMode(true);
+              } else {
+                cancelPendingWaypointClick();
+                setIsWaypointAddMode(false);
+              }
+            }}
+            className={isWaypointAddMode
+              ? 'pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border border-emerald-600 bg-emerald-600 text-white shadow-lg ring-2 ring-emerald-500/30 transition hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500'
+              : MAP_ICON_BUTTON_CLASS}
+          >
+            <MapPin className={`h-5 w-5 ${isWaypointAddMode ? 'text-white' : 'text-slate-700'}`} />
+          </button>
         </div>
       </div>
 
