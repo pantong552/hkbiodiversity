@@ -508,11 +508,16 @@ function smoothProtectedAreaCollection(
 ): ProtectedAreaCollection {
   return {
     ...collection,
-    features: collection.features.map((feature) => {
+    features: collection.features.map((feature, index) => {
       const { geometry } = feature;
+      const properties = {
+        ...(feature.properties ?? {}),
+        __featureIndex: index,
+      };
       if (geometry.type === 'Polygon') {
         return {
           ...feature,
+          properties,
           geometry: {
             ...geometry,
             coordinates: geometry.coordinates.map(smoothProtectedAreaRing),
@@ -522,6 +527,7 @@ function smoothProtectedAreaCollection(
 
       return {
         ...feature,
+        properties,
         geometry: {
           ...geometry,
           coordinates: geometry.coordinates.map((polygon) => (
@@ -2404,6 +2410,38 @@ export default function MapPageClient() {
     type: HabitatTypeId;
     coordinates: RoutePoint;
   } | null>(null);
+  const [selectedPolygonHighlight, setSelectedPolygonHighlight] = useState<
+    | {
+        kind: 'protected-area';
+        layerId: ProtectedAreaLayerId;
+        color: string;
+        feature: FeatureCollection['features'][number];
+        selectionId: number;
+      }
+    | {
+        kind: 'habitat';
+        habitatId: HabitatTypeId;
+        color: string;
+        feature: FeatureCollection['features'][number];
+        selectionId: number;
+      }
+    | null
+  >(null);
+  const polygonSelectionCounterRef = useRef(0);
+  const [renderedPolygonHighlight, setRenderedPolygonHighlight] = useState<{
+    color: string;
+    collection: FeatureCollection;
+  }>(() => ({
+    color: '#10B981',
+    collection: { type: 'FeatureCollection', features: [] },
+  }));
+  const [isPolygonHighlightVisible, setIsPolygonHighlightVisible] = useState(false);
+  const polygonHighlightClearTimerRef = useRef<number | null>(null);
+  const clearSelectedPolygon = useCallback(() => {
+    setSelectedPolygonHighlight(null);
+    setProtectedAreaHover(null);
+    setHabitatHover(null);
+  }, []);
   const [isHabitatLoading, setIsHabitatLoading] = useState(false);
   const [loadingHabitatType, setLoadingHabitatType] = useState<HabitatTypeId | null>(null);
   const [habitatProgressCount, setHabitatProgressCount] = useState(0);
@@ -2793,8 +2831,105 @@ export default function MapPageClient() {
     if (isRouting) {
       cancelPendingWaypointClick();
       setIsWaypointAddMode(false);
+      clearSelectedPolygon();
     }
-  }, [isRouting, cancelPendingWaypointClick]);
+  }, [isRouting, cancelPendingWaypointClick, clearSelectedPolygon]);
+
+  // 控制被點擊多邊形的高亮淡入／淡出過渡動畫
+  useEffect(() => {
+    if (polygonHighlightClearTimerRef.current !== null) {
+      window.clearTimeout(polygonHighlightClearTimerRef.current);
+      polygonHighlightClearTimerRef.current = null;
+    }
+
+    if (selectedPolygonHighlight) {
+      setRenderedPolygonHighlight({
+        color: selectedPolygonHighlight.color,
+        collection: {
+          type: 'FeatureCollection',
+          features: [selectedPolygonHighlight.feature],
+        },
+      });
+      setIsPolygonHighlightVisible(false);
+      let secondFrameId = 0;
+      const firstFrameId = window.requestAnimationFrame(() => {
+        secondFrameId = window.requestAnimationFrame(() => {
+          setIsPolygonHighlightVisible(true);
+        });
+      });
+      return () => {
+        window.cancelAnimationFrame(firstFrameId);
+        if (secondFrameId) window.cancelAnimationFrame(secondFrameId);
+      };
+    }
+
+    setIsPolygonHighlightVisible(false);
+    polygonHighlightClearTimerRef.current = window.setTimeout(() => {
+      polygonHighlightClearTimerRef.current = null;
+      setRenderedPolygonHighlight((current) => ({
+        ...current,
+        collection: { type: 'FeatureCollection', features: [] },
+      }));
+    }, 300);
+    return () => {
+      if (polygonHighlightClearTimerRef.current !== null) {
+        window.clearTimeout(polygonHighlightClearTimerRef.current);
+        polygonHighlightClearTimerRef.current = null;
+      }
+    };
+  }, [selectedPolygonHighlight]);
+
+  // 點擊地圖畫布以外的任何其他元素，或按下 Escape 時自動回復多邊形高亮並關閉 tooltip
+  const hasSelectedPolygon = selectedPolygonHighlight !== null
+    || protectedAreaHover !== null
+    || habitatHover !== null;
+  useEffect(() => {
+    if (!hasSelectedPolygon) return;
+
+    const handlePointerDown = (event: globalThis.PointerEvent) => {
+      const target = event.target;
+      const mapCanvas = mapRef.current?.getMap().getCanvas();
+      if (target === mapCanvas) return;
+      if (target instanceof Element && target.closest('.habitat-tooltip-popup')) return;
+      clearSelectedPolygon();
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        clearSelectedPolygon();
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown, true);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown, true);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [hasSelectedPolygon, clearSelectedPolygon]);
+
+  // 若目前高亮的多邊形所屬圖層被關閉或隱藏，自動清除高亮與 tooltip
+  useEffect(() => {
+    if (!selectedPolygonHighlight) return;
+    if (selectedPolygonHighlight.kind === 'protected-area') {
+      if (!protectedAreaSelection.has(selectedPolygonHighlight.layerId)) {
+        clearSelectedPolygon();
+      }
+    } else if (
+      !areHabitatsEnabled
+      || !isHabitatZoomedIn
+      || !habitatDisplaySelection.has(selectedPolygonHighlight.habitatId)
+    ) {
+      clearSelectedPolygon();
+    }
+  }, [
+    areHabitatsEnabled,
+    clearSelectedPolygon,
+    habitatDisplaySelection,
+    isHabitatZoomedIn,
+    protectedAreaSelection,
+    selectedPolygonHighlight,
+  ]);
 
   // 切換新增航點模式時清理計時器與游標狀態
   useEffect(() => {
@@ -3519,7 +3654,13 @@ export default function MapPageClient() {
                   continue;
                 }
                 seenFeatures.add(key);
-                features.push(feature);
+                features.push({
+                  ...feature,
+                  properties: {
+                    ...(feature.properties ?? {}),
+                    __featureIndex: features.length,
+                  },
+                });
               }
 
               const nextData = {
@@ -5015,9 +5156,8 @@ export default function MapPageClient() {
               setSelectedSpeciesGrid(null);
             }
             setHoveredSpeciesGrid(null);
-            if (isWaypointAddMode) {
-              setHabitatHover(null);
-              setProtectedAreaHover(null);
+            if (isWaypointAddMode || isRouting || clickedSpeciesGrid) {
+              clearSelectedPolygon();
             }
             if (isRouting) {
               const clickedRoute = event.features?.some((feature) => feature.layer.id === `planned-route-line-${activeRouteId}`);
@@ -5040,6 +5180,7 @@ export default function MapPageClient() {
                 : clickedRouteFeature?.layer.id.replace(/^planned-route-line-/, '');
               if (clickedRouteId && routes.some((route) => route.id === clickedRouteId)) {
                 cancelPendingWaypointClick();
+                clearSelectedPolygon();
                 setActiveRouteId(clickedRouteId);
                 setRouteInsertPreview(null);
                 setRouteProfileHover(null);
@@ -5058,6 +5199,92 @@ export default function MapPageClient() {
                     createCustomWaypoint(coordinates);
                   }, 300);
                 }
+              } else if (!isWaypointAddMode && !clickedSpeciesGrid) {
+                // 非編輯模式下，點擊多邊形才顯示名稱 tooltip 並高亮該多邊形；點擊空白處則回復
+                const clickedProtectedAreaFeature = event.features?.find(
+                  (feature) => feature.layer.id.startsWith('protected-area-fills-'),
+                );
+                const clickedProtectedAreaLayer = clickedProtectedAreaFeature
+                  ? PROTECTED_AREA_LAYERS.find(
+                    ({ id }) => clickedProtectedAreaFeature.layer.id === `protected-area-fills-${id}`,
+                  )
+                  : undefined;
+
+                if (clickedProtectedAreaFeature && clickedProtectedAreaLayer) {
+                  const rawIndex = clickedProtectedAreaFeature.properties?.__featureIndex;
+                  const featureIndex = typeof rawIndex === 'number'
+                    ? rawIndex
+                    : typeof rawIndex === 'string' && rawIndex !== ''
+                      ? Number(rawIndex)
+                      : -1;
+                  const fullFeature = featureIndex >= 0
+                    ? protectedAreaDataRef.current[clickedProtectedAreaLayer.id]?.features[featureIndex]
+                    : undefined;
+                  const highlightFeature: FeatureCollection['features'][number] = fullFeature ?? {
+                    type: 'Feature',
+                    properties: clickedProtectedAreaFeature.properties ?? {},
+                    geometry: clickedProtectedAreaFeature.geometry,
+                  };
+                  polygonSelectionCounterRef.current += 1;
+                  setSelectedPolygonHighlight({
+                    kind: 'protected-area',
+                    layerId: clickedProtectedAreaLayer.id,
+                    color: clickedProtectedAreaLayer.color,
+                    feature: highlightFeature,
+                    selectionId: polygonSelectionCounterRef.current,
+                  });
+                  setProtectedAreaHover({
+                    layerId: clickedProtectedAreaLayer.id,
+                    name: getProtectedAreaName(
+                      clickedProtectedAreaLayer.id,
+                      clickedProtectedAreaFeature.properties,
+                      language,
+                    ),
+                    coordinates: [event.lngLat.lng, event.lngLat.lat],
+                  });
+                  setHabitatHover(null);
+                } else {
+                  const clickedHabitatFeature = event.features?.find(
+                    (feature) => feature.layer.id.startsWith('habitat-map-fills-'),
+                  );
+                  const clickedHabitat = clickedHabitatFeature
+                    ? HABITAT_TYPES.find(
+                      ({ id }) => clickedHabitatFeature.layer.id === `habitat-map-fills-${id}`,
+                    )
+                    : undefined;
+
+                  if (clickedHabitatFeature && clickedHabitat) {
+                    const rawIndex = clickedHabitatFeature.properties?.__featureIndex;
+                    const featureIndex = typeof rawIndex === 'number'
+                      ? rawIndex
+                      : typeof rawIndex === 'string' && rawIndex !== ''
+                        ? Number(rawIndex)
+                        : -1;
+                    const fullFeature = featureIndex >= 0
+                      ? habitatDataRef.current[clickedHabitat.id]?.features[featureIndex]
+                      : undefined;
+                    const highlightFeature: FeatureCollection['features'][number] = fullFeature ?? {
+                      type: 'Feature',
+                      properties: clickedHabitatFeature.properties ?? {},
+                      geometry: clickedHabitatFeature.geometry,
+                    };
+                    polygonSelectionCounterRef.current += 1;
+                    setSelectedPolygonHighlight({
+                      kind: 'habitat',
+                      habitatId: clickedHabitat.id,
+                      color: clickedHabitat.color,
+                      feature: highlightFeature,
+                      selectionId: polygonSelectionCounterRef.current,
+                    });
+                    setHabitatHover({
+                      type: clickedHabitat.id,
+                      coordinates: [event.lngLat.lng, event.lngLat.lat],
+                    });
+                    setProtectedAreaHover(null);
+                  } else {
+                    clearSelectedPolygon();
+                  }
+                }
               }
             }
           }}
@@ -5067,8 +5294,6 @@ export default function MapPageClient() {
           onMoveStart={(event) => {
             cancelPendingWaypointClick();
             setHoveredSpeciesGrid(null);
-            setHabitatHover(null);
-            setProtectedAreaHover(null);
             if (event.originalEvent) {
               setActiveWaypointMenu(null);
               setWaypointMenu(null);
@@ -5103,69 +5328,27 @@ export default function MapPageClient() {
             const hoveredRouteFeature = event.features?.find(
               (feature) => feature.layer.id.startsWith('planned-route-line-'),
             );
+            const hoveredPolygonFeature = !isRouting && !isWaypointAddMode
+              ? event.features?.find((feature) => (
+                feature.layer.id.startsWith('protected-area-fills-')
+                || feature.layer.id.startsWith('habitat-map-fills-')
+              ))
+              : undefined;
             if (speciesGridFeature && speciesGridId !== undefined && speciesGridId !== null && hoveredSpecies.length > 0) {
               setHoveredSpeciesGrid({
                 gridId: String(speciesGridId),
                 species: hoveredSpecies,
                 coordinates: [event.lngLat.lng, event.lngLat.lat],
               });
-              setProtectedAreaHover(null);
-              setHabitatHover(null);
               mapRef.current?.getMap().getCanvas().style.setProperty('cursor', 'pointer');
             } else {
               setHoveredSpeciesGrid(null);
-              if (hoveredRouteFeature) {
+              if (hoveredRouteFeature || hoveredPolygonFeature) {
                 mapRef.current?.getMap().getCanvas().style.setProperty('cursor', 'pointer');
               } else if (isWaypointAddMode) {
                 mapRef.current?.getMap().getCanvas().style.setProperty('cursor', 'crosshair');
               } else {
                 mapRef.current?.getMap().getCanvas().style.removeProperty('cursor');
-              }
-            }
-
-            // 行動裝置開啟新增航點模式時，點擊多邊形圖層不顯示名稱 tooltip
-            const suppressPolygonTooltip = isWaypointAddMode
-              && (isMobileViewport || (typeof window !== 'undefined' && window.matchMedia('(hover: none)').matches));
-
-            if (suppressPolygonTooltip) {
-              setProtectedAreaHover(null);
-              setHabitatHover(null);
-            } else {
-              const protectedAreaFeature = event.features?.find(
-                (feature) => !speciesGridFeature && feature.layer.id.startsWith('protected-area-fills-'),
-              );
-              const protectedAreaLayer = protectedAreaFeature
-                ? PROTECTED_AREA_LAYERS.find(
-                  ({ id }) => protectedAreaFeature.layer.id === `protected-area-fills-${id}`,
-                )
-                : undefined;
-              if (protectedAreaFeature && protectedAreaLayer) {
-                setProtectedAreaHover({
-                  layerId: protectedAreaLayer.id,
-                  name: getProtectedAreaName(
-                    protectedAreaLayer.id,
-                    protectedAreaFeature.properties,
-                    language,
-                  ),
-                  coordinates: [event.lngLat.lng, event.lngLat.lat],
-                });
-                setHabitatHover(null);
-              } else {
-                setProtectedAreaHover(null);
-                const hoveredHabitatLayerId = speciesGridFeature
-                  ? undefined
-                  : event.features?.find((feature) => feature.layer.id.startsWith('habitat-map-fills-'))?.layer.id;
-                const hoveredHabitat = HABITAT_TYPES.find(
-                  ({ id }) => hoveredHabitatLayerId === `habitat-map-fills-${id}`,
-                );
-                if (hoveredHabitat) {
-                  setHabitatHover({
-                    type: hoveredHabitat.id,
-                    coordinates: [event.lngLat.lng, event.lngLat.lat],
-                  });
-                } else {
-                  setHabitatHover(null);
-                }
               }
             }
 
@@ -5183,8 +5366,6 @@ export default function MapPageClient() {
           onMouseLeave={() => {
             setRouteInsertPreview(null);
             setHoveredSpeciesGrid(null);
-            setHabitatHover(null);
-            setProtectedAreaHover(null);
             mapRef.current?.getMap().getCanvas().style.removeProperty('cursor');
           }}
           onLoad={() => {
@@ -5380,6 +5561,51 @@ export default function MapPageClient() {
               </Source>
             );
           })}
+          <Source
+            id="selected-polygon-highlight"
+            type="geojson"
+            data={renderedPolygonHighlight.collection}
+          >
+            <Layer
+              id="selected-polygon-highlight-fill"
+              type="fill"
+              paint={{
+                'fill-color': renderedPolygonHighlight.color,
+                'fill-opacity': isPolygonHighlightVisible ? 0.36 : 0,
+                'fill-opacity-transition': { duration: 260, delay: 0 },
+              }}
+            />
+            <Layer
+              id="selected-polygon-highlight-halo"
+              type="line"
+              layout={{
+                'line-join': 'round',
+                'line-cap': 'round',
+              }}
+              paint={{
+                'line-color': '#ffffff',
+                'line-opacity': isPolygonHighlightVisible ? 0.9 : 0,
+                'line-width': isPolygonHighlightVisible ? 6 : 1,
+                'line-opacity-transition': { duration: 260, delay: 0 },
+                'line-width-transition': { duration: 260, delay: 0 },
+              }}
+            />
+            <Layer
+              id="selected-polygon-highlight-outline"
+              type="line"
+              layout={{
+                'line-join': 'round',
+                'line-cap': 'round',
+              }}
+              paint={{
+                'line-color': renderedPolygonHighlight.color,
+                'line-opacity': isPolygonHighlightVisible ? 1 : 0,
+                'line-width': isPolygonHighlightVisible ? 3 : 1,
+                'line-opacity-transition': { duration: 260, delay: 0 },
+                'line-width-transition': { duration: 260, delay: 0 },
+              }}
+            />
+          </Source>
           {routes.map((route, index) => {
             if (route.coordinates.length <= 1) return null;
             const routeColor = getRouteColor(route, index);
@@ -5557,7 +5783,7 @@ export default function MapPageClient() {
               />
             </Source>
           )}
-          {habitatHover && hoveredHabitat && !(isWaypointAddMode && isMobileViewport) && (
+          {habitatHover && hoveredHabitat && !isWaypointAddMode && (
             <Popup
               className="habitat-tooltip-popup"
               longitude={habitatHover.coordinates[0]}
@@ -5567,15 +5793,19 @@ export default function MapPageClient() {
               closeButton={false}
               closeOnClick={false}
             >
-              <div
+              <motion.div
+                key={`habitat-${habitatHover.type}-${habitatHover.coordinates[0]}-${habitatHover.coordinates[1]}`}
                 role="tooltip"
+                initial={{ opacity: 0, scale: 0.96, y: -4 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                transition={{ duration: 0.16, ease: 'easeOut' }}
                 className="whitespace-nowrap rounded-xl border border-slate-200/90 bg-white/95 px-3 py-2 text-sm font-semibold text-slate-800 shadow-lg shadow-slate-900/10 ring-1 ring-white/70 backdrop-blur-md"
               >
                 {hoveredHabitat.name[language]}
-              </div>
+              </motion.div>
             </Popup>
           )}
-          {protectedAreaHover && !(isWaypointAddMode && isMobileViewport) && (
+          {protectedAreaHover && !isWaypointAddMode && (
             <Popup
               className="habitat-tooltip-popup"
               longitude={protectedAreaHover.coordinates[0]}
@@ -5586,12 +5816,16 @@ export default function MapPageClient() {
               closeButton={false}
               closeOnClick={false}
             >
-              <div
+              <motion.div
+                key={`protected-${protectedAreaHover.layerId}-${protectedAreaHover.name}-${protectedAreaHover.coordinates[0]}-${protectedAreaHover.coordinates[1]}`}
                 role="tooltip"
+                initial={{ opacity: 0, scale: 0.96, y: -4 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                transition={{ duration: 0.16, ease: 'easeOut' }}
                 className="max-w-full whitespace-normal [overflow-wrap:anywhere] rounded-xl border border-slate-200/90 bg-white/95 px-3 py-2 text-sm font-semibold text-slate-800 shadow-lg shadow-slate-900/10 ring-1 ring-white/70 backdrop-blur-md"
               >
                 {protectedAreaHover.name}
-              </div>
+              </motion.div>
             </Popup>
           )}
           {hoveredSpeciesGrid && !selectedSpeciesGrid && (
@@ -7233,8 +7467,7 @@ export default function MapPageClient() {
               if (shouldEnable) {
                 closeMapPanels();
                 if (isRouting) setIsRouting(false);
-                setHabitatHover(null);
-                setProtectedAreaHover(null);
+                clearSelectedPolygon();
                 setHoveredSpeciesGrid(null);
                 setIsWaypointAddMode(true);
               } else {
