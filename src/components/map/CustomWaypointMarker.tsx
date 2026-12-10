@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { Marker } from 'react-map-gl/maplibre';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 
 export interface CustomWaypoint {
   id: string;
@@ -42,10 +42,13 @@ export default function CustomWaypointMarker({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const isDraggingRef = useRef(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
+  const prefersReducedMotion = useReducedMotion();
 
   const trimmedName = waypoint.name.trim();
   const ariaLabel = trimmedName || (language === 'zh' ? `標記點 ${index + 1}` : `Waypoint ${index + 1}`);
   const gradientId = `waypoint-pin-grad-${waypoint.id}`;
+  const isNameTooltipVisible = Boolean(trimmedName) && isHovered && !isDragging;
 
   return (
     <Marker
@@ -53,10 +56,11 @@ export default function CustomWaypointMarker({
       latitude={waypoint.coordinates[1]}
       anchor="bottom"
       draggable
-      style={{ zIndex: isSelected ? 40 : isDragging ? 35 : 20 }}
+      style={{ zIndex: isSelected ? 40 : isDragging ? 35 : isHovered ? 30 : 20 }}
       onDragStart={() => {
         isDraggingRef.current = true;
         setIsDragging(true);
+        setIsHovered(false);
       }}
       onDragEnd={(event) => {
         setIsDragging(false);
@@ -76,18 +80,28 @@ export default function CustomWaypointMarker({
         transition={{ type: 'spring', stiffness: 460, damping: 26 }}
         className="group relative flex flex-col items-center select-none"
       >
-        {/* 標記點名稱浮動標籤（名稱為空白時不顯示） */}
-        {trimmedName && (
-          <div
-            className={`pointer-events-none mb-1 max-w-[140px] truncate rounded-full border px-2 py-0.5 text-[11px] font-bold tracking-tight shadow-sm backdrop-blur-md transition-all duration-150 ${
-              isSelected
-                ? 'border-slate-900/15 bg-slate-900/90 text-white shadow-md'
-                : 'border-white/80 bg-white/92 text-slate-800 group-hover:bg-white group-hover:shadow-md'
-            }`}
-          >
-            {trimmedName}
-          </div>
-        )}
+        {/* 標記點名稱浮動 tooltip（預設隱藏，僅於滑鼠 hover 時以過渡動畫顯示） */}
+        <div className="pointer-events-none absolute bottom-full left-1/2 mb-1.5 -translate-x-1/2">
+          <AnimatePresence>
+            {isNameTooltipVisible && (
+              <motion.div
+                role="tooltip"
+                initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.94 }}
+                animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.94 }}
+                transition={{ duration: prefersReducedMotion ? 0.08 : 0.16, ease: 'easeOut' }}
+                style={{ transformOrigin: 'bottom center' }}
+                className={`max-w-[160px] truncate whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-bold tracking-tight shadow-md backdrop-blur-md ${
+                  isSelected
+                    ? 'border-slate-900/15 bg-slate-900/90 text-white'
+                    : 'border-white/80 bg-white/95 text-slate-800'
+                }`}
+              >
+                {trimmedName}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
 
         {/* 標記點本體按鈕 */}
         <button
@@ -96,6 +110,8 @@ export default function CustomWaypointMarker({
           aria-label={language === 'zh' ? `標記點：${ariaLabel}` : `Waypoint: ${ariaLabel}`}
           aria-expanded={isSelected}
           aria-haspopup="menu"
+          onMouseEnter={() => setIsHovered(true)}
+          onMouseLeave={() => setIsHovered(false)}
           onClick={(event) => {
             event.stopPropagation();
             if (isDraggingRef.current) return;
