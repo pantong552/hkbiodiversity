@@ -122,11 +122,13 @@ function isPersistableTrack(track: SyncableTrack): boolean {
 
 export function useTrackSync({
   userId,
+  enabled,
   routes,
   setRoutes,
   setActiveRouteId,
 }: {
   userId: string | null;
+  enabled: boolean;
   routes: SyncableTrack[];
   setRoutes: React.Dispatch<React.SetStateAction<SyncableTrack[]>>;
   setActiveRouteId: React.Dispatch<React.SetStateAction<string>>;
@@ -174,7 +176,7 @@ export function useTrackSync({
   }, []);
 
   const flushSync = useCallback(async () => {
-    if (!userId || hydratedUserIdRef.current !== userId) return;
+    if (!enabled || !userId || hydratedUserIdRef.current !== userId) return;
     if (debounceTimerRef.current !== null) {
       window.clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = null;
@@ -239,10 +241,11 @@ export function useTrackSync({
         void flushSync();
       }
     }
-  }, [computeDiff, supabase, userId]);
+  }, [computeDiff, enabled, supabase, userId]);
 
   const scheduleSync = useCallback(() => {
-    if (!userId || hydratedUserIdRef.current !== userId) return;
+    if (!enabled || !userId || hydratedUserIdRef.current !== userId) return;
+    if (isSyncingRef.current) return;
     const { toUpsert, toDeleteIds } = computeDiff(routesRef.current);
     if (toUpsert.length === 0 && toDeleteIds.length === 0) return;
 
@@ -254,10 +257,10 @@ export function useTrackSync({
       debounceTimerRef.current = null;
       void flushSync();
     }, SYNC_DEBOUNCE_MS);
-  }, [computeDiff, flushSync, userId]);
+  }, [computeDiff, enabled, flushSync, userId]);
 
   const pullFromCloud = useCallback(async (mergeLocal: boolean) => {
-    if (!userId) return;
+    if (!enabled || !userId) return;
     setSyncStatus('loading');
     setSyncError(null);
 
@@ -281,24 +284,31 @@ export function useTrackSync({
 
       if (remoteTracks.length > 0) {
         if (mergeLocal) {
-          const remoteIds = new Set(remoteTracks.map((track) => track.id));
-          const localOnly = routesRef.current.filter(
-            (track) => isPersistableTrack(track) && !remoteIds.has(track.id),
-          );
+          const remoteById = new Map(remoteTracks.map((track) => [track.id, track]));
+          const localOnly: SyncableTrack[] = [];
+          for (const track of routesRef.current) {
+            if (!isPersistableTrack(track)) continue;
+            const remoteMatch = remoteById.get(track.id);
+            if (!remoteMatch) {
+              localOnly.push(track);
+            } else if (getTrackSignature(remoteMatch) !== getTrackSignature(track)) {
+              // 若同 id（例如預設 route-1）但內容不同，為當前 session 路線賦予新 id 避免被覆蓋
+              localOnly.push({
+                ...track,
+                id: `route-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              });
+            }
+          }
           const merged = [...remoteTracks, ...localOnly];
           routesRef.current = merged;
           setRoutes(merged);
-          setActiveRouteId(merged[0].id);
+          setActiveRouteId((currentId) => (
+            merged.some((track) => track.id === currentId) ? currentId : merged[0].id
+          ));
 
           if (localOnly.length > 0) {
-            setSyncStatus('pending');
-            if (debounceTimerRef.current !== null) {
-              window.clearTimeout(debounceTimerRef.current);
-            }
-            debounceTimerRef.current = window.setTimeout(() => {
-              debounceTimerRef.current = null;
-              void flushSync();
-            }, 800);
+            // 啟用雲端同步時，立即將當前 session 的路線推送至雲端
+            await flushSync();
           } else {
             setSyncStatus('synced');
           }
@@ -311,10 +321,10 @@ export function useTrackSync({
           setSyncStatus('synced');
         }
       } else {
-        // 雲端尚無資料，保留目前狀態；若本地已有完成路線則排程上傳
+        // 雲端尚無資料，保留目前狀態；若本地已有完成路線則立即上傳至雲端
         const hasLocalTracks = routesRef.current.some(isPersistableTrack);
         if (hasLocalTracks) {
-          scheduleSync();
+          await flushSync();
         } else {
           setSyncStatus('synced');
         }
@@ -324,11 +334,11 @@ export function useTrackSync({
       setSyncError(error instanceof Error ? error.message : 'Unable to load cloud tracks');
       setSyncStatus('error');
     }
-  }, [flushSync, scheduleSync, setActiveRouteId, setRoutes, supabase, userId]);
+  }, [enabled, flushSync, setActiveRouteId, setRoutes, supabase, userId]);
 
-  // 登入時自動從 Supabase 拉取已儲存的路線
+  // 啟用同步且登入時自動從 Supabase 拉取已儲存的路線；停用時停止同步（保留當前 session 路線）
   useEffect(() => {
-    if (!userId) {
+    if (!enabled || !userId) {
       hydratedUserIdRef.current = null;
       lastSyncedMapRef.current = new Map();
       if (debounceTimerRef.current !== null) {
@@ -336,22 +346,23 @@ export function useTrackSync({
         debounceTimerRef.current = null;
       }
       setSyncStatus('idle');
+      setSyncError(null);
       return;
     }
 
     if (hydratedUserIdRef.current === userId) return;
     void pullFromCloud(true);
-  }, [pullFromCloud, userId]);
+  }, [enabled, pullFromCloud, userId]);
 
   // 路線變更且非計算中時，自動啟動防抖同步
   useEffect(() => {
-    if (!userId || hydratedUserIdRef.current !== userId) return;
+    if (!enabled || !userId || hydratedUserIdRef.current !== userId) return;
     scheduleSync();
-  }, [routes, scheduleSync, userId]);
+  }, [enabled, routes, scheduleSync, userId]);
 
   // 切出分頁/關閉時 flush；切回前景超過 60s 自動拉取跨裝置更新；恢復連線補傳
   useEffect(() => {
-    if (!userId) return;
+    if (!enabled || !userId) return;
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
@@ -396,7 +407,7 @@ export function useTrackSync({
       window.removeEventListener('pagehide', handlePageHide);
       window.removeEventListener('online', handleOnline);
     };
-  }, [computeDiff, flushSync, pullFromCloud, userId]);
+  }, [computeDiff, enabled, flushSync, pullFromCloud, userId]);
 
   useEffect(() => () => {
     if (debounceTimerRef.current !== null) {
@@ -405,7 +416,7 @@ export function useTrackSync({
   }, []);
 
   const syncNow = useCallback(() => {
-    if (!userId) return;
+    if (!enabled || !userId) return;
     if (hydratedUserIdRef.current !== userId) {
       void pullFromCloud(true);
       return;
@@ -416,7 +427,7 @@ export function useTrackSync({
     } else {
       void pullFromCloud(false);
     }
-  }, [computeDiff, flushSync, pullFromCloud, userId]);
+  }, [computeDiff, enabled, flushSync, pullFromCloud, userId]);
 
   return {
     syncStatus,

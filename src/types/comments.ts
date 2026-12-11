@@ -14,6 +14,7 @@ export interface Profile {
   last_online_at?: string | null;
   inaturalist_username?: string | null;
   allow_all_rights_reserved_usage?: boolean;
+  map_cloud_sync_enabled?: boolean;
   curator_application_status?: CuratorApplicationStatus | null;
   curator_application_reason?: string | null;
   curator_application_submitted_at?: string | null;

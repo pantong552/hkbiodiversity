@@ -2241,6 +2241,7 @@ function ThreeDModeControl({ language, isEnabled, onToggle }: ThreeDModeControlP
 export default function MapPageClient() {
   const { language } = useLanguage();
   const { user, isAuthorized, isLoading: isAuthLoading, openAuthReminder, profile } = useAuth();
+  const isCloudSyncEnabled = Boolean(profile?.map_cloud_sync_enabled);
   const { isAccountOpen, setIsAccountOpen } = useSpeciesPanel();
   const isAdmin = profile?.role === 'admin';
   const prefersReducedMotion = useReducedMotion();
@@ -2734,6 +2735,7 @@ export default function MapPageClient() {
     flushSync: flushTrackSync,
   } = useTrackSync({
     userId: user?.id ?? null,
+    enabled: isCloudSyncEnabled,
     routes,
     setRoutes,
     setActiveRouteId,
@@ -2810,6 +2812,7 @@ export default function MapPageClient() {
     syncNow: syncWaypointsNow,
   } = useWaypointSync({
     userId: user?.id ?? null,
+    enabled: isCloudSyncEnabled,
     storageKey: CUSTOM_WAYPOINTS_STORAGE_KEY,
   });
   const [activeWaypointMenu, setActiveWaypointMenu] = useState<{

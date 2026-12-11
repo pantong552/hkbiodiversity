@@ -90,9 +90,11 @@ function readLocalWaypoints(storageKey: string): CustomWaypoint[] {
 
 export function useWaypointSync({
   userId,
+  enabled,
   storageKey,
 }: {
   userId: string | null;
+  enabled: boolean;
   storageKey: string;
 }) {
   const [supabase] = useState(() => createClient());
@@ -115,25 +117,35 @@ export function useWaypointSync({
     waypointsRef.current = waypoints;
   }, [waypoints]);
 
-  // 1. 掛載時先從 localStorage 快速還原（避免 SSR hydration mismatch）
+  // 1. 僅在啟用雲端同步時，掛載先從 localStorage 快速還原（避免停用同步後下次開啟仍殘留快取）
   useEffect(() => {
+    if (!enabled) {
+      hasLoadedLocalRef.current = false;
+      try {
+        window.localStorage.removeItem(storageKey);
+      } catch {
+        // 忽略 localStorage 清除失敗
+      }
+      return;
+    }
+    if (hasLoadedLocalRef.current) return;
     const localItems = readLocalWaypoints(storageKey);
-    if (localItems.length > 0) {
+    if (localItems.length > 0 && waypointsRef.current.length === 0) {
       setWaypoints(localItems);
       waypointsRef.current = localItems;
     }
     hasLoadedLocalRef.current = true;
-  }, [storageKey]);
+  }, [enabled, storageKey]);
 
-  // 2. 本地快取自動持久化
+  // 2. 僅在啟用雲端同步時將資料寫入 localStorage 作為本地快取
   useEffect(() => {
-    if (!hasLoadedLocalRef.current) return;
+    if (!enabled || !hasLoadedLocalRef.current) return;
     try {
       window.localStorage.setItem(storageKey, JSON.stringify(waypoints));
     } catch {
       // 忽略 localStorage 寫入失敗
     }
-  }, [storageKey, waypoints]);
+  }, [enabled, storageKey, waypoints]);
 
   // 計算目前與上次同步快照之間的差異
   const computeDiff = useCallback((currentList: CustomWaypoint[]) => {
@@ -161,7 +173,7 @@ export function useWaypointSync({
 
   // 實際將差異推送至 Supabase
   const flushSync = useCallback(async () => {
-    if (!userId || hydratedUserIdRef.current !== userId) return;
+    if (!enabled || !userId || hydratedUserIdRef.current !== userId) return;
     if (debounceTimerRef.current !== null) {
       window.clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = null;
@@ -229,11 +241,12 @@ export function useWaypointSync({
         void flushSync();
       }
     }
-  }, [computeDiff, supabase, userId]);
+  }, [computeDiff, enabled, supabase, userId]);
 
   // 排程防抖同步（避免短時間內多次改動頻繁請求）
   const scheduleSync = useCallback(() => {
-    if (!userId || hydratedUserIdRef.current !== userId) return;
+    if (!enabled || !userId || hydratedUserIdRef.current !== userId) return;
+    if (isSyncingRef.current) return;
     const { toUpsert, toDeleteIds } = computeDiff(waypointsRef.current);
     if (toUpsert.length === 0 && toDeleteIds.length === 0) return;
 
@@ -245,11 +258,11 @@ export function useWaypointSync({
       debounceTimerRef.current = null;
       void flushSync();
     }, SYNC_DEBOUNCE_MS);
-  }, [computeDiff, flushSync, userId]);
+  }, [computeDiff, enabled, flushSync, userId]);
 
-  // 從 Supabase 拉取遠端標記點（mergeLocal 僅於初次登入合併本機舊資料）
+  // 從 Supabase 拉取遠端標記點（mergeLocal 僅於初次登入或剛啟用同步時合併當前 session 資料）
   const pullFromCloud = useCallback(async (mergeLocal: boolean) => {
-    if (!userId) return;
+    if (!enabled || !userId) return;
     setSyncStatus('loading');
     setSyncError(null);
 
@@ -272,20 +285,26 @@ export function useWaypointSync({
       hydratedUserIdRef.current = userId;
 
       if (mergeLocal) {
-        const remoteIds = new Set(remoteWaypoints.map((wp) => wp.id));
-        const localOnly = waypointsRef.current.filter((wp) => !remoteIds.has(wp.id));
+        const remoteById = new Map(remoteWaypoints.map((wp) => [wp.id, wp]));
+        const localOnly: CustomWaypoint[] = [];
+        for (const wp of waypointsRef.current) {
+          const remoteMatch = remoteById.get(wp.id);
+          if (!remoteMatch) {
+            localOnly.push(wp);
+          } else if (getWaypointSignature(remoteMatch) !== getWaypointSignature(wp)) {
+            // 若同 id 但內容不同，為當前 session 的標記點產生新 id 以免覆蓋遺失
+            localOnly.push({
+              ...wp,
+              id: `${wp.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            });
+          }
+        }
         const merged = [...remoteWaypoints, ...localOnly];
         waypointsRef.current = merged;
         setWaypoints(merged);
         if (localOnly.length > 0) {
-          setSyncStatus('pending');
-          if (debounceTimerRef.current !== null) {
-            window.clearTimeout(debounceTimerRef.current);
-          }
-          debounceTimerRef.current = window.setTimeout(() => {
-            debounceTimerRef.current = null;
-            void flushSync();
-          }, 800);
+          // 啟用雲端同步時，立即將當前 session 的標記點推送至雲端
+          await flushSync();
         } else {
           setLastSyncedAt(Date.now());
           setSyncStatus('synced');
@@ -301,11 +320,11 @@ export function useWaypointSync({
       setSyncError(error instanceof Error ? error.message : 'Unable to load cloud waypoints');
       setSyncStatus('error');
     }
-  }, [flushSync, supabase, userId]);
+  }, [enabled, flushSync, supabase, userId]);
 
-  // 3. 登入或切換帳號時自動從 Supabase 載入並合併
+  // 3. 啟用同步且登入時自動從 Supabase 載入並合併；停用時僅停止同步（保留當前 session 資料）
   useEffect(() => {
-    if (!userId) {
+    if (!enabled || !userId) {
       hydratedUserIdRef.current = null;
       lastSyncedMapRef.current = new Map();
       if (debounceTimerRef.current !== null) {
@@ -313,22 +332,23 @@ export function useWaypointSync({
         debounceTimerRef.current = null;
       }
       setSyncStatus('idle');
+      setSyncError(null);
       return;
     }
 
     if (hydratedUserIdRef.current === userId) return;
     void pullFromCloud(true);
-  }, [pullFromCloud, userId]);
+  }, [enabled, pullFromCloud, userId]);
 
   // 4. 當 waypoints 變更時，自動判斷差異並啟動防抖同步
   useEffect(() => {
-    if (!userId || hydratedUserIdRef.current !== userId) return;
+    if (!enabled || !userId || hydratedUserIdRef.current !== userId) return;
     scheduleSync();
-  }, [scheduleSync, userId, waypoints]);
+  }, [enabled, scheduleSync, userId, waypoints]);
 
   // 5. 視窗切出時立刻 flush 未送出變更；切回前景（超過冷卻時間且無待上傳變更）自動從雲端拉取跨裝置更新；離線恢復時補傳
   useEffect(() => {
-    if (!userId) return;
+    if (!enabled || !userId) return;
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
@@ -373,7 +393,7 @@ export function useWaypointSync({
       window.removeEventListener('pagehide', handlePageHide);
       window.removeEventListener('online', handleOnline);
     };
-  }, [computeDiff, flushSync, pullFromCloud, userId]);
+  }, [computeDiff, enabled, flushSync, pullFromCloud, userId]);
 
   // 清除計時器
   useEffect(() => () => {
@@ -384,7 +404,7 @@ export function useWaypointSync({
 
   // 手動立即同步（若有未上傳變更則立即推送，否則從雲端重新拉取）
   const syncNow = useCallback(() => {
-    if (!userId) return;
+    if (!enabled || !userId) return;
     if (hydratedUserIdRef.current !== userId) {
       void pullFromCloud(true);
       return;
@@ -395,7 +415,7 @@ export function useWaypointSync({
     } else {
       void pullFromCloud(false);
     }
-  }, [computeDiff, flushSync, pullFromCloud, userId]);
+  }, [computeDiff, enabled, flushSync, pullFromCloud, userId]);
 
   return {
     waypoints,
