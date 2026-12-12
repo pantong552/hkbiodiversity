@@ -9,6 +9,7 @@ import type {
   WeatherNowcastResponse,
   WeatherOverviewResponse,
   WeatherRadarResponse,
+  WeatherTempHistoryResponse,
   WeatherTideResponse,
 } from '@/types/weather';
 
@@ -44,6 +45,9 @@ export function useHongKongWeather({
   const [selectedTideStation, setSelectedTideStation] = useState<string>('QUB');
   const [tideData, setTideData] = useState<WeatherTideResponse | null>(null);
   const [isTideLoading, setIsTideLoading] = useState(false);
+
+  const [tempHistory, setTempHistory] = useState<WeatherTempHistoryResponse | null>(null);
+  const [isTempHistoryLoading, setIsTempHistoryLoading] = useState(false);
 
   const [layers, setLayers] = useState<WeatherLayerVisibility>({
     temperature: false,
@@ -149,6 +153,28 @@ export function useHongKongWeather({
       // 保留既有快取
     } finally {
       setIsRadarLoading(false);
+    }
+  }, []);
+
+  // 抓取指定氣象站過去 24 小時氣溫曲線（AWSGIS）
+  const fetchTempHistory = useCallback(async (stationCode: string, forceRefresh = false) => {
+    setIsTempHistoryLoading(true);
+    try {
+      const params = new URLSearchParams({ station: stationCode });
+      if (forceRefresh) {
+        params.set('refresh', '1');
+        params.set('_t', String(Date.now()));
+      }
+      const response = await fetch(`/api/weather/temperature-history?${params.toString()}`, {
+        cache: forceRefresh ? 'no-store' : 'default',
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = (await response.json()) as WeatherTempHistoryResponse;
+      setTempHistory(data);
+    } catch {
+      // 保留既有快取
+    } finally {
+      setIsTempHistoryLoading(false);
     }
   }, []);
 
@@ -275,6 +301,12 @@ export function useHongKongWeather({
     }
   }, [selectedFeature, selectedTideStation]);
 
+  // 地圖點擊氣溫站時載入該站過去 24 小時氣溫曲線
+  useEffect(() => {
+    if (selectedFeature?.layerType !== 'temperature' || !selectedFeature.code) return;
+    void fetchTempHistory(selectedFeature.code, false);
+  }, [fetchTempHistory, selectedFeature?.code, selectedFeature?.layerType]);
+
   // 降雨臨近預報時間軸動畫播放
   useEffect(() => {
     if (!isNowcastPlaying) return;
@@ -362,6 +394,8 @@ export function useHongKongWeather({
     setSelectedTideStation,
     tideData,
     isTideLoading,
+    tempHistory,
+    isTempHistoryLoading,
     layers,
     toggleLayer,
     setLayerVisible,

@@ -59,6 +59,14 @@ export interface TemperatureStationReading {
   placeTc: string;
   value: number;
   unit: string;
+  maxTemp?: number | null;
+  minTemp?: number | null;
+  tempDiff24h?: number | null;
+  rh?: number | null;
+  windSpeed?: number | null;
+  windGust?: number | null;
+  pressure?: number | null;
+  obsTime?: string | null;
   lon: number | null;
   lat: number | null;
   district?: string;
@@ -154,6 +162,13 @@ export interface WeatherGeoJSONFeatureProperties {
   coordQuality?: 'verified' | 'approx';
   extra?: string;
   obsTime?: string | null;
+  maxTemp?: number | null;
+  minTemp?: number | null;
+  tempDiff24h?: number | null;
+  rh?: number | null;
+  windSpeed?: number | null;
+  windGust?: number | null;
+  pressure?: number | null;
 }
 
 export interface WeatherGeoJSONCollection {
@@ -320,6 +335,33 @@ export interface WeatherTideResponse {
   allStations: TideStationLiveSummary[];
 }
 
+export interface TemperatureHistoryPoint {
+  timestampMs: number;
+  label: string; // HH:mm
+  dayLabel: string; // MM/DD
+  temp: number;
+}
+
+export interface WeatherTempHistoryResponse {
+  stationCode: string;
+  stationNameTc: string;
+  stationNameEn: string;
+  obsTime: string | null;
+  fetchedAt: string;
+  stale: boolean;
+  latest: {
+    temp: number | null;
+    maxTemp: number | null;
+    minTemp: number | null;
+    tempDiff24h: number | null;
+    rh: number | null;
+    windSpeed: number | null;
+    windGust: number | null;
+    pressure: number | null;
+  };
+  series: TemperatureHistoryPoint[];
+}
+
 export interface SelectedWeatherFeature {
   layerType: 'temperature' | 'rainfall' | 'tide';
   stationKey: string;
@@ -334,5 +376,12 @@ export interface SelectedWeatherFeature {
   coordQuality?: 'verified' | 'approx';
   extra?: string;
   obsTime?: string | null;
+  maxTemp?: number | null;
+  minTemp?: number | null;
+  tempDiff24h?: number | null;
+  rh?: number | null;
+  windSpeed?: number | null;
+  windGust?: number | null;
+  pressure?: number | null;
   coordinates: [number, number];
 }

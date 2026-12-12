@@ -7,6 +7,7 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   CloudRain,
+  Droplets,
   LoaderCircle,
   Minus,
   Pause,
@@ -14,8 +15,10 @@ import {
   Radar,
   Thermometer,
   Waves,
+  Wind,
   X,
 } from 'lucide-react';
+import InteractiveTempChart from '@/components/map/InteractiveTempChart';
 import InteractiveTideChart from '@/components/map/InteractiveTideChart';
 import type {
   RadarRange,
@@ -24,6 +27,7 @@ import type {
   WeatherNowcastResponse,
   WeatherOverviewResponse,
   WeatherRadarResponse,
+  WeatherTempHistoryResponse,
   WeatherTideResponse,
 } from '@/types/weather';
 
@@ -46,6 +50,8 @@ interface WeatherMapLayersProps {
   radarOpacity: number;
   tideData: WeatherTideResponse | null;
   isTideLoading: boolean;
+  tempHistory: WeatherTempHistoryResponse | null;
+  isTempHistoryLoading: boolean;
   layers: WeatherLayerVisibility;
   selectedFeature: SelectedWeatherFeature | null;
   onClosePopup: () => void;
@@ -77,6 +83,8 @@ export function WeatherMapLayers({
   radarOpacity,
   tideData,
   isTideLoading,
+  tempHistory,
+  isTempHistoryLoading,
   layers,
   selectedFeature,
   onClosePopup,
@@ -296,9 +304,14 @@ export function WeatherMapLayers({
           >
             {selectedFeature && (() => {
               const isTidePopup = selectedFeature.layerType === 'tide';
+              const isTempPopup = selectedFeature.layerType === 'temperature';
               const matchingTideData =
                 isTidePopup && tideData && tideData.stationCode === selectedFeature.code
                   ? tideData
+                  : null;
+              const matchingTempHistory =
+                isTempPopup && tempHistory && tempHistory.stationCode === selectedFeature.code
+                  ? tempHistory
                   : null;
               const liveObs = matchingTideData?.latestObservation;
               const displayTideHeight = liveObs?.height ?? selectedFeature.value;
@@ -309,6 +322,14 @@ export function WeatherMapLayers({
                     .slice(0, 2)
                 : [];
 
+              const displayTemp = matchingTempHistory?.latest.temp ?? selectedFeature.value;
+              const displayMaxTemp = matchingTempHistory?.latest.maxTemp ?? selectedFeature.maxTemp ?? null;
+              const displayMinTemp = matchingTempHistory?.latest.minTemp ?? selectedFeature.minTemp ?? null;
+              const displayTempDiff = matchingTempHistory?.latest.tempDiff24h ?? selectedFeature.tempDiff24h ?? null;
+              const displayRh = matchingTempHistory?.latest.rh ?? selectedFeature.rh ?? null;
+              const displayWind = matchingTempHistory?.latest.windSpeed ?? selectedFeature.windSpeed ?? null;
+              const displayTempObsTime = matchingTempHistory?.obsTime ?? selectedFeature.obsTime;
+
               return (
                 <motion.div
                   key={selectedFeature.stationKey || `${selectedFeature.layerType}-${selectedFeature.code}`}
@@ -318,7 +339,7 @@ export function WeatherMapLayers({
                   transition={{ duration: prefersReducedMotion ? 0.1 : 0.18, ease: [0.22, 1, 0.36, 1] }}
                   style={{ transformOrigin: 'bottom center' }}
                   className={`relative rounded-2xl border border-slate-200/90 bg-white/95 p-3 text-slate-800 shadow-[0_14px_36px_rgba(15,23,42,0.18)] backdrop-blur-xl ${
-                    isTidePopup
+                    isTidePopup || isTempPopup
                       ? 'w-[min(336px,calc(100vw-24px))]'
                       : 'min-w-[205px] max-w-[260px]'
                   }`}
@@ -329,7 +350,7 @@ export function WeatherMapLayers({
                         className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl text-white shadow-xs"
                         style={{ backgroundColor: selectedFeature.color }}
                       >
-                        {selectedFeature.layerType === 'temperature' && <Thermometer className="h-3.5 w-3.5" />}
+                        {isTempPopup && <Thermometer className="h-3.5 w-3.5" />}
                         {selectedFeature.layerType === 'rainfall' && <CloudRain className="h-3.5 w-3.5" />}
                         {isTidePopup && <Waves className="h-3.5 w-3.5" />}
                       </span>
@@ -338,15 +359,17 @@ export function WeatherMapLayers({
                           <p className="truncate text-xs font-black text-slate-900">
                             {language === 'zh' ? selectedFeature.nameTc : selectedFeature.nameEn}
                           </p>
-                          {isTidePopup && (
-                            <span className="rounded bg-sky-50 px-1.5 py-0.2 text-[9px] font-black text-sky-700">
+                          {(isTidePopup || isTempPopup) && selectedFeature.code && (
+                            <span className={`rounded px-1.5 py-0.2 text-[9px] font-black ${
+                              isTidePopup ? 'bg-sky-50 text-sky-700' : 'bg-emerald-50 text-emerald-700'
+                            }`}>
                               {selectedFeature.code}
                             </span>
                           )}
                         </div>
                         <p className="truncate text-[10px] font-medium text-slate-400">
-                          {selectedFeature.layerType === 'temperature'
-                            ? (language === 'zh' ? '分區實時氣溫' : 'Regional Temperature')
+                          {isTempPopup
+                            ? (language === 'zh' ? '自動氣象站實時氣溫（AWSGIS）' : 'AWS Real-time Temperature')
                             : selectedFeature.layerType === 'rainfall'
                               ? (language === 'zh' ? '過去 1 小時雨量（臨時）' : 'Past 1h Rainfall (Provisional)')
                               : (language === 'zh' ? '實時及預測潮汐監測站' : 'Real-time & Predicted Tide')}
@@ -363,8 +386,8 @@ export function WeatherMapLayers({
                     </button>
                   </div>
 
-                  {/* 氣溫 / 雨量站點數值區塊 */}
-                  {!isTidePopup && (
+                  {/* 雨量站點數值區塊 */}
+                  {selectedFeature.layerType === 'rainfall' && (
                     <div className="mt-2.5 flex items-baseline justify-between rounded-xl bg-slate-50 px-2.5 py-2">
                       <span className="text-xl font-black tabular-nums text-slate-900">
                         {selectedFeature.value !== null
@@ -376,6 +399,76 @@ export function WeatherMapLayers({
                           {formatObsTime(selectedFeature.obsTime)} HKT
                         </span>
                       )}
+                    </div>
+                  )}
+
+                  {/* 分區實時氣溫站點：0.1°C 即時讀數 + 指標 + 24 小時互動氣溫曲線 */}
+                  {isTempPopup && (
+                    <div className="mt-2.5 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 ring-1 ring-slate-200/70">
+                        <div>
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="text-2xl font-black tabular-nums text-slate-900">
+                              {displayTemp !== null ? `${displayTemp.toFixed(1)} °C` : '--'}
+                            </span>
+                            {displayTempDiff !== null && (
+                              <span
+                                className={`rounded px-1.5 py-0.2 text-[9.5px] font-black tabular-nums ${
+                                  displayTempDiff > 0
+                                    ? 'bg-orange-100 text-orange-700'
+                                    : displayTempDiff < 0
+                                      ? 'bg-sky-100 text-sky-700'
+                                      : 'bg-slate-200 text-slate-600'
+                                }`}
+                              >
+                                {displayTempDiff > 0 ? `+${displayTempDiff.toFixed(1)}°` : `${displayTempDiff.toFixed(1)}°`} 24h
+                              </span>
+                            )}
+                          </div>
+                          {displayMaxTemp !== null && displayMinTemp !== null && (
+                            <p className="mt-0.5 text-[10px] font-semibold tabular-nums text-slate-500">
+                              {language === 'zh'
+                                ? `今日 ${displayMinTemp.toFixed(1)}° – ${displayMaxTemp.toFixed(1)}°C`
+                                : `Today ${displayMinTemp.toFixed(1)}° – ${displayMaxTemp.toFixed(1)}°C`}
+                            </p>
+                          )}
+                        </div>
+                        <div className="text-right">
+                          {displayTempObsTime && (
+                            <span className="block text-[10px] font-bold tabular-nums text-slate-500">
+                              {formatObsTime(displayTempObsTime)} HKT
+                            </span>
+                          )}
+                          <div className="mt-1 flex items-center justify-end gap-2 text-[10px] font-bold tabular-nums text-slate-500">
+                            {displayRh !== null && (
+                              <span className="inline-flex items-center gap-0.5 text-sky-600">
+                                <Droplets className="h-3 w-3" />
+                                {Math.round(displayRh)}%
+                              </span>
+                            )}
+                            {displayWind !== null && (
+                              <span className="inline-flex items-center gap-0.5 text-teal-600">
+                                <Wind className="h-3 w-3" />
+                                {Math.round(displayWind)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {matchingTempHistory ? (
+                        <div className="rounded-xl border border-slate-100 bg-white p-2">
+                          <InteractiveTempChart
+                            tempHistory={matchingTempHistory}
+                            language={language}
+                          />
+                        </div>
+                      ) : isTempHistoryLoading ? (
+                        <div className="flex h-[136px] items-center justify-center gap-2 rounded-xl border border-slate-100 bg-slate-50/70 text-xs font-semibold text-slate-400">
+                          <LoaderCircle className="h-4 w-4 animate-spin text-emerald-600" />
+                          <span>{language === 'zh' ? '載入過去 24 小時氣溫曲線…' : 'Loading 24h temperature chart…'}</span>
+                        </div>
+                      ) : null}
                     </div>
                   )}
 
@@ -489,7 +582,7 @@ export function WeatherMapLayers({
                     </div>
                   )}
 
-                  {!isTidePopup && selectedFeature.extra && (
+                  {!isTidePopup && !isTempPopup && selectedFeature.extra && (
                     <p className="mt-2 text-[11px] leading-relaxed text-slate-600">
                       {selectedFeature.extra}
                     </p>

@@ -5185,6 +5185,14 @@ export default function MapPageClient() {
                 : typeof rawValue === 'string' && rawValue !== '' && rawValue !== 'null'
                   ? Number(rawValue)
                   : null;
+              const parseOptionalNum = (v: unknown) => {
+                if (typeof v === 'number' && Number.isFinite(v)) return v;
+                if (typeof v === 'string' && v !== '' && v !== 'null') {
+                  const n = Number(v);
+                  return Number.isFinite(n) ? n : null;
+                }
+                return null;
+              };
               weather.setSelectedFeature({
                 layerType: (props.layerType as SelectedWeatherFeature['layerType']) || 'temperature',
                 stationKey: String(props.stationKey ?? ''),
@@ -5199,6 +5207,13 @@ export default function MapPageClient() {
                 coordQuality: props.coordQuality === 'approx' ? 'approx' : 'verified',
                 extra: typeof props.extra === 'string' && props.extra ? props.extra : undefined,
                 obsTime: typeof props.obsTime === 'string' ? props.obsTime : null,
+                maxTemp: parseOptionalNum(props.maxTemp),
+                minTemp: parseOptionalNum(props.minTemp),
+                tempDiff24h: parseOptionalNum(props.tempDiff24h),
+                rh: parseOptionalNum(props.rh),
+                windSpeed: parseOptionalNum(props.windSpeed),
+                windGust: parseOptionalNum(props.windGust),
+                pressure: parseOptionalNum(props.pressure),
                 coordinates: [lng, lat],
               });
               setWaypointMenu(null);
@@ -6071,6 +6086,8 @@ export default function MapPageClient() {
             radarOpacity={weather.radarOpacity}
             tideData={weather.tideData}
             isTideLoading={weather.isTideLoading}
+            tempHistory={weather.tempHistory}
+            isTempHistoryLoading={weather.isTempHistoryLoading}
             layers={weather.layers}
             selectedFeature={weather.selectedFeature}
             onClosePopup={() => weather.setSelectedFeature(null)}

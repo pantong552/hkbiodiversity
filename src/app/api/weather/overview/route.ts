@@ -3,6 +3,7 @@ import {
   getRainfallColor,
   getTemperatureColor,
   getWarningSeverity,
+  HKO_TEMP_STATIONS,
   HKO_TIDE_STATIONS,
   matchRainStationCoords,
   matchTempStation,
@@ -91,6 +92,32 @@ async function fetchHkoText(url: string): Promise<string | null> {
   }
 }
 
+const AWS_MONTH_MAP: Record<string, string> = {
+  january: '01',
+  february: '02',
+  march: '03',
+  april: '04',
+  may: '05',
+  june: '06',
+  july: '07',
+  august: '08',
+  september: '09',
+  october: '10',
+  november: '11',
+  december: '12',
+};
+
+function parseAwsReadingsTime(headerLine: string): string | null {
+  const match = headerLine.match(/(\d{1,2}):(\d{2})\s+Hong Kong Time\s+(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/i);
+  if (!match) return null;
+  const hh = match[1].padStart(2, '0');
+  const mm = match[2].padStart(2, '0');
+  const dd = match[3].padStart(2, '0');
+  const mo = AWS_MONTH_MAP[match[4].toLowerCase()];
+  if (!mo) return null;
+  return `${match[5]}-${mo}-${dd}T${hh}:${mm}:00+08:00`;
+}
+
 function toNumberOrNull(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (typeof value === 'string') {
@@ -164,6 +191,7 @@ export async function GET(request: Request) {
     lhlRaw,
     ltmvRaw,
     tideAllCsv,
+    awsLatestTxt,
   ] = await Promise.all([
     fetchHkoJson<Record<string, unknown>>(`${HKO_OPENDATA_BASE}/weather.php?dataType=rhrread&lang=en`),
     hkoLang === 'en'
@@ -192,6 +220,7 @@ export async function GET(request: Request) {
       `${HKO_OPENDATA_BASE}/opendata.php?dataType=LTMV&lang=${hkoLang}&rformat=json`,
     ),
     fetchHkoText('https://www.hko.gov.hk/tide/marine/data2/ALL.csv'),
+    fetchHkoText('https://www.hko.gov.hk/wxinfo/awsgis/latestReadings_AWS1_v2.txt'),
   ]);
 
   const rhrreadDisplay = (hkoLang === 'en' ? rhrreadEn : (rhrreadLocalized ?? rhrreadEn)) as Record<string, unknown> | null;
@@ -210,36 +239,78 @@ export async function GET(request: Request) {
     );
   }
 
-  // 1. 解析 rhrread 溫度站點（以 en join 站點主檔，再補上繁體中文站名）
-  const tempDataEn = Array.isArray((rhrreadEn?.temperature as { data?: unknown[] } | undefined)?.data)
-    ? ((rhrreadEn?.temperature as { data: { place?: string; value?: unknown; unit?: string }[] }).data)
-    : [];
-  const tempDataTc = Array.isArray((rhrreadLocalized?.temperature as { data?: unknown[] } | undefined)?.data)
-    ? ((rhrreadLocalized?.temperature as { data: { place?: string; value?: unknown; unit?: string }[] }).data)
-    : [];
-
+  // 1. 優先解析 AWSGIS latestReadings_AWS1_v2.txt（39 站、0.1°C、每 10 分鐘更新），失敗時降級至 rhrread
+  let awsObsTime: string | null = null;
   const temperatureStations: TemperatureStationReading[] = [];
-  tempDataEn.forEach((item, index) => {
-    const placeEn = typeof item.place === 'string' ? item.place.trim() : '';
-    const value = toNumberOrNull(item.value);
-    if (!placeEn || value === null) return;
-    const matched = matchTempStation(placeEn);
-    const tcPlace = typeof tempDataTc[index]?.place === 'string'
-      ? tempDataTc[index].place.trim()
-      : matched?.nameTc ?? placeEn;
-    temperatureStations.push({
-      stationKey: matched?.stationKey ?? `hko:temp:${placeEn.toLowerCase().replace(/\s+/g, '_')}`,
-      code: matched?.code ?? placeEn.slice(0, 6).toUpperCase(),
-      placeEn,
-      placeTc: matched?.nameTc ?? tcPlace,
-      value,
-      unit: typeof item.unit === 'string' ? item.unit : 'C',
-      lon: matched?.lon ?? null,
-      lat: matched?.lat ?? null,
-      district: matched?.district,
-      coordQuality: matched?.coordQuality,
+
+  if (awsLatestTxt) {
+    const lines = awsLatestTxt.replace(/^\uFEFF/, '').split(/\r?\n/);
+    if (lines[0]) {
+      awsObsTime = parseAwsReadingsTime(lines[0]);
+    }
+    const stationByCode = new Map(HKO_TEMP_STATIONS.map((s) => [s.code.toUpperCase(), s]));
+    for (let i = 2; i < lines.length; i += 1) {
+      const cols = lines[i].split(',');
+      const code = (cols[0] ?? '').trim().toUpperCase();
+      if (!code) continue;
+      const tempVal = toNumberOrNull(cols[4]);
+      if (tempVal === null) continue;
+      const matched = stationByCode.get(code);
+      if (!matched) continue;
+      temperatureStations.push({
+        stationKey: matched.stationKey,
+        code: matched.code,
+        placeEn: matched.nameEn,
+        placeTc: matched.nameTc,
+        value: tempVal,
+        unit: 'C',
+        maxTemp: toNumberOrNull(cols[6]),
+        minTemp: toNumberOrNull(cols[7]),
+        tempDiff24h: toNumberOrNull(cols[12]),
+        rh: toNumberOrNull(cols[5]),
+        windSpeed: toNumberOrNull(cols[2]),
+        windGust: toNumberOrNull(cols[3]),
+        pressure: toNumberOrNull(cols[11]),
+        obsTime: awsObsTime,
+        lon: matched.lon,
+        lat: matched.lat,
+        district: matched.district,
+        coordQuality: matched.coordQuality,
+      });
+    }
+  }
+
+  // 若 AWSGIS 暫時無回應，自動降級使用 rhrread 溫度
+  if (temperatureStations.length === 0) {
+    const tempDataEn = Array.isArray((rhrreadEn?.temperature as { data?: unknown[] } | undefined)?.data)
+      ? ((rhrreadEn?.temperature as { data: { place?: string; value?: unknown; unit?: string }[] }).data)
+      : [];
+    const tempDataTc = Array.isArray((rhrreadLocalized?.temperature as { data?: unknown[] } | undefined)?.data)
+      ? ((rhrreadLocalized?.temperature as { data: { place?: string; value?: unknown; unit?: string }[] }).data)
+      : [];
+
+    tempDataEn.forEach((item, index) => {
+      const placeEn = typeof item.place === 'string' ? item.place.trim() : '';
+      const value = toNumberOrNull(item.value);
+      if (!placeEn || value === null) return;
+      const matched = matchTempStation(placeEn);
+      const tcPlace = typeof tempDataTc[index]?.place === 'string'
+        ? tempDataTc[index].place.trim()
+        : matched?.nameTc ?? placeEn;
+      temperatureStations.push({
+        stationKey: matched?.stationKey ?? `hko:temp:${placeEn.toLowerCase().replace(/\s+/g, '_')}`,
+        code: matched?.code ?? placeEn.slice(0, 6).toUpperCase(),
+        placeEn,
+        placeTc: matched?.nameTc ?? tcPlace,
+        value,
+        unit: typeof item.unit === 'string' ? item.unit : 'C',
+        lon: matched?.lon ?? null,
+        lat: matched?.lat ?? null,
+        district: matched?.district,
+        coordQuality: matched?.coordQuality,
+      });
     });
-  });
+  }
 
   const hkoStation = temperatureStations.find((s) => s.code === 'HKO') ?? temperatureStations[0] ?? null;
   const allTempValues = temperatureStations.map((s) => s.value);
@@ -300,7 +371,8 @@ export async function GET(request: Request) {
   }
   const maxDistrictRainfall = districtRainfall.reduce((acc, item) => Math.max(acc, item.max ?? 0), 0);
 
-  const rhrUpdateTime = typeof rhrreadDisplay?.updateTime === 'string' ? rhrreadDisplay.updateTime : null;
+  const rhrUpdateTime = awsObsTime
+    ?? (typeof rhrreadDisplay?.updateTime === 'string' ? rhrreadDisplay.updateTime : null);
   const icons = Array.isArray(rhrreadDisplay?.icon)
     ? rhrreadDisplay.icon.map((n) => toNumberOrNull(n)).filter((n): n is number => n !== null)
     : [];
@@ -547,9 +619,9 @@ export async function GET(request: Request) {
   const temperatureGeoJson: WeatherGeoJSONCollection = {
     type: 'FeatureCollection',
     metadata: {
-      source: 'Hong Kong Observatory',
-      dataset: 'rhrread_temperature',
-      dataTime: rhrUpdateTime,
+      source: 'Hong Kong Observatory (AWSGIS)',
+      dataset: 'awsgis_temperature',
+      dataTime: awsObsTime ?? rhrUpdateTime,
       fetchedAt,
       stale: false,
       attribution,
@@ -567,12 +639,19 @@ export async function GET(request: Request) {
           nameEn: s.placeEn,
           value: s.value,
           unit: '°C',
-          label: `${s.value}°`,
+          label: `${s.value.toFixed(1)}°`,
           color: getTemperatureColor(s.value),
           quality: 'official',
           coordQuality: s.coordQuality ?? 'verified',
           extra: s.district,
-          obsTime: rhrUpdateTime,
+          obsTime: s.obsTime ?? rhrUpdateTime,
+          maxTemp: s.maxTemp ?? null,
+          minTemp: s.minTemp ?? null,
+          tempDiff24h: s.tempDiff24h ?? null,
+          rh: s.rh ?? null,
+          windSpeed: s.windSpeed ?? null,
+          windGust: s.windGust ?? null,
+          pressure: s.pressure ?? null,
         },
       })),
   };

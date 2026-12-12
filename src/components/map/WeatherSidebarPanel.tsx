@@ -1255,12 +1255,19 @@ export default function WeatherSidebarPanel({
                                 nameEn: st.placeEn,
                                 value: st.value,
                                 unit: '°C',
-                                label: `${st.value}°`,
+                                label: `${st.value.toFixed(1)}°`,
                                 color: getTemperatureColor(st.value),
                                 quality: 'official',
                                 coordQuality: st.coordQuality,
                                 extra: st.district,
-                                obsTime: overview.current.updateTime,
+                                obsTime: st.obsTime ?? overview.current.updateTime,
+                                maxTemp: st.maxTemp ?? null,
+                                minTemp: st.minTemp ?? null,
+                                tempDiff24h: st.tempDiff24h ?? null,
+                                rh: st.rh ?? null,
+                                windSpeed: st.windSpeed ?? null,
+                                windGust: st.windGust ?? null,
+                                pressure: st.pressure ?? null,
                                 coordinates: [st.lon!, st.lat!],
                               });
                             }}
@@ -1276,7 +1283,7 @@ export default function WeatherSidebarPanel({
                               </span>
                             </span>
                             <span className="flex shrink-0 items-center gap-1 text-xs font-black tabular-nums text-slate-900">
-                              {st.value}°C
+                              {st.value.toFixed(1)}°C
                               {canLocate && <MapPin className="h-3 w-3 text-slate-400" />}
                             </span>
                           </button>
