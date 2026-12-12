@@ -29,8 +29,11 @@ import type {
 
 export const WEATHER_INTERACTIVE_LAYER_IDS = [
   'weather-temp-circle',
+  'weather-temp-label',
   'weather-rain-circle',
+  'weather-rain-label',
   'weather-tide-circle',
+  'weather-tide-label',
 ] as const;
 
 interface WeatherMapLayersProps {

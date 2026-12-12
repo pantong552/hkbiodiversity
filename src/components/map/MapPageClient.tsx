@@ -5146,13 +5146,13 @@ export default function MapPageClient() {
               ))
               .map(({ id }) => `protected-area-fills-${id}`),
             ...(weather.layers.temperature && (weather.overview?.geojson.temperature.features.length ?? 0) > 0
-              ? ['weather-temp-circle']
+              ? ['weather-temp-circle', 'weather-temp-label']
               : []),
             ...(weather.layers.rainfall && (weather.overview?.geojson.rainfall.features.length ?? 0) > 0
-              ? ['weather-rain-circle']
+              ? ['weather-rain-circle', 'weather-rain-label']
               : []),
             ...(weather.layers.tideStations && (weather.overview?.geojson.tideStations.features.length ?? 0) > 0
-              ? ['weather-tide-circle']
+              ? ['weather-tide-circle', 'weather-tide-label']
               : []),
           ]}
           onClick={(event) => {
@@ -5408,6 +5408,11 @@ export default function MapPageClient() {
             }).filter((species, index, entries) => (
               entries.findIndex(({ speciesKey }) => speciesKey === species.speciesKey) === index
             ));
+            const hoveredWeatherFeature = !isRouting
+              ? event.features?.find((feature) => (
+                (WEATHER_INTERACTIVE_LAYER_IDS as readonly string[]).includes(feature.layer.id)
+              ))
+              : undefined;
             const hoveredRouteFeature = event.features?.find(
               (feature) => feature.layer.id.startsWith('planned-route-line-'),
             );
@@ -5417,7 +5422,10 @@ export default function MapPageClient() {
                 || feature.layer.id.startsWith('habitat-map-fills-')
               ))
               : undefined;
-            if (speciesGridFeature && speciesGridId !== undefined && speciesGridId !== null && hoveredSpecies.length > 0) {
+            if (hoveredWeatherFeature) {
+              setHoveredSpeciesGrid(null);
+              mapRef.current?.getMap().getCanvas().style.setProperty('cursor', 'pointer');
+            } else if (speciesGridFeature && speciesGridId !== undefined && speciesGridId !== null && hoveredSpecies.length > 0) {
               setHoveredSpeciesGrid({
                 gridId: String(speciesGridId),
                 species: hoveredSpecies,

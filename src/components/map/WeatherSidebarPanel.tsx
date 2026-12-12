@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertTriangle,
@@ -205,7 +205,40 @@ function getCurrentHongKongMinutes(): number {
 }
 
 /**
- * 太陽弧線進度視覺化元件
+ * 計算月亮是否在地平線上及其軌跡進度（0 = 月出、1 = 月落），支援跨午夜情況
+ */
+function computeMoonPosition(
+  nowMin: number,
+  moonriseMin: number | null,
+  moonsetMin: number | null,
+): { isUp: boolean; progress: number } | null {
+  if (moonriseMin === null || moonsetMin === null) return null;
+  if (moonriseMin < moonsetMin) {
+    if (nowMin >= moonriseMin && nowMin <= moonsetMin) {
+      return {
+        isUp: true,
+        progress: (nowMin - moonriseMin) / Math.max(1, moonsetMin - moonriseMin),
+      };
+    }
+    // 地平線以下：計算夜間未升起／已落下的進度
+    const darkSpan = Math.max(1, 1440 - (moonsetMin - moonriseMin));
+    const elapsed = nowMin > moonsetMin ? nowMin - moonsetMin : 1440 - moonsetMin + nowMin;
+    return { isUp: false, progress: Math.max(0, Math.min(1, elapsed / darkSpan)) };
+  }
+  // 跨午夜（例如 19:30 月出，翌日 06:15 月落）
+  const upSpan = Math.max(1, 1440 - moonriseMin + moonsetMin);
+  if (nowMin >= moonriseMin) {
+    return { isUp: true, progress: (nowMin - moonriseMin) / upSpan };
+  }
+  if (nowMin <= moonsetMin) {
+    return { isUp: true, progress: (1440 - moonriseMin + nowMin) / upSpan };
+  }
+  const darkSpan = Math.max(1, moonriseMin - moonsetMin);
+  return { isUp: false, progress: (nowMin - moonsetMin) / darkSpan };
+}
+
+/**
+ * 日照與月相雙軌即時天球視覺化元件
  */
 function SunArcCard({
   sunMoon,
@@ -214,65 +247,172 @@ function SunArcCard({
   sunMoon: SunMoonTimes;
   language: 'zh' | 'en';
 }) {
+  const [nowMin, setNowMin] = useState<number>(() => getCurrentHongKongMinutes());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowMin(getCurrentHongKongMinutes());
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const sunriseMin = parseMinutesOfDay(sunMoon.sunrise) ?? 360;
   const sunsetMin = parseMinutesOfDay(sunMoon.sunset) ?? 1080;
-  const nowMin = getCurrentHongKongMinutes();
-  const progress = Math.max(0, Math.min(1, (nowMin - sunriseMin) / Math.max(1, sunsetMin - sunriseMin)));
-  const isDaytime = nowMin >= sunriseMin && nowMin <= sunsetMin;
+  const isSunUp = nowMin >= sunriseMin && nowMin <= sunsetMin;
+  const sunProgress = isSunUp
+    ? Math.max(0, Math.min(1, (nowMin - sunriseMin) / Math.max(1, sunsetMin - sunriseMin)))
+    : nowMin < sunriseMin
+      ? 0
+      : 1;
 
-  // 半圓弧計算（cx=110, cy=66, r=76）
-  const angle = Math.PI * (1 - progress);
-  const sunX = 110 + 76 * Math.cos(angle);
-  const sunY = 66 - 76 * Math.sin(angle);
+  const moonriseMin = parseMinutesOfDay(sunMoon.moonrise);
+  const moonsetMin = parseMinutesOfDay(sunMoon.moonset);
+  const moonState = computeMoonPosition(nowMin, moonriseMin, moonsetMin);
+
+  // 同心雙軌幾何參數（viewBox: 240 x 108，地平線 y = 84）
+  const cx = 120;
+  const cy = 84;
+  const rSun = 64; // 外軌：太陽（頂點 y = 20，上方留足空間不裁切）
+  const rMoon = 42; // 內軌：月亮（頂點 y = 42）
+
+  const sunAngle = Math.PI * (1 - sunProgress);
+  const sunX = cx + rSun * Math.cos(sunAngle);
+  const sunY = isSunUp ? cy - rSun * Math.sin(sunAngle) : cy + 12;
+
+  const moonProgress = moonState?.progress ?? 0;
+  const moonAngle = Math.PI * (1 - moonProgress);
+  const moonX = moonState?.isUp
+    ? cx + rMoon * Math.cos(moonAngle)
+    : cx - rMoon * Math.cos(moonAngle);
+  const moonY = moonState?.isUp ? cy - rMoon * Math.sin(moonAngle) : cy + 12;
+
+  const nowHourStr = `${String(Math.floor(nowMin / 60)).padStart(2, '0')}:${String(nowMin % 60).padStart(2, '0')}`;
 
   return (
     <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] font-bold text-slate-700">
           {language === 'zh' ? '日照與月相時刻' : 'Sun & Moon'}
         </span>
-        <span className="text-[10px] font-semibold tabular-nums text-slate-400">
-          {sunMoon.date}
+        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold tabular-nums text-slate-500">
+          {nowHourStr} HKT
         </span>
       </div>
 
       <div className="mt-1 flex justify-center">
-        <svg viewBox="0 0 220 76" className="h-[74px] w-full max-w-[230px]" aria-hidden="true">
+        <svg viewBox="0 0 240 106" className="h-[104px] w-full max-w-[250px]" aria-hidden="true">
           <defs>
             <linearGradient id="sun-arc-grad" x1="0%" y1="0%" x2="100%" y2="0%">
               <stop offset="0%" stopColor="#F59E0B" />
               <stop offset="50%" stopColor="#FBBF24" />
               <stop offset="100%" stopColor="#F97316" />
             </linearGradient>
+            <linearGradient id="moon-arc-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#6366F1" />
+              <stop offset="100%" stopColor="#38BDF8" />
+            </linearGradient>
           </defs>
-          {/* 地平線 */}
-          <line x1="16" y1="66" x2="204" y2="66" stroke="#E2E8F0" strokeWidth="1.5" strokeDasharray="3 3" />
-          {/* 軌跡底弧 */}
+
+          {/* 地平線與東／西標示 */}
+          <line x1="20" y1={cy} x2="220" y2={cy} stroke="#E2E8F0" strokeWidth="1.4" strokeDasharray="3 3" />
+          <text x="20" y={cy - 4} className="fill-slate-400 text-[8.5px] font-bold">
+            {language === 'zh' ? '東' : 'E'}
+          </text>
+          <text x="220" y={cy - 4} textAnchor="end" className="fill-slate-400 text-[8.5px] font-bold">
+            {language === 'zh' ? '西' : 'W'}
+          </text>
+
+          {/* 太陽軌跡底弧（外軌） */}
           <path
-            d="M 34 66 A 76 76 0 0 1 186 66"
+            d={`M ${cx - rSun} ${cy} A ${rSun} ${rSun} 0 0 1 ${cx + rSun} ${cy}`}
             fill="none"
-            stroke="#E2E8F0"
-            strokeWidth="2.5"
+            stroke="#F1F5F9"
+            strokeWidth="2.6"
             strokeLinecap="round"
           />
-          {/* 已過日照弧 */}
-          {progress > 0 && (
+
+          {/* 月亮軌跡底弧（內軌） */}
+          {moonState && (
             <path
-              d={`M 34 66 A 76 76 0 0 1 ${sunX.toFixed(1)} ${sunY.toFixed(1)}`}
+              d={`M ${cx - rMoon} ${cy} A ${rMoon} ${rMoon} 0 0 1 ${cx + rMoon} ${cy}`}
+              fill="none"
+              stroke="#EEF2FF"
+              strokeWidth="2"
+              strokeDasharray="2.5 2.5"
+              strokeLinecap="round"
+            />
+          )}
+
+          {/* 太陽已過弧線 */}
+          {isSunUp && sunProgress > 0.01 && (
+            <path
+              d={`M ${cx - rSun} ${cy} A ${rSun} ${rSun} 0 0 1 ${sunX.toFixed(1)} ${sunY.toFixed(1)}`}
               fill="none"
               stroke="url(#sun-arc-grad)"
               strokeWidth="3"
               strokeLinecap="round"
             />
           )}
-          {/* 太陽節點 */}
-          {isDaytime && (
-            <g>
-              <circle cx={sunX} cy={sunY} r="8" fill="#FEF3C7" />
-              <circle cx={sunX} cy={sunY} r="4.5" fill="#F59E0B" stroke="#FFFFFF" strokeWidth="1.5" />
+
+          {/* 月亮已過弧線 */}
+          {moonState?.isUp && moonProgress > 0.01 && (
+            <path
+              d={`M ${cx - rMoon} ${cy} A ${rMoon} ${rMoon} 0 0 1 ${moonX.toFixed(1)} ${moonY.toFixed(1)}`}
+              fill="none"
+              stroke="url(#moon-arc-grad)"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+            />
+          )}
+
+          {/* 太陽即時位置節點 */}
+          <g opacity={isSunUp ? 1 : 0.45}>
+            <circle cx={sunX} cy={sunY} r={isSunUp ? 10.5 : 7} fill="#FEF3C7" />
+            {isSunUp && (
+              <g stroke="#F59E0B" strokeWidth="1.2" strokeLinecap="round">
+                <line x1={sunX} y1={sunY - 8.5} x2={sunX} y2={sunY - 6.8} />
+                <line x1={sunX} y1={sunY + 6.8} x2={sunX} y2={sunY + 8.5} />
+                <line x1={sunX - 8.5} y1={sunY} x2={sunX - 6.8} y2={sunY} />
+                <line x1={sunX + 6.8} y1={sunY} x2={sunX + 8.5} y2={sunY} />
+              </g>
+            )}
+            <circle
+              cx={sunX}
+              cy={sunY}
+              r={isSunUp ? 5 : 3.8}
+              fill="#F59E0B"
+              stroke="#FFFFFF"
+              strokeWidth="1.5"
+            />
+          </g>
+
+          {/* 月亮即時位置節點（精緻彎月圖示） */}
+          {moonState && (
+            <g transform={`translate(${moonX.toFixed(1)}, ${moonY.toFixed(1)})`} opacity={moonState.isUp ? 1 : 0.45}>
+              <circle cx="0" cy="0" r={moonState.isUp ? 9 : 6.5} fill="#E0E7FF" />
+              <circle cx="0" cy="0" r="5" fill="#4F46E5" stroke="#FFFFFF" strokeWidth="1.2" />
+              <circle cx="2.2" cy="-1.2" r="3.4" fill="#E0E7FF" />
             </g>
           )}
         </svg>
+      </div>
+
+      {/* 即時空中狀態小提示 */}
+      <div className="mb-1.5 flex items-center justify-center gap-3 text-[9.5px] font-semibold text-slate-500">
+        <span className="flex items-center gap-1">
+          <span className={`h-2 w-2 rounded-full ${isSunUp ? 'bg-amber-500' : 'bg-amber-300/60'}`} />
+          {language === 'zh'
+            ? (isSunUp ? '太陽在空中' : '太陽在地平線下')
+            : (isSunUp ? 'Sun above horizon' : 'Sun below horizon')}
+        </span>
+        {moonState && (
+          <span className="flex items-center gap-1">
+            <span className={`h-2 w-2 rounded-full ${moonState.isUp ? 'bg-indigo-500' : 'bg-indigo-300/60'}`} />
+            {language === 'zh'
+              ? (moonState.isUp ? '月亮在空中' : '月亮在地平線下')
+              : (moonState.isUp ? 'Moon above horizon' : 'Moon below horizon')}
+          </span>
+        )}
       </div>
 
       <div className="mt-1 grid grid-cols-2 gap-2 border-t border-slate-100 pt-2 text-[11px]">
