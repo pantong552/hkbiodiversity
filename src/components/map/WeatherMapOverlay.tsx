@@ -418,7 +418,7 @@ export function WeatherMapLayers({
 
               return (
                 <motion.div
-                  key={selectedFeature.stationKey || `${selectedFeature.layerType}-${selectedFeature.code}`}
+                  key={activeFeature.stationKey || `${activeFeature.layerType}-${activeFeature.code}`}
                   initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: anchorMeta.initialY, scale: 0.92 }}
                   animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
                   exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: anchorMeta.initialY * 0.8, scale: 0.92 }}
@@ -434,29 +434,29 @@ export function WeatherMapLayers({
                     <div className="flex min-w-0 items-center gap-2">
                       <span
                         className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl text-white shadow-xs"
-                        style={{ backgroundColor: selectedFeature.color }}
+                        style={{ backgroundColor: activeFeature.color }}
                       >
                         {isTempPopup && <Thermometer className="h-3.5 w-3.5" />}
-                        {selectedFeature.layerType === 'rainfall' && <CloudRain className="h-3.5 w-3.5" />}
+                        {activeFeature.layerType === 'rainfall' && <CloudRain className="h-3.5 w-3.5" />}
                         {isTidePopup && <Waves className="h-3.5 w-3.5" />}
                       </span>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <p className="truncate text-xs font-black text-slate-900">
-                            {language === 'zh' ? selectedFeature.nameTc : selectedFeature.nameEn}
+                            {language === 'zh' ? activeFeature.nameTc : activeFeature.nameEn}
                           </p>
-                          {(isTidePopup || isTempPopup) && selectedFeature.code && (
+                          {(isTidePopup || isTempPopup) && activeFeature.code && (
                             <span className={`rounded px-1.5 py-0.2 text-[9px] font-black ${
                               isTidePopup ? 'bg-sky-50 text-sky-700' : 'bg-emerald-50 text-emerald-700'
                             }`}>
-                              {selectedFeature.code}
+                              {activeFeature.code}
                             </span>
                           )}
                         </div>
                         <p className="truncate text-[10px] font-medium text-slate-400">
                           {isTempPopup
                             ? (language === 'zh' ? '自動氣象站實時氣溫（AWSGIS）' : 'AWS Real-time Temperature')
-                            : selectedFeature.layerType === 'rainfall'
+                            : activeFeature.layerType === 'rainfall'
                               ? (language === 'zh' ? '過去 1 小時雨量（臨時）' : 'Past 1h Rainfall (Provisional)')
                               : (language === 'zh' ? '實時及預測潮汐監測站' : 'Real-time & Predicted Tide')}
                         </p>
@@ -473,16 +473,16 @@ export function WeatherMapLayers({
                   </div>
 
                   {/* 雨量站點數值區塊 */}
-                  {selectedFeature.layerType === 'rainfall' && (
+                  {activeFeature.layerType === 'rainfall' && (
                     <div className="mt-2.5 flex items-baseline justify-between rounded-xl bg-slate-50 px-2.5 py-2">
                       <span className="text-xl font-black tabular-nums text-slate-900">
-                        {selectedFeature.value !== null
-                          ? `${selectedFeature.value} ${selectedFeature.unit}`
+                        {activeFeature.value !== null
+                          ? `${activeFeature.value} ${activeFeature.unit}`
                           : (language === 'zh' ? '暫無數據' : 'N/A')}
                       </span>
-                      {selectedFeature.obsTime && (
+                      {activeFeature.obsTime && (
                         <span className="text-[10px] font-semibold tabular-nums text-slate-400">
-                          {formatObsTime(selectedFeature.obsTime)} HKT
+                          {formatObsTime(activeFeature.obsTime)} HKT
                         </span>
                       )}
                     </div>
@@ -656,7 +656,7 @@ export function WeatherMapLayers({
                         <button
                           type="button"
                           onClick={() => {
-                            onSelectTideStationFromMap(selectedFeature.code);
+                            onSelectTideStationFromMap(activeFeature.code);
                             onClosePopup();
                           }}
                           className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-sky-700"
@@ -668,13 +668,13 @@ export function WeatherMapLayers({
                     </div>
                   )}
 
-                  {!isTidePopup && !isTempPopup && selectedFeature.extra && (
+                  {!isTidePopup && !isTempPopup && activeFeature.extra && (
                     <p className="mt-2 text-[11px] leading-relaxed text-slate-600">
-                      {selectedFeature.extra}
+                      {activeFeature.extra}
                     </p>
                   )}
 
-                  {selectedFeature.coordQuality === 'approx' && (
+                  {activeFeature.coordQuality === 'approx' && (
                     <p className="mt-1.5 text-[10px] text-amber-700">
                       {language === 'zh' ? '＊ 站點位置為分區近似座標' : '* Approximate district coordinates'}
                     </p>
