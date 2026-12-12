@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Layer, Popup, Source, useMap } from 'react-map-gl/maplibre';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, motion, useDragControls, useReducedMotion } from 'framer-motion';
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -42,6 +42,7 @@ export const WEATHER_INTERACTIVE_LAYER_IDS = [
 
 interface WeatherMapLayersProps {
   language: 'zh' | 'en';
+  isMobileViewport: boolean;
   overview: WeatherOverviewResponse | null;
   nowcast: WeatherNowcastResponse | null;
   nowcastStepIndex: number;
@@ -128,6 +129,7 @@ function getAnchorVisualMeta(anchor: SmartPopupAnchor): {
 
 export function WeatherMapLayers({
   language,
+  isMobileViewport,
   overview,
   nowcast,
   nowcastStepIndex,
@@ -145,11 +147,16 @@ export function WeatherMapLayers({
 }: WeatherMapLayersProps) {
   const { current: mapInstance } = useMap();
   const prefersReducedMotion = useReducedMotion();
-  const [renderedFeature, setRenderedFeature] = useState<SelectedWeatherFeature | null>(selectedFeature);
-  if (selectedFeature && selectedFeature !== renderedFeature) {
-    setRenderedFeature(selectedFeature);
+  // 行動版時溫度與潮汐改由底部抽屜顯示，僅雨量站或桌面版使用地圖 Popup
+  const popupSelectedFeature =
+    isMobileViewport && (selectedFeature?.layerType === 'temperature' || selectedFeature?.layerType === 'tide')
+      ? null
+      : selectedFeature;
+  const [renderedFeature, setRenderedFeature] = useState<SelectedWeatherFeature | null>(popupSelectedFeature);
+  if (popupSelectedFeature && popupSelectedFeature !== renderedFeature) {
+    setRenderedFeature(popupSelectedFeature);
   }
-  const popupFeature = selectedFeature ?? renderedFeature;
+  const popupFeature = popupSelectedFeature ?? renderedFeature;
   const [popupAnchor, setPopupAnchor] = useState<SmartPopupAnchor>('bottom');
 
   // 根據站點在畫布上的像素位置即時計算最佳展開方向，自動避開上／下／左／右邊緣
@@ -377,22 +384,23 @@ export function WeatherMapLayers({
           <AnimatePresence
             mode="wait"
             onExitComplete={() => {
-              if (!selectedFeature) setRenderedFeature(null);
+              if (!popupSelectedFeature) setRenderedFeature(null);
             }}
           >
-            {selectedFeature && (() => {
-              const isTidePopup = selectedFeature.layerType === 'tide';
-              const isTempPopup = selectedFeature.layerType === 'temperature';
+            {popupSelectedFeature && (() => {
+              const activeFeature = popupSelectedFeature;
+              const isTidePopup = activeFeature.layerType === 'tide';
+              const isTempPopup = activeFeature.layerType === 'temperature';
               const matchingTideData =
-                isTidePopup && tideData && tideData.stationCode === selectedFeature.code
+                isTidePopup && tideData && tideData.stationCode === activeFeature.code
                   ? tideData
                   : null;
               const matchingTempHistory =
-                isTempPopup && tempHistory && tempHistory.stationCode === selectedFeature.code
+                isTempPopup && tempHistory && tempHistory.stationCode === activeFeature.code
                   ? tempHistory
                   : null;
               const liveObs = matchingTideData?.latestObservation;
-              const displayTideHeight = liveObs?.height ?? selectedFeature.value;
+              const displayTideHeight = liveObs?.height ?? activeFeature.value;
               const fetchedMs = matchingTideData ? Date.parse(matchingTideData.fetchedAt) : Number.NaN;
               const upcomingExtremes = matchingTideData && Number.isFinite(fetchedMs)
                 ? matchingTideData.extremes
@@ -400,13 +408,13 @@ export function WeatherMapLayers({
                     .slice(0, 2)
                 : [];
 
-              const displayTemp = matchingTempHistory?.latest.temp ?? selectedFeature.value;
-              const displayMaxTemp = matchingTempHistory?.latest.maxTemp ?? selectedFeature.maxTemp ?? null;
-              const displayMinTemp = matchingTempHistory?.latest.minTemp ?? selectedFeature.minTemp ?? null;
-              const displayTempDiff = matchingTempHistory?.latest.tempDiff24h ?? selectedFeature.tempDiff24h ?? null;
-              const displayRh = matchingTempHistory?.latest.rh ?? selectedFeature.rh ?? null;
-              const displayWind = matchingTempHistory?.latest.windSpeed ?? selectedFeature.windSpeed ?? null;
-              const displayTempObsTime = matchingTempHistory?.obsTime ?? selectedFeature.obsTime;
+              const displayTemp = matchingTempHistory?.latest.temp ?? activeFeature.value;
+              const displayMaxTemp = matchingTempHistory?.latest.maxTemp ?? activeFeature.maxTemp ?? null;
+              const displayMinTemp = matchingTempHistory?.latest.minTemp ?? activeFeature.minTemp ?? null;
+              const displayTempDiff = matchingTempHistory?.latest.tempDiff24h ?? activeFeature.tempDiff24h ?? null;
+              const displayRh = matchingTempHistory?.latest.rh ?? activeFeature.rh ?? null;
+              const displayWind = matchingTempHistory?.latest.windSpeed ?? activeFeature.windSpeed ?? null;
+              const displayTempObsTime = matchingTempHistory?.obsTime ?? activeFeature.obsTime;
 
               return (
                 <motion.div
@@ -904,6 +912,468 @@ export function WeatherRadarFloatingBar({
         </div>
       )}
     </div>
+  );
+}
+
+interface WeatherStationMobileDrawerProps {
+  language: 'zh' | 'en';
+  selectedFeature: SelectedWeatherFeature | null;
+  tideData: WeatherTideResponse | null;
+  isTideLoading: boolean;
+  tempHistory: WeatherTempHistoryResponse | null;
+  isTempHistoryLoading: boolean;
+  onClose: () => void;
+  onSelectTideStationFromMap?: (stationCode: string) => void;
+}
+
+/**
+ * 抽屜滑出期間或資料載入中的輕量空圖表框架
+ * 使用與真實圖表完全相同的 DOM 結構與 SVG viewBox（296x122 / 296x132），確保在任何手機寬度下與更新後圖表 1:1 等高零跳動
+ */
+function EmptyChartFrame({
+  kind,
+  language,
+  label,
+}: {
+  kind: 'temperature' | 'tide';
+  language: 'zh' | 'en';
+  label: string;
+}) {
+  const isTide = kind === 'tide';
+  const width = 296;
+  const height = isTide ? 132 : 122;
+  const padLeft = isTide ? 26 : 28;
+  const padRight = isTide ? 8 : 10;
+  const padTop = isTide ? 12 : 14;
+  const padBottom = 22;
+  const midY = (padTop + (height - padBottom)) / 2;
+
+  return (
+    <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
+      <div className={isTide ? 'space-y-2' : 'space-y-1.5'}>
+        {/* 頂部狀態列：與真實圖表高度完全對齊 */}
+        <div className="flex items-center justify-between gap-2">
+          <span className="truncate text-[10px] font-semibold text-slate-400">
+            {label}
+          </span>
+          {isTide ? (
+            <div className="flex shrink-0 rounded-lg bg-slate-100 p-0.5 text-[9.5px] font-bold opacity-50">
+              <span className="rounded-md bg-white px-1.5 py-0.5 text-sky-700">24H</span>
+              <span className="rounded-md px-1.5 py-0.5 text-slate-500">48H</span>
+            </div>
+          ) : (
+            <span className="shrink-0 text-[9.5px] font-bold tabular-nums text-slate-300">
+              --°–--°
+            </span>
+          )}
+        </div>
+
+        {/* 與真實圖表相同 viewBox 的空白 SVG 格線 */}
+        <svg viewBox={`0 0 ${width} ${height}`} className="w-full overflow-visible" aria-hidden="true">
+          {[padTop, midY, height - padBottom].map((y) => (
+            <line
+              key={y}
+              x1={padLeft}
+              y1={y}
+              x2={width - padRight}
+              y2={y}
+              stroke="#F1F5F9"
+              strokeWidth="1"
+            />
+          ))}
+        </svg>
+
+        {/* 潮汐底部圖例列：與 InteractiveTideChart 高度完全對齊 */}
+        {isTide && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[9.5px] font-semibold text-slate-400">
+            <span className="flex items-center gap-1">
+              <span className="h-0.5 w-3 rounded-full bg-sky-600/50" />
+              {language === 'zh' ? '實時潮位' : 'Recorded'}
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="h-0.5 w-3 rounded-full bg-emerald-500/50" />
+              {language === 'zh' ? '預測水位' : 'Predicted'}
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="h-2 w-2.5 rounded-xs bg-emerald-500/15 ring-1 ring-emerald-400/30" />
+              {language === 'zh' ? '可能範圍' : 'Range'}
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="w-3 border-t border-dashed border-slate-300" />
+              {language === 'zh' ? '天文潮汐' : 'Astro'}
+            </span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 行動版底部抽屜（沿用專案既有圓角抽屜＋下滑關閉手勢 UX）
+ * 專用於手機模式顯示「分區實時氣溫」與「實時潮汐」互動圖表
+ */
+export function WeatherStationMobileDrawer({
+  language,
+  selectedFeature,
+  tideData,
+  isTideLoading,
+  tempHistory,
+  isTempHistoryLoading,
+  onClose,
+  onSelectTideStationFromMap,
+}: WeatherStationMobileDrawerProps) {
+  const dragControls = useDragControls();
+  const isDrawerFeature =
+    selectedFeature !== null
+    && (selectedFeature.layerType === 'temperature' || selectedFeature.layerType === 'tide');
+
+  // 追蹤抽屜是否已完成滑出進場動畫，動畫完成後再淡入渲染完整圖表以避免掉幀
+  const [enteredKey, setEnteredKey] = useState<string | null>(null);
+  const currentFeatureKey = isDrawerFeature && selectedFeature
+    ? (selectedFeature.stationKey || `${selectedFeature.layerType}-${selectedFeature.code}`)
+    : null;
+  const isDrawerEntered = currentFeatureKey !== null && enteredKey === currentFeatureKey;
+
+  const isTide = selectedFeature?.layerType === 'tide';
+  const isTemp = selectedFeature?.layerType === 'temperature';
+
+  const matchingTideData =
+    isTide && selectedFeature && tideData && tideData.stationCode === selectedFeature.code
+      ? tideData
+      : null;
+  const matchingTempHistory =
+    isTemp && selectedFeature && tempHistory && tempHistory.stationCode === selectedFeature.code
+      ? tempHistory
+      : null;
+
+  const liveObs = matchingTideData?.latestObservation;
+  const displayTideHeight = liveObs?.height ?? selectedFeature?.value ?? null;
+  const fetchedMs = matchingTideData ? Date.parse(matchingTideData.fetchedAt) : Number.NaN;
+  const upcomingExtremes = matchingTideData && Number.isFinite(fetchedMs)
+    ? matchingTideData.extremes
+        .filter((ev) => ev.timestampMs >= fetchedMs - 30 * 60 * 1000)
+        .slice(0, 2)
+    : [];
+
+  const displayTemp = matchingTempHistory?.latest.temp ?? selectedFeature?.value ?? null;
+  const displayMaxTemp = matchingTempHistory?.latest.maxTemp ?? selectedFeature?.maxTemp ?? null;
+  const displayMinTemp = matchingTempHistory?.latest.minTemp ?? selectedFeature?.minTemp ?? null;
+  const displayTempDiff = matchingTempHistory?.latest.tempDiff24h ?? selectedFeature?.tempDiff24h ?? null;
+  const displayRh = matchingTempHistory?.latest.rh ?? selectedFeature?.rh ?? null;
+  const displayWind = matchingTempHistory?.latest.windSpeed ?? selectedFeature?.windSpeed ?? null;
+  const displayTempObsTime = matchingTempHistory?.obsTime ?? selectedFeature?.obsTime ?? null;
+
+  const isTempChartReady = isDrawerEntered && matchingTempHistory !== null;
+  const isTideChartReady = isDrawerEntered && matchingTideData !== null;
+
+  return (
+    <AnimatePresence
+      onExitComplete={() => {
+        setEnteredKey(null);
+      }}
+    >
+      {isDrawerFeature && selectedFeature && (
+        <motion.aside
+          key="weather-station-mobile-drawer"
+          aria-label={language === 'zh' ? selectedFeature.nameTc : selectedFeature.nameEn}
+          initial={{ y: '100%' }}
+          animate={{ y: 0 }}
+          exit={{ y: '100%' }}
+          transition={{ type: 'spring', damping: 28, stiffness: 260 }}
+          onAnimationComplete={() => {
+            if (currentFeatureKey) {
+              setEnteredKey(currentFeatureKey);
+            }
+          }}
+          drag="y"
+          dragControls={dragControls}
+          dragListener={false}
+          dragConstraints={{ top: 0, bottom: 0 }}
+          dragMomentum={false}
+          dragElastic={{ top: 0.05, bottom: 0.8 }}
+          onDragEnd={(_, info) => {
+            if (info.offset.y > 75 || info.velocity.y > 240) {
+              onClose();
+            }
+          }}
+          className="pointer-events-auto fixed inset-x-0 bottom-12 z-[105] flex max-h-[78dvh] flex-col overflow-hidden rounded-t-[2rem] border-t border-slate-200/80 bg-white shadow-2xl shadow-slate-950/25 will-change-transform min-[1101px]:hidden"
+        >
+          {/* 可拖曳頂部標題列 */}
+          <header
+            onPointerDown={(event) => {
+              if (event.target instanceof Element && event.target.closest('button, a')) return;
+              event.stopPropagation();
+              dragControls.start(event);
+            }}
+            className={`flex shrink-0 touch-none cursor-grab select-none flex-col rounded-t-[2rem] px-4 pb-3.5 pt-2 text-white active:cursor-grabbing ${
+              isTide
+                ? 'bg-gradient-to-r from-sky-700 via-blue-700 to-cyan-700'
+                : 'bg-gradient-to-r from-emerald-700 via-teal-700 to-emerald-800'
+            }`}
+          >
+            <div aria-hidden="true" className="mx-auto mb-2.5 h-1.5 w-12 shrink-0 rounded-full bg-white/40" />
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-white/18 backdrop-blur-sm">
+                  {isTide ? <Waves className="h-5 w-5 text-white" /> : <Thermometer className="h-5 w-5 text-white" />}
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <h2 className="truncate text-base font-black tracking-tight">
+                      {language === 'zh' ? selectedFeature.nameTc : selectedFeature.nameEn}
+                    </h2>
+                    {selectedFeature.code && (
+                      <span className="rounded-md bg-white/20 px-1.5 py-0.5 text-[10px] font-black">
+                        {selectedFeature.code}
+                      </span>
+                    )}
+                  </div>
+                  <p className="truncate text-[11px] font-medium text-white/80">
+                    {isTide
+                      ? (language === 'zh' ? '實時及預測潮汐監測站' : 'Real-time & Predicted Tide')
+                      : (language === 'zh' ? '自動氣象站實時氣溫（AWSGIS）' : 'AWS Real-time Temperature')}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label={language === 'zh' ? '關閉' : 'Close'}
+                onClick={onClose}
+                className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </header>
+
+          {/* 抽屜主內容區 */}
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3.5 sidebar-scrollbar">
+            {isTemp && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2 rounded-2xl bg-slate-50 px-3.5 py-2.5 ring-1 ring-slate-200/70">
+                  <div>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-3xl font-black tabular-nums text-slate-900">
+                        {displayTemp !== null ? `${displayTemp.toFixed(1)} °C` : '--'}
+                      </span>
+                      {displayTempDiff !== null && (
+                        <span
+                          className={`rounded-md px-1.5 py-0.5 text-[10px] font-black tabular-nums ${
+                            displayTempDiff > 0
+                              ? 'bg-orange-100 text-orange-700'
+                              : displayTempDiff < 0
+                                ? 'bg-sky-100 text-sky-700'
+                                : 'bg-slate-200 text-slate-600'
+                          }`}
+                        >
+                          {displayTempDiff > 0 ? `+${displayTempDiff.toFixed(1)}°` : `${displayTempDiff.toFixed(1)}°`} 24h
+                        </span>
+                      )}
+                    </div>
+                    {displayMaxTemp !== null && displayMinTemp !== null && (
+                      <p className="mt-0.5 text-[11px] font-semibold tabular-nums text-slate-500">
+                        {language === 'zh'
+                          ? `今日範圍 ${displayMinTemp.toFixed(1)}° – ${displayMaxTemp.toFixed(1)}°C`
+                          : `Today ${displayMinTemp.toFixed(1)}° – ${displayMaxTemp.toFixed(1)}°C`}
+                      </p>
+                    )}
+                  </div>
+                  <div className="text-right">
+                    {displayTempObsTime && (
+                      <span className="block text-[11px] font-bold tabular-nums text-slate-500">
+                        {formatObsTime(displayTempObsTime)} HKT
+                      </span>
+                    )}
+                    <div className="mt-1 flex items-center justify-end gap-2.5 text-[11px] font-bold tabular-nums text-slate-600">
+                      {displayRh !== null && (
+                        <span className="inline-flex items-center gap-0.5 text-sky-600">
+                          <Droplets className="h-3.5 w-3.5" />
+                          {Math.round(displayRh)}%
+                        </span>
+                      )}
+                      {displayWind !== null && (
+                        <span className="inline-flex items-center gap-0.5 text-teal-600">
+                          <Wind className="h-3.5 w-3.5" />
+                          {Math.round(displayWind)} km/h
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <AnimatePresence mode="wait" initial={false}>
+                  {isTempChartReady && matchingTempHistory ? (
+                    <motion.div
+                      key={`temp-chart-${matchingTempHistory.stationCode}`}
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.24, ease: 'easeOut' }}
+                      className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs"
+                    >
+                      <InteractiveTempChart tempHistory={matchingTempHistory} language={language} />
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="temp-chart-empty"
+                      initial={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.14 }}
+                    >
+                      <EmptyChartFrame
+                        kind="temperature"
+                        language={language}
+                        label={isTempHistoryLoading || !isDrawerEntered
+                          ? (language === 'zh' ? '準備過去 24 小時氣溫走勢…' : 'Preparing 24h temperature chart…')
+                          : (language === 'zh' ? '暫無過去 24 小時氣溫紀錄' : 'No 24h temperature history')}
+                      />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            )}
+
+            {isTide && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2 rounded-2xl bg-gradient-to-r from-sky-50 to-cyan-50/70 px-3.5 py-2.5 ring-1 ring-sky-200/70">
+                  <div>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-3xl font-black tabular-nums text-sky-950">
+                        {displayTideHeight !== null
+                          ? `${displayTideHeight.toFixed(2)} m`
+                          : (language === 'zh' ? '維護中' : 'Maint.')}
+                      </span>
+                      {liveObs && liveObs.surge !== null && Math.abs(liveObs.surge) >= 0.05 && (
+                        <span
+                          className={`rounded-md px-1.5 py-0.5 text-[10px] font-black tabular-nums ${
+                            liveObs.surge > 0
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-slate-200 text-slate-700'
+                          }`}
+                        >
+                          {liveObs.surge > 0 ? `+${liveObs.surge.toFixed(2)}m` : `${liveObs.surge.toFixed(2)}m`}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-[11px] font-medium text-sky-700/80">
+                      {liveObs?.obsTime
+                        ? `${liveObs.obsTime.slice(11, 16)} HKT · ${language === 'zh' ? '海圖基準面以上' : 'Above CD'}`
+                        : (language === 'zh' ? '海圖基準面以上' : 'Above Chart Datum')}
+                    </p>
+                  </div>
+
+                  {liveObs && !liveObs.maintenance && (
+                    <span
+                      className={`inline-flex items-center gap-0.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                        liveObs.trend === 'rising'
+                          ? 'bg-sky-600 text-white'
+                          : liveObs.trend === 'falling'
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {liveObs.trend === 'rising' ? (
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      ) : liveObs.trend === 'falling' ? (
+                        <ArrowDownRight className="h-3.5 w-3.5" />
+                      ) : (
+                        <Minus className="h-3.5 w-3.5" />
+                      )}
+                      {liveObs.trend === 'rising'
+                        ? (language === 'zh' ? '漲潮' : 'Rising')
+                        : liveObs.trend === 'falling'
+                          ? (language === 'zh' ? '退潮' : 'Falling')
+                          : (language === 'zh' ? '平潮' : 'Steady')}
+                    </span>
+                  )}
+                </div>
+
+                <AnimatePresence mode="wait" initial={false}>
+                  {isTideChartReady && matchingTideData ? (
+                    <motion.div
+                      key={`tide-chart-${matchingTideData.stationCode}`}
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.24, ease: 'easeOut' }}
+                      className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs"
+                    >
+                      <InteractiveTideChart tideData={matchingTideData} language={language} compact />
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="tide-chart-empty"
+                      initial={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.14 }}
+                    >
+                      <EmptyChartFrame
+                        kind="tide"
+                        language={language}
+                        label={isTideLoading || !isDrawerEntered
+                          ? (language === 'zh' ? '準備實時與預測潮汐曲線…' : 'Preparing live tide chart…')
+                          : (language === 'zh' ? '暫無潮汐時間序列數據' : 'No tide series available')}
+                      />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {/* 高／低潮預告區：保持固定佔位高度，避免圖表淡入時抽屜高度跳動 */}
+                <div className="grid grid-cols-2 gap-2">
+                  {isTideChartReady && upcomingExtremes.length > 0 ? (
+                    upcomingExtremes.map((ev) => (
+                      <motion.div
+                        key={`${ev.type}-${ev.timestampMs}`}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ duration: 0.2 }}
+                        className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs"
+                      >
+                        <span className={`font-bold ${ev.type === 'high' ? 'text-sky-700' : 'text-slate-500'}`}>
+                          {ev.type === 'high'
+                            ? (language === 'zh' ? '高潮' : 'High')
+                            : (language === 'zh' ? '低潮' : 'Low')}{' '}
+                          {ev.time}
+                        </span>
+                        <span className="font-black tabular-nums text-slate-800">
+                          {ev.height.toFixed(2)}m
+                        </span>
+                      </motion.div>
+                    ))
+                  ) : (
+                    <>
+                      <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-300">
+                        <span className="font-bold">{language === 'zh' ? '高潮' : 'High'} --:--</span>
+                        <span className="font-black tabular-nums">--m</span>
+                      </div>
+                      <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-300">
+                        <span className="font-bold">{language === 'zh' ? '低潮' : 'Low'} --:--</span>
+                        <span className="font-black tabular-nums">--m</span>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                {onSelectTideStationFromMap && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectTideStationFromMap(selectedFeature.code);
+                      onClose();
+                    }}
+                    className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-sky-700"
+                  >
+                    <Waves className="h-4 w-4" />
+                    <span>{language === 'zh' ? '在側欄檢視完整潮汐資料' : 'Open full tide panel'}</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </motion.aside>
+      )}
+    </AnimatePresence>
   );
 }
 

@@ -57,6 +57,7 @@ import {
   WeatherMapLayers,
   WeatherNowcastFloatingBar,
   WeatherRadarFloatingBar,
+  WeatherStationMobileDrawer,
 } from '@/components/map/WeatherMapOverlay';
 import { useHongKongWeather } from '@/hooks/useHongKongWeather';
 import type { SelectedWeatherFeature } from '@/types/weather';
@@ -6078,6 +6079,7 @@ export default function MapPageClient() {
           )}
           <WeatherMapLayers
             language={language}
+            isMobileViewport={isMobileViewport}
             overview={weather.overview}
             nowcast={weather.nowcast}
             nowcastStepIndex={weather.nowcastStepIndex}
@@ -6779,6 +6781,22 @@ export default function MapPageClient() {
           onFocusStation={handleFocusWeatherStation}
           onClose={() => setActiveSidebarPanel(null)}
         />
+        {isMobileViewport && (
+          <WeatherStationMobileDrawer
+            language={language}
+            selectedFeature={weather.selectedFeature}
+            tideData={weather.tideData}
+            isTideLoading={weather.isTideLoading}
+            tempHistory={weather.tempHistory}
+            isTempHistoryLoading={weather.isTempHistoryLoading}
+            onClose={() => weather.setSelectedFeature(null)}
+            onSelectTideStationFromMap={(stationCode) => {
+              weather.setSelectedTideStation(stationCode);
+              setWeatherPanelTab('tides');
+              setActiveSidebarPanel('weather');
+            }}
+          />
+        )}
         {weather.layers.nowcast && (activeSidebarPanel !== 'weather' || !isMobileViewport) && (
           <WeatherNowcastFloatingBar
             language={language}
