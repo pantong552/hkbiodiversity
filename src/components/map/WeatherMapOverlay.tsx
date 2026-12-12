@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Layer, Popup, Source, useMap } from 'react-map-gl/maplibre';
+import { Layer, Marker, Popup, Source, useMap } from 'react-map-gl/maplibre';
 import { AnimatePresence, motion, useDragControls, useReducedMotion } from 'framer-motion';
 import {
   ArrowDownRight,
   ArrowUpRight,
   CloudRain,
+  Compass,
   Droplets,
   LoaderCircle,
   Minus,
@@ -18,8 +19,14 @@ import {
   Wind,
   X,
 } from 'lucide-react';
+import {
+  formatWindDirection,
+  getWindForceLabel,
+  getWindSpeedColor,
+} from '@/constants/hko-stations';
 import InteractiveTempChart from '@/components/map/InteractiveTempChart';
 import InteractiveTideChart from '@/components/map/InteractiveTideChart';
+import InteractiveWindChart from '@/components/map/InteractiveWindChart';
 import type {
   RadarRange,
   SelectedWeatherFeature,
@@ -29,6 +36,8 @@ import type {
   WeatherRadarResponse,
   WeatherTempHistoryResponse,
   WeatherTideResponse,
+  WeatherWindHistoryResponse,
+  WindStationReading,
 } from '@/types/weather';
 
 export const WEATHER_INTERACTIVE_LAYER_IDS = [
@@ -53,8 +62,11 @@ interface WeatherMapLayersProps {
   isTideLoading: boolean;
   tempHistory: WeatherTempHistoryResponse | null;
   isTempHistoryLoading: boolean;
+  windHistory: WeatherWindHistoryResponse | null;
+  isWindHistoryLoading: boolean;
   layers: WeatherLayerVisibility;
   selectedFeature: SelectedWeatherFeature | null;
+  onSelectFeature: (feature: SelectedWeatherFeature) => void;
   onClosePopup: () => void;
   onSelectTideStationFromMap?: (stationCode: string) => void;
 }
@@ -83,7 +95,7 @@ function computeSmartAnchor(
   layerType: SelectedWeatherFeature['layerType'],
 ): SmartPopupAnchor {
   const estWidth = layerType === 'rainfall' ? 240 : Math.min(340, Math.max(240, canvasW - 24));
-  const estHeight = layerType === 'tide' ? 400 : layerType === 'temperature' ? 320 : 160;
+  const estHeight = layerType === 'tide' ? 400 : (layerType === 'temperature' || layerType === 'wind') ? 320 : 160;
   const margin = 16;
 
   const spaceAbove = point.y;
@@ -127,6 +139,108 @@ function getAnchorVisualMeta(anchor: SmartPopupAnchor): {
   };
 }
 
+/**
+ * 羅盤式風向風速 Marker（致敬香港天文台 AWSGIS：圓形刻度錶盤＋中心風速數字＋紅色風向來源箭頭＋高地站綠三角）
+ */
+function WindCompassMarker({
+  station,
+  language,
+  isSelected,
+  onClick,
+}: {
+  station: WindStationReading;
+  language: 'zh' | 'en';
+  isSelected: boolean;
+  onClick: () => void;
+}) {
+  const speedColor = getWindSpeedColor(station.windSpeed);
+  const showArrow = station.windDirection !== null && station.windSpeed > 0;
+  const dirDeg = station.windDirection ?? 0;
+
+  return (
+    <Marker
+      longitude={station.lon}
+      latitude={station.lat}
+      anchor="center"
+      onClick={(event) => {
+        event.originalEvent.stopPropagation();
+        onClick();
+      }}
+    >
+      <button
+        type="button"
+        aria-label={`${language === 'zh' ? station.placeTc : station.placeEn}: ${Math.round(station.windSpeed)} km/h`}
+        title={`${language === 'zh' ? station.placeTc : station.placeEn} · ${Math.round(station.windSpeed)} km/h`}
+        className={`group relative flex h-12 w-12 cursor-pointer items-center justify-center transition-transform duration-150 focus-visible:outline-none ${
+          isSelected ? 'z-20 scale-115' : 'hover:z-10 hover:scale-110'
+        }`}
+      >
+        <svg viewBox="0 0 56 56" className="h-12 w-12 overflow-visible drop-shadow-[0_2px_4px_rgba(15,23,42,0.22)]">
+          {/* 外圈羅盤環 */}
+          <circle
+            cx="28"
+            cy="28"
+            r="16.5"
+            fill="rgba(255,255,255,0.95)"
+            stroke={isSelected ? '#059669' : '#93C5FD'}
+            strokeWidth={isSelected ? '2.6' : '2.4'}
+          />
+          {/* 8 方位羅盤刻度 */}
+          {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
+            <line
+              key={deg}
+              x1="28"
+              y1="11.5"
+              x2="28"
+              y2={deg % 90 === 0 ? '14.5' : '13.5'}
+              stroke="#64748B"
+              strokeWidth={deg % 90 === 0 ? '1.3' : '0.9'}
+              strokeOpacity="0.6"
+              transform={`rotate(${deg} 28 28)`}
+            />
+          ))}
+
+          {/* 高地站（海拔 ≥ 500m）綠色倒三角標誌 */}
+          {station.highland && (
+            <polygon
+              points="21,21 35,21 28,36"
+              fill="none"
+              stroke="#16A34A"
+              strokeWidth="1.9"
+              strokeLinejoin="round"
+            />
+          )}
+
+          {/* 紅色風向箭頭：0°（北風）位於頂部指向圓心（往南吹）；90°（東風）位於右側指向圓心（往西吹） */}
+          {showArrow && (
+            <g transform={`rotate(${dirDeg} 28 28)`}>
+              <polygon
+                points="28,15.5 23.2,4.5 28,7.4 32.8,4.5"
+                fill="#EF4444"
+                stroke="#FFFFFF"
+                strokeWidth="1"
+                strokeLinejoin="round"
+              />
+            </g>
+          )}
+
+          {/* 中心風速數值 (km/h) */}
+          <text
+            x="28"
+            y="28.5"
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill={speedColor}
+            className="text-[12px] font-black tabular-nums"
+          >
+            {Math.round(station.windSpeed)}
+          </text>
+        </svg>
+      </button>
+    </Marker>
+  );
+}
+
 export function WeatherMapLayers({
   language,
   isMobileViewport,
@@ -140,16 +254,23 @@ export function WeatherMapLayers({
   isTideLoading,
   tempHistory,
   isTempHistoryLoading,
+  windHistory,
+  isWindHistoryLoading,
   layers,
   selectedFeature,
+  onSelectFeature,
   onClosePopup,
   onSelectTideStationFromMap,
 }: WeatherMapLayersProps) {
   const { current: mapInstance } = useMap();
   const prefersReducedMotion = useReducedMotion();
-  // 行動版時溫度與潮汐改由底部抽屜顯示，僅雨量站或桌面版使用地圖 Popup
+  // 行動版時溫度、風向風速與潮汐改由底部抽屜顯示，僅雨量站或桌面版使用地圖 Popup
   const popupSelectedFeature =
-    isMobileViewport && (selectedFeature?.layerType === 'temperature' || selectedFeature?.layerType === 'tide')
+    isMobileViewport && (
+      selectedFeature?.layerType === 'temperature'
+      || selectedFeature?.layerType === 'wind'
+      || selectedFeature?.layerType === 'tide'
+    )
       ? null
       : selectedFeature;
   const [renderedFeature, setRenderedFeature] = useState<SelectedWeatherFeature | null>(popupSelectedFeature);
@@ -367,6 +488,38 @@ export function WeatherMapLayers({
         </Source>
       )}
 
+      {/* 4.5 分區風向風速羅盤 Marker（AWSGIS 30 站） */}
+      {layers.wind && overview && overview.wind.stations.map((st) => (
+        <WindCompassMarker
+          key={st.stationKey}
+          station={st}
+          language={language}
+          isSelected={selectedFeature?.layerType === 'wind' && selectedFeature.code === st.code}
+          onClick={() => {
+            onSelectFeature({
+              layerType: 'wind',
+              stationKey: st.stationKey,
+              code: st.code,
+              nameTc: st.placeTc,
+              nameEn: st.placeEn,
+              value: st.windSpeed,
+              unit: 'km/h',
+              label: `${Math.round(st.windSpeed)}`,
+              color: getWindSpeedColor(st.windSpeed),
+              quality: 'official',
+              coordQuality: 'verified',
+              extra: st.district,
+              obsTime: st.obsTime ?? overview.wind.obsTime,
+              windSpeed: st.windSpeed,
+              windDirection: st.windDirection,
+              windGust: st.windGust,
+              highland: st.highland,
+              coordinates: [st.lon, st.lat],
+            });
+          }}
+        />
+      ))}
+
       {/* 點擊天氣站點後的互動 Popup（自動避邊、無多餘底框，附進退場過渡動畫） */}
       {popupFeature && (
         <Popup
@@ -391,6 +544,7 @@ export function WeatherMapLayers({
               const activeFeature = popupSelectedFeature;
               const isTidePopup = activeFeature.layerType === 'tide';
               const isTempPopup = activeFeature.layerType === 'temperature';
+              const isWindPopup = activeFeature.layerType === 'wind';
               const matchingTideData =
                 isTidePopup && tideData && tideData.stationCode === activeFeature.code
                   ? tideData
@@ -398,6 +552,10 @@ export function WeatherMapLayers({
               const matchingTempHistory =
                 isTempPopup && tempHistory && tempHistory.stationCode === activeFeature.code
                   ? tempHistory
+                  : null;
+              const matchingWindHistory =
+                isWindPopup && windHistory && windHistory.stationCode === activeFeature.code
+                  ? windHistory
                   : null;
               const liveObs = matchingTideData?.latestObservation;
               const displayTideHeight = liveObs?.height ?? activeFeature.value;
@@ -416,6 +574,11 @@ export function WeatherMapLayers({
               const displayWind = matchingTempHistory?.latest.windSpeed ?? activeFeature.windSpeed ?? null;
               const displayTempObsTime = matchingTempHistory?.obsTime ?? activeFeature.obsTime;
 
+              const displayWindSpeed = matchingWindHistory?.latest.windSpeed ?? activeFeature.windSpeed ?? activeFeature.value;
+              const displayWindDir = matchingWindHistory?.latest.windDirection ?? activeFeature.windDirection ?? null;
+              const displayWindGust = matchingWindHistory?.latest.windGust ?? activeFeature.windGust ?? null;
+              const displayWindObsTime = matchingWindHistory?.obsTime ?? activeFeature.obsTime;
+
               return (
                 <motion.div
                   key={activeFeature.stationKey || `${activeFeature.layerType}-${activeFeature.code}`}
@@ -425,7 +588,7 @@ export function WeatherMapLayers({
                   transition={{ duration: prefersReducedMotion ? 0.1 : 0.18, ease: [0.22, 1, 0.36, 1] }}
                   style={{ transformOrigin: anchorMeta.transformOrigin }}
                   className={`relative rounded-2xl border border-slate-200/90 bg-white/95 p-3 text-slate-800 shadow-[0_14px_36px_rgba(15,23,42,0.18)] backdrop-blur-xl ${
-                    isTidePopup || isTempPopup
+                    isTidePopup || isTempPopup || isWindPopup
                       ? 'w-[min(336px,calc(100vw-24px))]'
                       : 'min-w-[205px] max-w-[260px]'
                   }`}
@@ -437,6 +600,7 @@ export function WeatherMapLayers({
                         style={{ backgroundColor: activeFeature.color }}
                       >
                         {isTempPopup && <Thermometer className="h-3.5 w-3.5" />}
+                        {isWindPopup && <Wind className="h-3.5 w-3.5" />}
                         {activeFeature.layerType === 'rainfall' && <CloudRain className="h-3.5 w-3.5" />}
                         {isTidePopup && <Waves className="h-3.5 w-3.5" />}
                       </span>
@@ -445,20 +609,27 @@ export function WeatherMapLayers({
                           <p className="truncate text-xs font-black text-slate-900">
                             {language === 'zh' ? activeFeature.nameTc : activeFeature.nameEn}
                           </p>
-                          {(isTidePopup || isTempPopup) && activeFeature.code && (
+                          {(isTidePopup || isTempPopup || isWindPopup) && activeFeature.code && (
                             <span className={`rounded px-1.5 py-0.2 text-[9px] font-black ${
-                              isTidePopup ? 'bg-sky-50 text-sky-700' : 'bg-emerald-50 text-emerald-700'
+                              isTidePopup || isWindPopup ? 'bg-sky-50 text-sky-700' : 'bg-emerald-50 text-emerald-700'
                             }`}>
                               {activeFeature.code}
+                            </span>
+                          )}
+                          {isWindPopup && activeFeature.highland && (
+                            <span className="rounded bg-emerald-50 px-1 py-0.2 text-[8.5px] font-black text-emerald-700">
+                              ≥500m
                             </span>
                           )}
                         </div>
                         <p className="truncate text-[10px] font-medium text-slate-400">
                           {isTempPopup
                             ? (language === 'zh' ? '自動氣象站實時氣溫（AWSGIS）' : 'AWS Real-time Temperature')
-                            : activeFeature.layerType === 'rainfall'
-                              ? (language === 'zh' ? '過去 1 小時雨量（臨時）' : 'Past 1h Rainfall (Provisional)')
-                              : (language === 'zh' ? '實時及預測潮汐監測站' : 'Real-time & Predicted Tide')}
+                            : isWindPopup
+                              ? (language === 'zh' ? '自動測風站實時風向風速（AWSGIS）' : 'AWS Real-time Wind')
+                              : activeFeature.layerType === 'rainfall'
+                                ? (language === 'zh' ? '過去 1 小時雨量（臨時）' : 'Past 1h Rainfall (Provisional)')
+                                : (language === 'zh' ? '實時及預測潮汐監測站' : 'Real-time & Predicted Tide')}
                         </p>
                       </div>
                     </div>
@@ -553,6 +724,55 @@ export function WeatherMapLayers({
                         <div className="flex h-[136px] items-center justify-center gap-2 rounded-xl border border-slate-100 bg-slate-50/70 text-xs font-semibold text-slate-400">
                           <LoaderCircle className="h-4 w-4 animate-spin text-emerald-600" />
                           <span>{language === 'zh' ? '載入過去 24 小時氣溫曲線…' : 'Loading 24h temperature chart…'}</span>
+                        </div>
+                      ) : null}
+                    </div>
+                  )}
+
+                  {/* 分區風向風速站點：十分鐘平均風速＋最高陣風＋風向羅盤＋24 小時風速曲線 */}
+                  {isWindPopup && (
+                    <div className="mt-2.5 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 rounded-xl bg-gradient-to-r from-sky-50 to-slate-50 px-3 py-2 ring-1 ring-sky-200/70">
+                        <div>
+                          <div className="flex items-baseline gap-1.5">
+                            <span
+                              className="text-2xl font-black tabular-nums"
+                              style={{ color: getWindSpeedColor(displayWindSpeed) }}
+                            >
+                              {displayWindSpeed !== null ? `${Math.round(displayWindSpeed)}` : '--'}
+                            </span>
+                            <span className="text-xs font-bold text-slate-500">km/h</span>
+                            <span className="rounded bg-sky-100 px-1.5 py-0.2 text-[9.5px] font-black text-sky-800">
+                              {getWindForceLabel(displayWindSpeed, language)}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 flex items-center gap-2 text-[10px] font-semibold text-slate-500">
+                            <span className="inline-flex items-center gap-0.5">
+                              <Compass className="h-3 w-3 text-red-500" />
+                              {formatWindDirection(displayWindDir, language)}
+                            </span>
+                            {displayWindGust !== null && (
+                              <span className="tabular-nums text-slate-600">
+                                {language === 'zh' ? `陣風 ${Math.round(displayWindGust)}` : `Gust ${Math.round(displayWindGust)}`}
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                        {displayWindObsTime && (
+                          <span className="shrink-0 self-start text-[10px] font-bold tabular-nums text-slate-500">
+                            {formatObsTime(displayWindObsTime)} HKT
+                          </span>
+                        )}
+                      </div>
+
+                      {matchingWindHistory ? (
+                        <div className="rounded-xl border border-slate-100 bg-white p-2">
+                          <InteractiveWindChart windHistory={matchingWindHistory} language={language} />
+                        </div>
+                      ) : isWindHistoryLoading ? (
+                        <div className="flex h-[136px] items-center justify-center gap-2 rounded-xl border border-slate-100 bg-slate-50/70 text-xs font-semibold text-slate-400">
+                          <LoaderCircle className="h-4 w-4 animate-spin text-sky-600" />
+                          <span>{language === 'zh' ? '載入過去 24 小時風速曲線…' : 'Loading 24h wind chart…'}</span>
                         </div>
                       ) : null}
                     </div>
@@ -668,7 +888,7 @@ export function WeatherMapLayers({
                     </div>
                   )}
 
-                  {!isTidePopup && !isTempPopup && activeFeature.extra && (
+                  {!isTidePopup && !isTempPopup && !isWindPopup && activeFeature.extra && (
                     <p className="mt-2 text-[11px] leading-relaxed text-slate-600">
                       {activeFeature.extra}
                     </p>
@@ -922,6 +1142,8 @@ interface WeatherStationMobileDrawerProps {
   isTideLoading: boolean;
   tempHistory: WeatherTempHistoryResponse | null;
   isTempHistoryLoading: boolean;
+  windHistory: WeatherWindHistoryResponse | null;
+  isWindHistoryLoading: boolean;
   onClose: () => void;
   onSelectTideStationFromMap?: (stationCode: string) => void;
 }
@@ -935,7 +1157,7 @@ function EmptyChartFrame({
   language,
   label,
 }: {
-  kind: 'temperature' | 'tide';
+  kind: 'temperature' | 'wind' | 'tide';
   language: 'zh' | 'en';
   label: string;
 }) {
@@ -1020,13 +1242,19 @@ export function WeatherStationMobileDrawer({
   isTideLoading,
   tempHistory,
   isTempHistoryLoading,
+  windHistory,
+  isWindHistoryLoading,
   onClose,
   onSelectTideStationFromMap,
 }: WeatherStationMobileDrawerProps) {
   const dragControls = useDragControls();
   const isDrawerFeature =
     selectedFeature !== null
-    && (selectedFeature.layerType === 'temperature' || selectedFeature.layerType === 'tide');
+    && (
+      selectedFeature.layerType === 'temperature'
+      || selectedFeature.layerType === 'wind'
+      || selectedFeature.layerType === 'tide'
+    );
 
   // 追蹤抽屜是否已完成滑出進場動畫，動畫完成後再淡入渲染完整圖表以避免掉幀
   const [enteredKey, setEnteredKey] = useState<string | null>(null);
@@ -1037,6 +1265,7 @@ export function WeatherStationMobileDrawer({
 
   const isTide = selectedFeature?.layerType === 'tide';
   const isTemp = selectedFeature?.layerType === 'temperature';
+  const isWind = selectedFeature?.layerType === 'wind';
 
   const matchingTideData =
     isTide && selectedFeature && tideData && tideData.stationCode === selectedFeature.code
@@ -1045,6 +1274,10 @@ export function WeatherStationMobileDrawer({
   const matchingTempHistory =
     isTemp && selectedFeature && tempHistory && tempHistory.stationCode === selectedFeature.code
       ? tempHistory
+      : null;
+  const matchingWindHistory =
+    isWind && selectedFeature && windHistory && windHistory.stationCode === selectedFeature.code
+      ? windHistory
       : null;
 
   const liveObs = matchingTideData?.latestObservation;
@@ -1064,7 +1297,13 @@ export function WeatherStationMobileDrawer({
   const displayWind = matchingTempHistory?.latest.windSpeed ?? selectedFeature?.windSpeed ?? null;
   const displayTempObsTime = matchingTempHistory?.obsTime ?? selectedFeature?.obsTime ?? null;
 
+  const displayWindSpeed = matchingWindHistory?.latest.windSpeed ?? selectedFeature?.windSpeed ?? selectedFeature?.value ?? null;
+  const displayWindDir = matchingWindHistory?.latest.windDirection ?? selectedFeature?.windDirection ?? null;
+  const displayWindGust = matchingWindHistory?.latest.windGust ?? selectedFeature?.windGust ?? null;
+  const displayWindObsTime = matchingWindHistory?.obsTime ?? selectedFeature?.obsTime ?? null;
+
   const isTempChartReady = isDrawerEntered && matchingTempHistory !== null;
+  const isWindChartReady = isDrawerEntered && matchingWindHistory !== null;
   const isTideChartReady = isDrawerEntered && matchingTideData !== null;
 
   return (
@@ -1109,14 +1348,20 @@ export function WeatherStationMobileDrawer({
             className={`flex shrink-0 touch-none cursor-grab select-none flex-col rounded-t-[2rem] px-4 pb-3.5 pt-2 text-white active:cursor-grabbing ${
               isTide
                 ? 'bg-gradient-to-r from-sky-700 via-blue-700 to-cyan-700'
-                : 'bg-gradient-to-r from-emerald-700 via-teal-700 to-emerald-800'
+                : isWind
+                  ? 'bg-gradient-to-r from-slate-700 via-sky-700 to-blue-800'
+                  : 'bg-gradient-to-r from-emerald-700 via-teal-700 to-emerald-800'
             }`}
           >
             <div aria-hidden="true" className="mx-auto mb-2.5 h-1.5 w-12 shrink-0 rounded-full bg-white/40" />
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-2.5">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-white/18 backdrop-blur-sm">
-                  {isTide ? <Waves className="h-5 w-5 text-white" /> : <Thermometer className="h-5 w-5 text-white" />}
+                  {isTide
+                    ? <Waves className="h-5 w-5 text-white" />
+                    : isWind
+                      ? <Wind className="h-5 w-5 text-white" />
+                      : <Thermometer className="h-5 w-5 text-white" />}
                 </span>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
@@ -1128,11 +1373,18 @@ export function WeatherStationMobileDrawer({
                         {selectedFeature.code}
                       </span>
                     )}
+                    {isWind && selectedFeature.highland && (
+                      <span className="rounded-md bg-emerald-400/30 px-1.5 py-0.5 text-[9.5px] font-black">
+                        ≥500m
+                      </span>
+                    )}
                   </div>
                   <p className="truncate text-[11px] font-medium text-white/80">
                     {isTide
                       ? (language === 'zh' ? '實時及預測潮汐監測站' : 'Real-time & Predicted Tide')
-                      : (language === 'zh' ? '自動氣象站實時氣溫（AWSGIS）' : 'AWS Real-time Temperature')}
+                      : isWind
+                        ? (language === 'zh' ? '自動測風站實時風向風速（AWSGIS）' : 'AWS Real-time Wind')
+                        : (language === 'zh' ? '自動氣象站實時氣溫（AWSGIS）' : 'AWS Real-time Temperature')}
                   </p>
                 </div>
               </div>
@@ -1227,6 +1479,73 @@ export function WeatherStationMobileDrawer({
                         label={isTempHistoryLoading || !isDrawerEntered
                           ? (language === 'zh' ? '準備過去 24 小時氣溫走勢…' : 'Preparing 24h temperature chart…')
                           : (language === 'zh' ? '暫無過去 24 小時氣溫紀錄' : 'No 24h temperature history')}
+                      />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            )}
+
+            {isWind && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2 rounded-2xl bg-gradient-to-r from-sky-50 to-slate-50 px-3.5 py-2.5 ring-1 ring-sky-200/70">
+                  <div>
+                    <div className="flex items-baseline gap-2">
+                      <span
+                        className="text-3xl font-black tabular-nums"
+                        style={{ color: getWindSpeedColor(displayWindSpeed) }}
+                      >
+                        {displayWindSpeed !== null ? `${Math.round(displayWindSpeed)}` : '--'}
+                      </span>
+                      <span className="text-xs font-bold text-slate-500">km/h</span>
+                      <span className="rounded-md bg-sky-100 px-1.5 py-0.5 text-[10px] font-black text-sky-800">
+                        {getWindForceLabel(displayWindSpeed, language)}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 flex items-center gap-2.5 text-[11px] font-semibold text-slate-500">
+                      <span className="inline-flex items-center gap-1">
+                        <Compass className="h-3.5 w-3.5 text-red-500" />
+                        {formatWindDirection(displayWindDir, language)}
+                      </span>
+                      {displayWindGust !== null && (
+                        <span className="tabular-nums text-slate-600">
+                          {language === 'zh' ? `最高陣風 ${Math.round(displayWindGust)} km/h` : `Gust ${Math.round(displayWindGust)} km/h`}
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                  {displayWindObsTime && (
+                    <span className="shrink-0 self-start text-[11px] font-bold tabular-nums text-slate-500">
+                      {formatObsTime(displayWindObsTime)} HKT
+                    </span>
+                  )}
+                </div>
+
+                <AnimatePresence mode="wait" initial={false}>
+                  {isWindChartReady && matchingWindHistory ? (
+                    <motion.div
+                      key={`wind-chart-${matchingWindHistory.stationCode}`}
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.24, ease: 'easeOut' }}
+                      className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs"
+                    >
+                      <InteractiveWindChart windHistory={matchingWindHistory} language={language} />
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="wind-chart-empty"
+                      initial={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.14 }}
+                    >
+                      <EmptyChartFrame
+                        kind="wind"
+                        language={language}
+                        label={isWindHistoryLoading || !isDrawerEntered
+                          ? (language === 'zh' ? '準備過去 24 小時風速走勢…' : 'Preparing 24h wind chart…')
+                          : (language === 'zh' ? '暫無過去 24 小時風速紀錄' : 'No 24h wind history')}
                       />
                     </motion.div>
                   )}

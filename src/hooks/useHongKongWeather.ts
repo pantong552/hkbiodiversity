@@ -11,6 +11,7 @@ import type {
   WeatherRadarResponse,
   WeatherTempHistoryResponse,
   WeatherTideResponse,
+  WeatherWindHistoryResponse,
 } from '@/types/weather';
 
 const OVERVIEW_POLL_MS = 5 * 60 * 1000; // 5 分鐘
@@ -49,8 +50,12 @@ export function useHongKongWeather({
   const [tempHistory, setTempHistory] = useState<WeatherTempHistoryResponse | null>(null);
   const [isTempHistoryLoading, setIsTempHistoryLoading] = useState(false);
 
+  const [windHistory, setWindHistory] = useState<WeatherWindHistoryResponse | null>(null);
+  const [isWindHistoryLoading, setIsWindHistoryLoading] = useState(false);
+
   const [layers, setLayers] = useState<WeatherLayerVisibility>({
     temperature: false,
+    wind: false,
     rainfall: false,
     nowcast: false,
     radar: false,
@@ -175,6 +180,28 @@ export function useHongKongWeather({
       // 保留既有快取
     } finally {
       setIsTempHistoryLoading(false);
+    }
+  }, []);
+
+  // 抓取指定測風站過去 24 小時風速與風向曲線（AWSGIS）
+  const fetchWindHistory = useCallback(async (stationCode: string, forceRefresh = false) => {
+    setIsWindHistoryLoading(true);
+    try {
+      const params = new URLSearchParams({ station: stationCode });
+      if (forceRefresh) {
+        params.set('refresh', '1');
+        params.set('_t', String(Date.now()));
+      }
+      const response = await fetch(`/api/weather/wind-history?${params.toString()}`, {
+        cache: forceRefresh ? 'no-store' : 'default',
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = (await response.json()) as WeatherWindHistoryResponse;
+      setWindHistory(data);
+    } catch {
+      // 保留既有快取
+    } finally {
+      setIsWindHistoryLoading(false);
     }
   }, []);
 
@@ -307,6 +334,12 @@ export function useHongKongWeather({
     void fetchTempHistory(selectedFeature.code, false);
   }, [fetchTempHistory, selectedFeature?.code, selectedFeature?.layerType]);
 
+  // 地圖點擊測風站時載入該站過去 24 小時風速曲線
+  useEffect(() => {
+    if (selectedFeature?.layerType !== 'wind' || !selectedFeature.code) return;
+    void fetchWindHistory(selectedFeature.code, false);
+  }, [fetchWindHistory, selectedFeature?.code, selectedFeature?.layerType]);
+
   // 降雨臨近預報時間軸動畫播放
   useEffect(() => {
     if (!isNowcastPlaying) return;
@@ -336,6 +369,7 @@ export function useHongKongWeather({
         setSelectedFeature((prev) => {
           if (!prev) return null;
           if (layerId === 'temperature' && prev.layerType === 'temperature') return null;
+          if (layerId === 'wind' && prev.layerType === 'wind') return null;
           if (layerId === 'rainfall' && prev.layerType === 'rainfall') return null;
           if (layerId === 'tideStations' && prev.layerType === 'tide') return null;
           return prev;
@@ -396,6 +430,8 @@ export function useHongKongWeather({
     isTideLoading,
     tempHistory,
     isTempHistoryLoading,
+    windHistory,
+    isWindHistoryLoading,
     layers,
     toggleLayer,
     setLayerVisible,

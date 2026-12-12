@@ -6090,8 +6090,11 @@ export default function MapPageClient() {
             isTideLoading={weather.isTideLoading}
             tempHistory={weather.tempHistory}
             isTempHistoryLoading={weather.isTempHistoryLoading}
+            windHistory={weather.windHistory}
+            isWindHistoryLoading={weather.isWindHistoryLoading}
             layers={weather.layers}
             selectedFeature={weather.selectedFeature}
+            onSelectFeature={weather.setSelectedFeature}
             onClosePopup={() => weather.setSelectedFeature(null)}
             onSelectTideStationFromMap={(stationCode) => {
               weather.setSelectedTideStation(stationCode);
@@ -6789,6 +6792,8 @@ export default function MapPageClient() {
             isTideLoading={weather.isTideLoading}
             tempHistory={weather.tempHistory}
             isTempHistoryLoading={weather.isTempHistoryLoading}
+            windHistory={weather.windHistory}
+            isWindHistoryLoading={weather.isWindHistoryLoading}
             onClose={() => weather.setSelectedFeature(null)}
             onSelectTideStationFromMap={(stationCode) => {
               weather.setSelectedTideStation(stationCode);

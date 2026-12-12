@@ -3,7 +3,7 @@
 
 export interface HkoStationRecord {
   stationKey: string;
-  family: 'temp' | 'rain' | 'tide';
+  family: 'temp' | 'rain' | 'tide' | 'wind';
   code: string;
   nameEn: string;
   nameTc: string;
@@ -11,6 +11,7 @@ export interface HkoStationRecord {
   lon: number;
   lat: number;
   district?: string;
+  highland?: boolean;
   coordQuality: 'verified' | 'approx';
 }
 
@@ -80,6 +81,43 @@ export const HKO_TIDE_STATIONS: HkoStationRecord[] = [
   { stationKey: 'hko:tide:CCH', family: 'tide', code: 'CCH', nameEn: 'Cheung Chau', nameTc: '長洲', aliases: ['Cheung Chau', '長洲'], lon: 114.023055, lat: 22.214444, district: '離島', coordQuality: 'verified' },
   { stationKey: 'hko:tide:TAO', family: 'tide', code: 'TAO', nameEn: 'Tai O', nameTc: '大澳', aliases: ['Tai O', '大澳'], lon: 113.863778, lat: 22.253500, district: '離島', coordQuality: 'verified' },
   { stationKey: 'hko:tide:PT1', family: 'tide', code: 'PT1', nameEn: 'Po Toi', nameTc: '蒲台', aliases: ['Po Toi', '蒲台'], lon: 114.253100, lat: 22.163300, district: '離島', coordQuality: 'verified' },
+];
+
+/**
+ * 30 個香港天文台自動測風站主檔（對齊 AWSGIS irwip-station-config-aws.js 官方座標）
+ * 主鍵格式：hko:wind:{code}；TC（大老山）與 NGP（昂坪）標記為海拔 500m 以上高地站
+ */
+export const HKO_WIND_STATIONS: HkoStationRecord[] = [
+  { stationKey: 'hko:wind:SHA', family: 'wind', code: 'SHA', nameEn: 'Sha Tin', nameTc: '沙田', aliases: ['Sha Tin', '沙田'], lon: 114.209881, lat: 22.402478, district: '沙田', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:LFS', family: 'wind', code: 'LFS', nameEn: 'Lau Fau Shan', nameTc: '流浮山', aliases: ['Lau Fau Shan', '流浮山'], lon: 113.983511, lat: 22.468925, district: '元朗', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:TKL', family: 'wind', code: 'TKL', nameEn: 'Ta Kwu Ling', nameTc: '打鼓嶺', aliases: ['Ta Kwu Ling', '打鼓嶺'], lon: 114.156619, lat: 22.528544, district: '北區', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:TU1', family: 'wind', code: 'TU1', nameEn: 'Tuen Mun', nameTc: '屯門', aliases: ['Tuen Mun', '屯門'], lon: 113.976667, lat: 22.39056, district: '屯門', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:HKS', family: 'wind', code: 'HKS', nameEn: 'Wong Chuk Hang', nameTc: '黃竹坑', aliases: ['Wong Chuk Hang', '黃竹坑'], lon: 114.173547, lat: 22.247836, district: '南區', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:WGL', family: 'wind', code: 'WGL', nameEn: 'Waglan Island', nameTc: '橫瀾島', aliases: ['Waglan Island', '橫瀾島'], lon: 114.303353, lat: 22.182231, district: '離島', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:GI', family: 'wind', code: 'GI', nameEn: 'Green Island', nameTc: '青洲', aliases: ['Green Island', '青洲'], lon: 114.112828, lat: 22.284992, district: '中西區', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:JKB', family: 'wind', code: 'JKB', nameEn: 'Tseung Kwan O', nameTc: '將軍澳', aliases: ['Tseung Kwan O', '將軍澳'], lon: 114.255631, lat: 22.315708, district: '西貢', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:CCB', family: 'wind', code: 'CCB', nameEn: 'Cheung Chau Beach', nameTc: '長洲泳灘', aliases: ['Cheung Chau Beach', '長洲泳灘'], lon: 114.029433, lat: 22.210858, district: '離島', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:KP', family: 'wind', code: 'KP', nameEn: "King's Park", nameTc: '京士柏', aliases: ["King's Park", '京士柏'], lon: 114.172878, lat: 22.311897, district: '油尖旺', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:PLC', family: 'wind', code: 'PLC', nameEn: 'Tai Mei Tuk', nameTc: '大美督', aliases: ['Tai Mei Tuk', '大美督'], lon: 114.237586, lat: 22.475225, district: '大埔', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:SKG', family: 'wind', code: 'SKG', nameEn: 'Sai Kung', nameTc: '西貢', aliases: ['Sai Kung', '西貢'], lon: 114.274436, lat: 22.375575, district: '西貢', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:TME', family: 'wind', code: 'TME', nameEn: 'Tap Mun', nameTc: '塔門', aliases: ['Tap Mun', '塔門'], lon: 114.363056, lat: 22.468333, district: '大埔', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:SEK', family: 'wind', code: 'SEK', nameEn: 'Shek Kong', nameTc: '石崗', aliases: ['Shek Kong', '石崗'], lon: 114.084642, lat: 22.436219, district: '元朗', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:HKA', family: 'wind', code: 'HKA', nameEn: 'Chek Lap Kok', nameTc: '赤鱲角', aliases: ['Chek Lap Kok', '赤鱲角'], lon: 113.89775, lat: 22.327806, district: '離島', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:TC', family: 'wind', code: 'TC', nameEn: "Tate's Cairn", nameTc: '大老山', aliases: ["Tate's Cairn", '大老山'], lon: 114.217831, lat: 22.357769, district: '沙田', highland: true, coordQuality: 'verified' },
+  { stationKey: 'hko:wind:NGP', family: 'wind', code: 'NGP', nameEn: 'Ngong Ping', nameTc: '昂坪', aliases: ['Ngong Ping', '昂坪'], lon: 113.912694, lat: 22.258533, district: '離島', highland: true, coordQuality: 'verified' },
+  { stationKey: 'hko:wind:PEN', family: 'wind', code: 'PEN', nameEn: 'Peng Chau', nameTc: '坪洲', aliases: ['Peng Chau', '坪洲'], lon: 114.043444, lat: 22.291231, district: '離島', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:WLP', family: 'wind', code: 'WLP', nameEn: 'Wetland Park', nameTc: '濕地公園', aliases: ['Wetland Park', '濕地公園'], lon: 114.008767, lat: 22.466508, district: '元朗', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:STY', family: 'wind', code: 'STY', nameEn: 'Stanley', nameTc: '赤柱', aliases: ['Stanley', '赤柱'], lon: 114.211944, lat: 22.1975, district: '南區', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:TY1', family: 'wind', code: 'TY1', nameEn: 'Tsing Yi', nameTc: '青衣', aliases: ['Tsing Yi', '青衣'], lon: 114.086028, lat: 22.345278, district: '葵青', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:TPK', family: 'wind', code: 'TPK', nameEn: 'Tai Po Kau', nameTc: '大埔滘', aliases: ['Tai Po Kau', '大埔滘'], lon: 114.184031, lat: 22.442606, district: '大埔', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:SE', family: 'wind', code: 'SE', nameEn: 'Kai Tak', nameTc: '啟德', aliases: ['Kai Tak', '啟德'], lon: 114.213306, lat: 22.309647, district: '九龍城', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:SF', family: 'wind', code: 'SF', nameEn: 'Star Ferry', nameTc: '天星碼頭', aliases: ['Star Ferry', '天星碼頭'], lon: 114.16842, lat: 22.293008, district: '油尖旺', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:SC', family: 'wind', code: 'SC', nameEn: 'Sha Chau', nameTc: '沙洲', aliases: ['Sha Chau', '沙洲'], lon: 113.891061, lat: 22.345911, district: '屯門', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:CCH', family: 'wind', code: 'CCH', nameEn: 'Cheung Chau', nameTc: '長洲', aliases: ['Cheung Chau', '長洲'], lon: 114.026669, lat: 22.201111, district: '離島', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:CP1', family: 'wind', code: 'CP1', nameEn: 'Central Pier', nameTc: '中環碼頭', aliases: ['Central Pier', '中環碼頭'], lon: 114.155833, lat: 22.288888, district: '中西區', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:HSS', family: 'wind', code: 'HSS', nameEn: 'Hong Kong Sea School', nameTc: '香港航海學校', aliases: ['Hong Kong Sea School', '香港航海學校'], lon: 114.21429, lat: 22.2183, district: '南區', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:LAM', family: 'wind', code: 'LAM', nameEn: 'Lamma Island', nameTc: '南丫島', aliases: ['Lamma Island', '南丫島'], lon: 114.108639, lat: 22.226228, district: '離島', coordQuality: 'verified' },
+  { stationKey: 'hko:wind:NP', family: 'wind', code: 'NP', nameEn: 'North Point', nameTc: '北角', aliases: ['North Point', '北角'], lon: 114.199722, lat: 22.294444, district: '東區', coordQuality: 'verified' },
 ];
 
 /**
@@ -242,6 +280,55 @@ export function getTemperatureColor(tempC: number | null): string {
   if (tempC < 28) return '#F59E0B';
   if (tempC < 32) return '#F97316';
   return '#EF4444';
+}
+
+/**
+ * 固定風速分級色階（km/h，依香港天文台蒲福氏風級標準）
+ */
+export const WIND_SPEED_COLOR_STOPS: { label: string; color: string; zh: string; en: string }[] = [
+  { label: '<20', color: '#334155', zh: '和緩', en: 'Gentle' },
+  { label: '20–40', color: '#0284C7', zh: '清勁', en: 'Fresh' },
+  { label: '41–62', color: '#2563EB', zh: '強風', en: 'Strong' },
+  { label: '63–87', color: '#F97316', zh: '烈風', en: 'Gale' },
+  { label: '88–117', color: '#EF4444', zh: '暴風', en: 'Storm' },
+  { label: '≥118', color: '#9333EA', zh: '颶風', en: 'Hurricane' },
+];
+
+export function getWindSpeedColor(kmh: number | null): string {
+  if (kmh === null || !Number.isFinite(kmh)) return '#94A3B8';
+  if (kmh < 20) return '#334155';
+  if (kmh < 41) return '#0284C7';
+  if (kmh < 63) return '#2563EB';
+  if (kmh < 88) return '#F97316';
+  if (kmh < 118) return '#EF4444';
+  return '#9333EA';
+}
+
+export function getWindForceLabel(kmh: number | null, language: 'zh' | 'en'): string {
+  if (kmh === null || !Number.isFinite(kmh)) return language === 'zh' ? '無數據' : 'N/A';
+  if (kmh < 2) return language === 'zh' ? '無風' : 'Calm';
+  if (kmh < 12) return language === 'zh' ? '微風' : 'Light';
+  if (kmh < 20) return language === 'zh' ? '和緩' : 'Gentle';
+  if (kmh < 31) return language === 'zh' ? '清勁' : 'Moderate';
+  if (kmh < 41) return language === 'zh' ? '清勁至強風' : 'Fresh';
+  if (kmh < 63) return language === 'zh' ? '強風' : 'Strong';
+  if (kmh < 88) return language === 'zh' ? '烈風' : 'Gale';
+  if (kmh < 118) return language === 'zh' ? '暴風' : 'Storm';
+  return language === 'zh' ? '颶風' : 'Hurricane';
+}
+
+const COMPASS_16_ZH = ['北', '北東北', '東北', '東東北', '東', '東東南', '東南', '南東南', '南', '南西南', '西南', '西西南', '西', '西西北', '西北', '北西北'];
+const COMPASS_16_EN = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+
+export function formatWindDirection(deg: number | null | undefined, language: 'zh' | 'en'): string {
+  if (deg === null || deg === undefined || !Number.isFinite(deg)) {
+    return language === 'zh' ? '無定風向' : 'Variable';
+  }
+  const normalized = ((deg % 360) + 360) % 360;
+  const idx = Math.round(normalized / 22.5) % 16;
+  return language === 'zh'
+    ? `${COMPASS_16_ZH[idx]}風 (${Math.round(normalized)}°)`
+    : `${COMPASS_16_EN[idx]} (${Math.round(normalized)}°)`;
 }
 
 /**

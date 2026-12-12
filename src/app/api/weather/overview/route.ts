@@ -5,6 +5,7 @@ import {
   getWarningSeverity,
   HKO_TEMP_STATIONS,
   HKO_TIDE_STATIONS,
+  HKO_WIND_STATIONS,
   matchRainStationCoords,
   matchTempStation,
 } from '@/constants/hko-stations';
@@ -22,6 +23,7 @@ import type {
   WeatherGeoJSONCollection,
   WeatherOverviewResponse,
   WeatherWarningItem,
+  WindStationReading,
 } from '@/types/weather';
 
 const HKO_OPENDATA_BASE = 'https://data.weather.gov.hk/weatherAPI/opendata';
@@ -239,44 +241,66 @@ export async function GET(request: Request) {
     );
   }
 
-  // 1. 優先解析 AWSGIS latestReadings_AWS1_v2.txt（39 站、0.1°C、每 10 分鐘更新），失敗時降級至 rhrread
+  // 1. 優先解析 AWSGIS latestReadings_AWS1_v2.txt（39 氣溫站 + 30 測風站，每 10 分鐘更新），失敗時氣溫降級至 rhrread
   let awsObsTime: string | null = null;
   const temperatureStations: TemperatureStationReading[] = [];
+  const windStations: WindStationReading[] = [];
 
   if (awsLatestTxt) {
     const lines = awsLatestTxt.replace(/^\uFEFF/, '').split(/\r?\n/);
     if (lines[0]) {
       awsObsTime = parseAwsReadingsTime(lines[0]);
     }
-    const stationByCode = new Map(HKO_TEMP_STATIONS.map((s) => [s.code.toUpperCase(), s]));
+    const tempByCode = new Map(HKO_TEMP_STATIONS.map((s) => [s.code.toUpperCase(), s]));
+    const windByCode = new Map(HKO_WIND_STATIONS.map((s) => [s.code.toUpperCase(), s]));
     for (let i = 2; i < lines.length; i += 1) {
       const cols = lines[i].split(',');
       const code = (cols[0] ?? '').trim().toUpperCase();
       if (!code) continue;
+
       const tempVal = toNumberOrNull(cols[4]);
-      if (tempVal === null) continue;
-      const matched = stationByCode.get(code);
-      if (!matched) continue;
-      temperatureStations.push({
-        stationKey: matched.stationKey,
-        code: matched.code,
-        placeEn: matched.nameEn,
-        placeTc: matched.nameTc,
-        value: tempVal,
-        unit: 'C',
-        maxTemp: toNumberOrNull(cols[6]),
-        minTemp: toNumberOrNull(cols[7]),
-        tempDiff24h: toNumberOrNull(cols[12]),
-        rh: toNumberOrNull(cols[5]),
-        windSpeed: toNumberOrNull(cols[2]),
-        windGust: toNumberOrNull(cols[3]),
-        pressure: toNumberOrNull(cols[11]),
-        obsTime: awsObsTime,
-        lon: matched.lon,
-        lat: matched.lat,
-        district: matched.district,
-        coordQuality: matched.coordQuality,
-      });
+      const matchedTemp = tempByCode.get(code);
+      if (tempVal !== null && matchedTemp) {
+        temperatureStations.push({
+          stationKey: matchedTemp.stationKey,
+          code: matchedTemp.code,
+          placeEn: matchedTemp.nameEn,
+          placeTc: matchedTemp.nameTc,
+          value: tempVal,
+          unit: 'C',
+          maxTemp: toNumberOrNull(cols[6]),
+          minTemp: toNumberOrNull(cols[7]),
+          tempDiff24h: toNumberOrNull(cols[12]),
+          rh: toNumberOrNull(cols[5]),
+          windSpeed: toNumberOrNull(cols[2]),
+          windGust: toNumberOrNull(cols[3]),
+          pressure: toNumberOrNull(cols[11]),
+          obsTime: awsObsTime,
+          lon: matchedTemp.lon,
+          lat: matchedTemp.lat,
+          district: matchedTemp.district,
+          coordQuality: matchedTemp.coordQuality,
+        });
+      }
+
+      const windSpeed = toNumberOrNull(cols[2]);
+      const matchedWind = windByCode.get(code);
+      if (windSpeed !== null && matchedWind) {
+        windStations.push({
+          stationKey: matchedWind.stationKey,
+          code: matchedWind.code,
+          placeEn: matchedWind.nameEn,
+          placeTc: matchedWind.nameTc,
+          windSpeed,
+          windDirection: toNumberOrNull(cols[1]),
+          windGust: toNumberOrNull(cols[3]),
+          obsTime: awsObsTime,
+          lon: matchedWind.lon,
+          lat: matchedWind.lat,
+          district: matchedWind.district,
+          highland: matchedWind.highland,
+        });
+      }
     }
   }
 
@@ -772,6 +796,12 @@ export async function GET(request: Request) {
       stations: hourlyRainStations,
       maxRainfall: maxHourlyRain,
       rainingCount,
+    },
+    wind: {
+      obsTime: awsObsTime,
+      stations: windStations,
+      maxWindSpeed: windStations.reduce((acc, s) => Math.max(acc, s.windSpeed), 0),
+      maxGust: windStations.reduce((acc, s) => Math.max(acc, s.windGust ?? 0), 0),
     },
     visibility,
     lightning: {

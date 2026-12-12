@@ -2,6 +2,7 @@
 
 export type WeatherLayerId =
   | 'temperature'
+  | 'wind'
   | 'rainfall'
   | 'nowcast'
   | 'radar'
@@ -11,6 +12,7 @@ export type RadarRange = '064' | '128' | '256';
 
 export interface WeatherLayerVisibility {
   temperature: boolean;
+  wind: boolean;
   rainfall: boolean;
   nowcast: boolean;
   radar: boolean;
@@ -148,8 +150,23 @@ export interface SunMoonTimes {
   moonset: string | null;
 }
 
+export interface WindStationReading {
+  stationKey: string;
+  code: string;
+  placeEn: string;
+  placeTc: string;
+  windSpeed: number; // km/h (10-min mean)
+  windDirection: number | null; // 0-360 degrees (direction wind blows FROM)
+  windGust: number | null; // km/h
+  obsTime?: string | null;
+  lon: number;
+  lat: number;
+  district?: string;
+  highland?: boolean;
+}
+
 export interface WeatherGeoJSONFeatureProperties {
-  layerType: 'temperature' | 'rainfall' | 'tide';
+  layerType: 'temperature' | 'wind' | 'rainfall' | 'tide';
   stationKey: string;
   code: string;
   nameTc: string;
@@ -168,6 +185,8 @@ export interface WeatherGeoJSONFeatureProperties {
   rh?: number | null;
   windSpeed?: number | null;
   windGust?: number | null;
+  windDirection?: number | null;
+  highland?: boolean;
   pressure?: number | null;
 }
 
@@ -222,6 +241,12 @@ export interface WeatherOverviewResponse {
     stations: HourlyRainfallStationReading[];
     maxRainfall: number;
     rainingCount: number;
+  };
+  wind: {
+    obsTime: string | null;
+    stations: WindStationReading[];
+    maxWindSpeed: number;
+    maxGust: number;
   };
   visibility: VisibilityReading[];
   lightning: {
@@ -362,8 +387,32 @@ export interface WeatherTempHistoryResponse {
   series: TemperatureHistoryPoint[];
 }
 
+export interface WindHistoryPoint {
+  timestampMs: number;
+  label: string; // HH:mm
+  dayLabel: string; // MM/DD
+  windDirection: number | null;
+  windSpeed: number;
+}
+
+export interface WeatherWindHistoryResponse {
+  stationCode: string;
+  stationNameTc: string;
+  stationNameEn: string;
+  highland: boolean;
+  obsTime: string | null;
+  fetchedAt: string;
+  stale: boolean;
+  latest: {
+    windSpeed: number | null;
+    windDirection: number | null;
+    windGust: number | null;
+  };
+  series: WindHistoryPoint[];
+}
+
 export interface SelectedWeatherFeature {
-  layerType: 'temperature' | 'rainfall' | 'tide';
+  layerType: 'temperature' | 'wind' | 'rainfall' | 'tide';
   stationKey: string;
   code: string;
   nameTc: string;
@@ -382,6 +431,8 @@ export interface SelectedWeatherFeature {
   rh?: number | null;
   windSpeed?: number | null;
   windGust?: number | null;
+  windDirection?: number | null;
+  highland?: boolean;
   pressure?: number | null;
   coordinates: [number, number];
 }

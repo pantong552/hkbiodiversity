@@ -50,6 +50,7 @@ import {
   NOWCAST_LEVEL_STOPS,
   RAINFALL_COLOR_STOPS,
   TEMPERATURE_COLOR_STOPS,
+  WIND_SPEED_COLOR_STOPS,
   type WeatherIconCategory,
 } from '@/constants/hko-stations';
 import CustomDropdown from '@/components/ui/CustomDropdown';
@@ -1019,54 +1020,66 @@ export default function WeatherSidebarPanel({
               </div>
 
               {/* 快速地圖圖層啟用條 */}
-              <div className="grid grid-cols-4 gap-1">
+              <div className="grid grid-cols-5 gap-1">
                 <button
                   type="button"
                   onClick={() => onToggleLayer('temperature')}
-                  className={`flex cursor-pointer items-center justify-center gap-1 rounded-xl border py-1.5 text-[10.5px] font-bold transition ${
+                  className={`flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border py-1.5 text-[10px] font-bold transition ${
                     layers.temperature
                       ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
                       : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-300'
                   }`}
                 >
-                  <Thermometer className="h-3 w-3 shrink-0" />
+                  <Thermometer className="h-3.5 w-3.5 shrink-0" />
                   <span>{language === 'zh' ? '氣溫' : 'Temp'}</span>
                 </button>
                 <button
                   type="button"
+                  onClick={() => onToggleLayer('wind')}
+                  className={`flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border py-1.5 text-[10px] font-bold transition ${
+                    layers.wind
+                      ? 'border-blue-300 bg-blue-50 text-blue-700'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-blue-300'
+                  }`}
+                >
+                  <Wind className="h-3.5 w-3.5 shrink-0" />
+                  <span>{language === 'zh' ? '風速' : 'Wind'}</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => onToggleLayer('radar')}
-                  className={`flex cursor-pointer items-center justify-center gap-1 rounded-xl border py-1.5 text-[10.5px] font-bold transition ${
+                  className={`flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border py-1.5 text-[10px] font-bold transition ${
                     layers.radar
                       ? 'border-teal-300 bg-teal-50 text-teal-700'
                       : 'border-slate-200 bg-white text-slate-600 hover:border-teal-300'
                   }`}
                 >
-                  <Radar className="h-3 w-3 shrink-0" />
+                  <Radar className="h-3.5 w-3.5 shrink-0" />
                   <span>{language === 'zh' ? '雷達' : 'Radar'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onToggleLayer('rainfall')}
-                  className={`flex cursor-pointer items-center justify-center gap-1 rounded-xl border py-1.5 text-[10.5px] font-bold transition ${
+                  className={`flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border py-1.5 text-[10px] font-bold transition ${
                     layers.rainfall
                       ? 'border-sky-300 bg-sky-50 text-sky-700'
                       : 'border-slate-200 bg-white text-slate-600 hover:border-sky-300'
                   }`}
                 >
-                  <CloudRain className="h-3 w-3 shrink-0" />
+                  <CloudRain className="h-3.5 w-3.5 shrink-0" />
                   <span>{language === 'zh' ? '雨量' : 'Rain'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onToggleLayer('nowcast')}
-                  className={`flex cursor-pointer items-center justify-center gap-1 rounded-xl border py-1.5 text-[10.5px] font-bold transition ${
+                  className={`flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border py-1.5 text-[10px] font-bold transition ${
                     layers.nowcast
                       ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
                       : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-300'
                   }`}
                 >
-                  <Layers className="h-3 w-3 shrink-0" />
-                  <span>{language === 'zh' ? '預報' : 'Nowcast'}</span>
+                  <Layers className="h-3.5 w-3.5 shrink-0" />
+                  <span>{language === 'zh' ? '預報' : 'Now'}</span>
                 </button>
               </div>
 
@@ -1350,6 +1363,71 @@ export default function WeatherSidebarPanel({
                           <span>28°C</span>
                           <span>≥32°C</span>
                         </div>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              {/* 圖層 1.2：分區實時風向風速（AWSGIS 30 站羅盤標記） */}
+              <div className={`rounded-2xl border p-3 transition ${layers.wind ? 'border-blue-300 bg-blue-50/35' : 'border-slate-200 bg-white'}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                      <Wind className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-black text-slate-900">
+                        {language === 'zh' ? '分區風向風速' : 'Regional Wind'}
+                      </p>
+                      <p className="text-[10px] font-medium text-slate-500">
+                        {overview.wind.stations.length}{' '}
+                        {language === 'zh' ? '個測風站' : 'stations'}
+                        {overview.wind.maxWindSpeed > 0
+                          ? ` · ${language === 'zh' ? '最高' : 'Max'} ${Math.round(overview.wind.maxWindSpeed)} km/h`
+                          : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={layers.wind}
+                    onClick={() => onToggleLayer('wind')}
+                    className={`relative h-5 w-9 shrink-0 cursor-pointer rounded-full transition ${layers.wind ? 'bg-emerald-600' : 'bg-slate-300'}`}
+                  >
+                    <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${layers.wind ? 'left-[18px]' : 'left-0.5'}`} />
+                  </button>
+                </div>
+                <AnimatePresence initial={false}>
+                  {layers.wind && (
+                    <motion.div
+                      key="layer-wind-details"
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <div className="pt-2.5">
+                        <div className="flex items-center gap-0.5">
+                          {WIND_SPEED_COLOR_STOPS.map((stop) => (
+                            <div key={stop.label} className="flex-1">
+                              <div className="h-1.5 rounded-full" style={{ backgroundColor: stop.color }} />
+                            </div>
+                          ))}
+                        </div>
+                        <div className="mt-1 flex justify-between text-[9px] font-semibold tabular-nums text-slate-400">
+                          <span>&lt;20</span>
+                          <span>41 (強風)</span>
+                          <span>63 (烈風)</span>
+                          <span>≥118 km/h</span>
+                        </div>
+                        <p className="mt-1.5 text-[9.5px] leading-snug text-slate-400">
+                          {language === 'zh'
+                            ? '＊ 紅色箭頭指向風吹去的方向（由來風方位指入圓心）；綠色 ▽ 代表海拔 500 米以上高地站。'
+                            : '* Red arrow indicates wind direction; green ▽ denotes stations ≥500m above sea level.'}
+                        </p>
                       </div>
                     </motion.div>
                   )}
