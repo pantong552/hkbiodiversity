@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, Info, Search, X } from 'lucide-react';
 import { TaxonomyLevel } from '../types/species';
 import { useLanguage } from '../context/LanguageContext';
@@ -657,14 +658,21 @@ export default function SidebarFilter({
 
   return (
     <>
-      {isOpen && (
-        <div
-          className={isMapPage
-            ? 'fixed top-0 bottom-12 left-0 right-0 bg-slate-900/35 backdrop-blur-sm z-[100] min-[1101px]:hidden'
-            : 'fixed top-0 left-0 right-0 h-[100dvh] bg-slate-900/40 backdrop-blur-md z-[100] min-[1101px]:hidden'}
-          onClick={onClose}
-        />
-      )}
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            key="sidebar-filter-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.28, ease: 'easeInOut' }}
+            className={isMapPage
+              ? 'fixed top-0 bottom-12 left-0 right-0 bg-slate-900/35 backdrop-blur-sm z-[100] min-[1101px]:hidden'
+              : 'fixed top-0 left-0 right-0 h-[100dvh] bg-slate-900/40 backdrop-blur-md z-[100] min-[1101px]:hidden'}
+            onClick={onClose}
+          />
+        )}
+      </AnimatePresence>
 
       <aside
         id={isMapPage ? 'map-page-species-sidebar' : undefined}

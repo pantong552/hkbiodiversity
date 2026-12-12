@@ -51,6 +51,15 @@ import MapPageSidebar from '@/components/map/MapPageSidebar';
 import MapNavRail, { type MapSidebarPanelId } from '@/components/map/MapNavRail';
 import WaypointsSidebarPanel from '@/components/map/WaypointsSidebarPanel';
 import TracksSidebarPanel from '@/components/map/TracksSidebarPanel';
+import WeatherSidebarPanel, { type WeatherPanelTab } from '@/components/map/WeatherSidebarPanel';
+import {
+  WEATHER_INTERACTIVE_LAYER_IDS,
+  WeatherMapLayers,
+  WeatherNowcastFloatingBar,
+  WeatherRadarFloatingBar,
+} from '@/components/map/WeatherMapOverlay';
+import { useHongKongWeather } from '@/hooks/useHongKongWeather';
+import type { SelectedWeatherFeature } from '@/types/weather';
 import CustomWaypointMarker, {
   type CustomWaypoint,
   WAYPOINT_COLOR_PRESETS,
@@ -2268,10 +2277,31 @@ export default function MapPageClient() {
   } | null>(null);
   const speciesColorPickerRef = useRef<HTMLDivElement>(null);
   const [activeSidebarPanel, setActiveSidebarPanel] = useState<MapSidebarPanelId | null>('species');
+  const [weatherPanelTab, setWeatherPanelTab] = useState<WeatherPanelTab>('overview');
   const isMapSidebarCollapsed = activeSidebarPanel === null;
   const toggleSidebarPanel = useCallback((panel: MapSidebarPanelId) => {
     setActiveSidebarPanel((current) => (current === panel ? null : panel));
   }, []);
+
+  const weather = useHongKongWeather({
+    language,
+    isWeatherPanelOpen: activeSidebarPanel === 'weather',
+  });
+
+  const handleFocusWeatherStation = useCallback((feature: SelectedWeatherFeature) => {
+    const map = mapRef.current?.getMap();
+    if (map) {
+      map.flyTo({
+        center: feature.coordinates,
+        zoom: Math.max(map.getZoom(), 12.2),
+        duration: 700,
+      });
+    }
+    weather.setSelectedFeature(feature);
+    if (window.innerWidth <= 1100) {
+      setActiveSidebarPanel(null);
+    }
+  }, [weather]);
 
   useEffect(() => {
     if (window.innerWidth <= 1100) {
@@ -5081,6 +5111,8 @@ export default function MapPageClient() {
         language={language}
         waypointsCount={customWaypoints.length}
         tracksCount={routes.filter((route) => route.coordinates.length > 1 || route.anchors.length > 0).length}
+        weatherAlertsCount={weather.activeWarningsCount}
+        weatherActiveLayersCount={weather.activeLayerCount}
         onTogglePanel={toggleSidebarPanel}
         onRequestBackHome={() => setExitMapConfirmIntent('home')}
       />
@@ -5113,6 +5145,15 @@ export default function MapPageClient() {
                 && (protectedAreaData[id]?.features.length ?? 0) > 0
               ))
               .map(({ id }) => `protected-area-fills-${id}`),
+            ...(weather.layers.temperature && (weather.overview?.geojson.temperature.features.length ?? 0) > 0
+              ? ['weather-temp-circle']
+              : []),
+            ...(weather.layers.rainfall && (weather.overview?.geojson.rainfall.features.length ?? 0) > 0
+              ? ['weather-rain-circle']
+              : []),
+            ...(weather.layers.tideStations && (weather.overview?.geojson.tideStations.features.length ?? 0) > 0
+              ? ['weather-tide-circle']
+              : []),
           ]}
           onClick={(event) => {
             const hadOpenOverlay = isBasemapPickerOpen
@@ -5120,7 +5161,8 @@ export default function MapPageClient() {
               || isHabitatPickerOpen
               || waypointMenu !== null
               || activeWaypointMenu !== null
-              || selectedSpeciesGrid !== null;
+              || selectedSpeciesGrid !== null
+              || weather.selectedFeature !== null;
             if (ignoreNextRouteMapClickRef.current) {
               ignoreNextRouteMapClickRef.current = false;
               if (ignoreNextRouteMapClickTimerRef.current !== null) {
@@ -5129,6 +5171,44 @@ export default function MapPageClient() {
               }
               return;
             }
+            const clickedWeatherFeature = !isRouting
+              ? event.features?.find((feature) => (
+                (WEATHER_INTERACTIVE_LAYER_IDS as readonly string[]).includes(feature.layer.id)
+              ))
+              : undefined;
+            if (clickedWeatherFeature && clickedWeatherFeature.geometry.type === 'Point') {
+              const props = clickedWeatherFeature.properties ?? {};
+              const [lng, lat] = clickedWeatherFeature.geometry.coordinates as [number, number];
+              const rawValue = props.value;
+              const parsedValue = typeof rawValue === 'number'
+                ? rawValue
+                : typeof rawValue === 'string' && rawValue !== '' && rawValue !== 'null'
+                  ? Number(rawValue)
+                  : null;
+              weather.setSelectedFeature({
+                layerType: (props.layerType as SelectedWeatherFeature['layerType']) || 'temperature',
+                stationKey: String(props.stationKey ?? ''),
+                code: String(props.code ?? ''),
+                nameTc: String(props.nameTc ?? ''),
+                nameEn: String(props.nameEn ?? ''),
+                value: parsedValue !== null && Number.isFinite(parsedValue) ? parsedValue : null,
+                unit: String(props.unit ?? ''),
+                label: String(props.label ?? ''),
+                color: String(props.color ?? '#0284C7'),
+                quality: props.quality === 'provisional' ? 'provisional' : 'official',
+                coordQuality: props.coordQuality === 'approx' ? 'approx' : 'verified',
+                extra: typeof props.extra === 'string' && props.extra ? props.extra : undefined,
+                obsTime: typeof props.obsTime === 'string' ? props.obsTime : null,
+                coordinates: [lng, lat],
+              });
+              setWaypointMenu(null);
+              setActiveWaypointMenu(null);
+              setIsBasemapPickerOpen(false);
+              setIsTerrainPickerOpen(false);
+              setIsHabitatPickerOpen(false);
+              return;
+            }
+            weather.setSelectedFeature(null);
             setWaypointMenu(null);
             setActiveWaypointMenu(null);
             setIsBasemapPickerOpen(false);
@@ -5973,6 +6053,23 @@ export default function MapPageClient() {
               mapReady={mapReady}
             />
           )}
+          <WeatherMapLayers
+            language={language}
+            overview={weather.overview}
+            nowcast={weather.nowcast}
+            nowcastStepIndex={weather.nowcastStepIndex}
+            radarData={weather.radarData}
+            radarFrameIndex={weather.radarFrameIndex}
+            radarOpacity={weather.radarOpacity}
+            layers={weather.layers}
+            selectedFeature={weather.selectedFeature}
+            onClosePopup={() => weather.setSelectedFeature(null)}
+            onSelectTideStationFromMap={(stationCode) => {
+              weather.setSelectedTideStation(stationCode);
+              setWeatherPanelTab('tides');
+              setActiveSidebarPanel('weather');
+            }}
+          />
           <ScaleControl position="bottom-left" />
         </Map>
         <AnimatePresence>
@@ -6620,6 +6717,69 @@ export default function MapPageClient() {
           onExportTrackGpx={downloadRouteGpx}
           onImportGpxTrack={importGpxTrack}
         />
+        <WeatherSidebarPanel
+          isOpen={activeSidebarPanel === 'weather'}
+          language={language}
+          activeTab={weatherPanelTab}
+          onTabChange={setWeatherPanelTab}
+          overview={weather.overview}
+          isOverviewLoading={weather.isOverviewLoading}
+          overviewError={weather.overviewError}
+          nowcast={weather.nowcast}
+          isNowcastLoading={weather.isNowcastLoading}
+          nowcastStepIndex={weather.nowcastStepIndex}
+          isNowcastPlaying={weather.isNowcastPlaying}
+          onNowcastStepChange={weather.setNowcastStepIndex}
+          onToggleNowcastPlay={() => weather.setIsNowcastPlaying((playing) => !playing)}
+          radarRange={weather.radarRange}
+          radarOpacity={weather.radarOpacity}
+          radarData={weather.radarData}
+          isRadarLoading={weather.isRadarLoading}
+          radarFrameIndex={weather.radarFrameIndex}
+          isRadarPlaying={weather.isRadarPlaying}
+          onRadarRangeChange={weather.setRadarRange}
+          onRadarOpacityChange={weather.setRadarOpacity}
+          onRadarFrameChange={weather.setRadarFrameIndex}
+          onToggleRadarPlay={() => weather.setIsRadarPlaying((playing) => !playing)}
+          selectedTideStation={weather.selectedTideStation}
+          onSelectTideStation={weather.setSelectedTideStation}
+          tideData={weather.tideData}
+          isTideLoading={weather.isTideLoading}
+          layers={weather.layers}
+          onToggleLayer={weather.toggleLayer}
+          onSetLayerVisible={weather.setLayerVisible}
+          onRefresh={() => void weather.refreshAll()}
+          onFocusStation={handleFocusWeatherStation}
+          onClose={() => setActiveSidebarPanel(null)}
+        />
+        {weather.layers.nowcast && (activeSidebarPanel !== 'weather' || !isMobileViewport) && (
+          <WeatherNowcastFloatingBar
+            language={language}
+            nowcast={weather.nowcast}
+            stepIndex={weather.nowcastStepIndex}
+            isPlaying={weather.isNowcastPlaying}
+            isMobileViewport={isMobileViewport}
+            onStepChange={weather.setNowcastStepIndex}
+            onTogglePlay={() => weather.setIsNowcastPlaying((playing) => !playing)}
+            onCloseLayer={() => weather.setLayerVisible('nowcast', false)}
+          />
+        )}
+        {weather.layers.radar && (activeSidebarPanel !== 'weather' || !isMobileViewport) && (
+          <WeatherRadarFloatingBar
+            language={language}
+            radarData={weather.radarData}
+            radarRange={weather.radarRange}
+            frameIndex={weather.radarFrameIndex}
+            isPlaying={weather.isRadarPlaying}
+            isLoading={weather.isRadarLoading}
+            isMobileViewport={isMobileViewport}
+            hasNowcastBarBelow={weather.layers.nowcast}
+            onRangeChange={weather.setRadarRange}
+            onFrameChange={weather.setRadarFrameIndex}
+            onTogglePlay={() => weather.setIsRadarPlaying((playing) => !playing)}
+            onCloseLayer={() => weather.setLayerVisible('radar', false)}
+          />
+        )}
         <div className={`map-location-search pointer-events-auto absolute left-3 top-3 z-30 overflow-hidden rounded-lg transition-[width] duration-300 ease-in-out ${isLocationSearchExpanded ? 'w-[min(24rem,calc(100vw-5.5rem))]' : 'w-11'}`}>
           <div className={`flex h-11 w-full items-center border border-slate-200 bg-white px-2 text-slate-800 shadow-lg shadow-slate-900/15 ${isLocationSearchExpanded ? 'gap-3' : ''}`}>
             <button

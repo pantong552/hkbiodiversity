@@ -1,0 +1,600 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import { Layer, Popup, Source } from 'react-map-gl/maplibre';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import {
+  CloudRain,
+  Pause,
+  Play,
+  Radar,
+  Thermometer,
+  Waves,
+  X,
+} from 'lucide-react';
+import type {
+  RadarRange,
+  SelectedWeatherFeature,
+  WeatherLayerVisibility,
+  WeatherNowcastResponse,
+  WeatherOverviewResponse,
+  WeatherRadarResponse,
+} from '@/types/weather';
+
+export const WEATHER_INTERACTIVE_LAYER_IDS = [
+  'weather-temp-circle',
+  'weather-rain-circle',
+  'weather-tide-circle',
+] as const;
+
+interface WeatherMapLayersProps {
+  language: 'zh' | 'en';
+  overview: WeatherOverviewResponse | null;
+  nowcast: WeatherNowcastResponse | null;
+  nowcastStepIndex: number;
+  radarData: WeatherRadarResponse | null;
+  radarFrameIndex: number;
+  radarOpacity: number;
+  layers: WeatherLayerVisibility;
+  selectedFeature: SelectedWeatherFeature | null;
+  onClosePopup: () => void;
+  onSelectTideStationFromMap?: (stationCode: string) => void;
+}
+
+function formatObsTime(isoOrText: string | null | undefined): string {
+  if (!isoOrText) return '';
+  const date = new Date(isoOrText);
+  if (!Number.isNaN(date.getTime())) {
+    return new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Hong_Kong',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(date);
+  }
+  const match = isoOrText.match(/(\d{2}:\d{2})/);
+  return match ? match[1] : isoOrText;
+}
+
+export function WeatherMapLayers({
+  language,
+  overview,
+  nowcast,
+  nowcastStepIndex,
+  radarData,
+  radarFrameIndex,
+  radarOpacity,
+  layers,
+  selectedFeature,
+  onClosePopup,
+  onSelectTideStationFromMap,
+}: WeatherMapLayersProps) {
+  const prefersReducedMotion = useReducedMotion();
+  const [renderedFeature, setRenderedFeature] = useState<SelectedWeatherFeature | null>(selectedFeature);
+  if (selectedFeature && selectedFeature !== renderedFeature) {
+    setRenderedFeature(selectedFeature);
+  }
+  const popupFeature = selectedFeature ?? renderedFeature;
+
+  const nowcastFilter = useMemo(
+    () => ['==', ['get', 'timeStep'], nowcastStepIndex] as ['==', ['get', string], number],
+    [nowcastStepIndex],
+  );
+  const activeRadarFrame = radarData?.frames[radarFrameIndex] ?? radarData?.frames.at(-1) ?? null;
+
+  return (
+    <>
+      {/* 0. 香港天文台 GIS 透明雷達回波疊加（64km / 128km / 256km，每 6 分鐘一張） */}
+      {layers.radar && radarData && activeRadarFrame && (
+        <Source
+          id="hko-weather-radar"
+          type="image"
+          url={activeRadarFrame.imageUrl}
+          coordinates={radarData.coordinates}
+        >
+          <Layer
+            id="weather-radar-raster"
+            type="raster"
+            paint={{
+              'raster-opacity': radarOpacity,
+              'raster-fade-duration': 0,
+            }}
+          />
+        </Source>
+      )}
+
+      {/* 1. ARWF 未來兩小時降雨臨近預報 Polygon（C 層，切換 filter 零閃爍） */}
+      {layers.nowcast && nowcast && nowcast.geojson.features.length > 0 && (
+        <Source
+          id="hko-weather-nowcast"
+          type="geojson"
+          data={nowcast.geojson as unknown as GeoJSON.FeatureCollection}
+        >
+          <Layer
+            id="weather-nowcast-fill"
+            type="fill"
+            filter={nowcastFilter}
+            paint={{
+              'fill-color': ['get', 'color'],
+              'fill-opacity': ['get', 'opacity'],
+            }}
+          />
+          <Layer
+            id="weather-nowcast-outline"
+            type="line"
+            filter={nowcastFilter}
+            paint={{
+              'line-color': ['get', 'color'],
+              'line-width': 1.2,
+              'line-opacity': 0.72,
+            }}
+          />
+        </Source>
+      )}
+
+      {/* 2. 自動氣象站過去一小時雨量（臨時數據） */}
+      {layers.rainfall && overview && overview.geojson.rainfall.features.length > 0 && (
+        <Source
+          id="hko-weather-rainfall"
+          type="geojson"
+          data={overview.geojson.rainfall as unknown as GeoJSON.FeatureCollection}
+        >
+          <Layer
+            id="weather-rain-circle"
+            type="circle"
+            paint={{
+              'circle-radius': [
+                'case',
+                ['==', ['get', 'value'], null],
+                6,
+                ['<=', ['get', 'value'], 0],
+                7,
+                ['<', ['get', 'value'], 5],
+                11,
+                ['<', ['get', 'value'], 15],
+                14,
+                ['<', ['get', 'value'], 30],
+                17,
+                20,
+              ],
+              'circle-color': ['get', 'color'],
+              'circle-opacity': [
+                'case',
+                ['==', ['get', 'value'], null],
+                0.55,
+                ['<=', ['get', 'value'], 0],
+                0.65,
+                0.88,
+              ],
+              'circle-stroke-width': 2,
+              'circle-stroke-color': '#FFFFFF',
+            }}
+          />
+          <Layer
+            id="weather-rain-label"
+            type="symbol"
+            layout={{
+              'text-field': ['get', 'label'],
+              'text-size': 10,
+              'text-font': ['Noto Sans Regular'],
+              'text-allow-overlap': false,
+              'text-ignore-placement': false,
+            }}
+            paint={{
+              'text-color': '#0F172A',
+              'text-halo-color': '#FFFFFF',
+              'text-halo-width': 1.5,
+            }}
+          />
+        </Source>
+      )}
+
+      {/* 3. 分區實時氣溫站點 */}
+      {layers.temperature && overview && overview.geojson.temperature.features.length > 0 && (
+        <Source
+          id="hko-weather-temperature"
+          type="geojson"
+          data={overview.geojson.temperature as unknown as GeoJSON.FeatureCollection}
+        >
+          <Layer
+            id="weather-temp-circle"
+            type="circle"
+            paint={{
+              'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 13, 12, 16, 15, 18],
+              'circle-color': ['get', 'color'],
+              'circle-opacity': 0.94,
+              'circle-stroke-width': 2.2,
+              'circle-stroke-color': '#FFFFFF',
+            }}
+          />
+          <Layer
+            id="weather-temp-label"
+            type="symbol"
+            layout={{
+              'text-field': ['get', 'label'],
+              'text-size': ['interpolate', ['linear'], ['zoom'], 9, 10.5, 12, 11.5],
+              'text-font': ['Noto Sans Bold'],
+              'text-allow-overlap': true,
+            }}
+            paint={{
+              'text-color': '#FFFFFF',
+              'text-halo-color': 'rgba(15,23,42,0.45)',
+              'text-halo-width': 0.8,
+            }}
+          />
+        </Source>
+      )}
+
+      {/* 4. 沿岸潮汐監測站 */}
+      {layers.tideStations && overview && overview.geojson.tideStations.features.length > 0 && (
+        <Source
+          id="hko-weather-tides"
+          type="geojson"
+          data={overview.geojson.tideStations as unknown as GeoJSON.FeatureCollection}
+        >
+          <Layer
+            id="weather-tide-circle"
+            type="circle"
+            paint={{
+              'circle-radius': 8,
+              'circle-color': '#0284C7',
+              'circle-stroke-width': 2.2,
+              'circle-stroke-color': '#FFFFFF',
+            }}
+          />
+          <Layer
+            id="weather-tide-label"
+            type="symbol"
+            layout={{
+              'text-field': ['get', 'label'],
+              'text-size': 10.5,
+              'text-offset': [0, 1.4],
+              'text-anchor': 'top',
+              'text-font': ['Noto Sans Regular'],
+              'text-allow-overlap': false,
+            }}
+            paint={{
+              'text-color': '#0369A1',
+              'text-halo-color': '#FFFFFF',
+              'text-halo-width': 1.5,
+            }}
+          />
+        </Source>
+      )}
+
+      {/* 點擊天氣站點後的互動 Popup（無多餘底框，附進退場過渡動畫） */}
+      {popupFeature && (
+        <Popup
+          longitude={popupFeature.coordinates[0]}
+          latitude={popupFeature.coordinates[1]}
+          anchor="bottom"
+          offset={16}
+          closeButton={false}
+          closeOnClick={false}
+          onClose={onClosePopup}
+          className="weather-station-popup"
+        >
+          <AnimatePresence
+            mode="wait"
+            onExitComplete={() => {
+              if (!selectedFeature) setRenderedFeature(null);
+            }}
+          >
+            {selectedFeature && (
+              <motion.div
+                key={selectedFeature.stationKey || `${selectedFeature.layerType}-${selectedFeature.code}`}
+                initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.92 }}
+                animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.92 }}
+                transition={{ duration: prefersReducedMotion ? 0.1 : 0.18, ease: [0.22, 1, 0.36, 1] }}
+                style={{ transformOrigin: 'bottom center' }}
+                className="relative min-w-[205px] max-w-[260px] rounded-2xl border border-slate-200/90 bg-white/95 p-3 text-slate-800 shadow-[0_12px_32px_rgba(15,23,42,0.16)] backdrop-blur-xl"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl text-white shadow-xs"
+                      style={{ backgroundColor: selectedFeature.color }}
+                    >
+                      {selectedFeature.layerType === 'temperature' && <Thermometer className="h-3.5 w-3.5" />}
+                      {selectedFeature.layerType === 'rainfall' && <CloudRain className="h-3.5 w-3.5" />}
+                      {selectedFeature.layerType === 'tide' && <Waves className="h-3.5 w-3.5" />}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-black text-slate-900">
+                        {language === 'zh' ? selectedFeature.nameTc : selectedFeature.nameEn}
+                      </p>
+                      <p className="truncate text-[10px] font-medium text-slate-400">
+                        {selectedFeature.layerType === 'temperature'
+                          ? (language === 'zh' ? '分區實時氣溫' : 'Regional Temperature')
+                          : selectedFeature.layerType === 'rainfall'
+                            ? (language === 'zh' ? '過去 1 小時雨量（臨時）' : 'Past 1h Rainfall (Provisional)')
+                            : (language === 'zh' ? '天文台潮汐站' : 'HKO Tide Station')}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={language === 'zh' ? '關閉' : 'Close'}
+                    onClick={onClosePopup}
+                    className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {selectedFeature.layerType !== 'tide' && (
+                  <div className="mt-2.5 flex items-baseline justify-between rounded-xl bg-slate-50 px-2.5 py-2">
+                    <span className="text-xl font-black tabular-nums text-slate-900">
+                      {selectedFeature.value !== null
+                        ? `${selectedFeature.value} ${selectedFeature.unit}`
+                        : (language === 'zh' ? '暫無數據' : 'N/A')}
+                    </span>
+                    {selectedFeature.obsTime && (
+                      <span className="text-[10px] font-semibold tabular-nums text-slate-400">
+                        {formatObsTime(selectedFeature.obsTime)} HKT
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {selectedFeature.extra && (
+                  <p className="mt-2 text-[11px] leading-relaxed text-slate-600">
+                    {selectedFeature.extra}
+                  </p>
+                )}
+
+                {selectedFeature.coordQuality === 'approx' && (
+                  <p className="mt-1.5 text-[10px] text-amber-700">
+                    {language === 'zh' ? '＊ 站點位置為分區近似座標' : '* Approximate district coordinates'}
+                  </p>
+                )}
+
+                {selectedFeature.layerType === 'tide' && onSelectTideStationFromMap && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectTideStationFromMap(selectedFeature.code);
+                      onClosePopup();
+                    }}
+                    className="mt-2.5 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-sky-700"
+                  >
+                    <Waves className="h-3.5 w-3.5" />
+                    <span>{language === 'zh' ? '查看今日潮汐曲線' : 'View tide chart'}</span>
+                  </button>
+                )}
+
+                {/* 跟隨動畫一起進退場的底部指標箭頭 */}
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -bottom-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-b border-r border-slate-200/90 bg-white/95"
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </Popup>
+      )}
+    </>
+  );
+}
+
+interface WeatherNowcastFloatingBarProps {
+  language: 'zh' | 'en';
+  nowcast: WeatherNowcastResponse | null;
+  stepIndex: number;
+  isPlaying: boolean;
+  isMobileViewport: boolean;
+  onStepChange: (index: number) => void;
+  onTogglePlay: () => void;
+  onCloseLayer: () => void;
+}
+
+/**
+ * 地圖底部的浮動降雨臨近預報時間軸控制條
+ * 特別針對行動裝置收合側欄後單手操作優化
+ */
+export function WeatherNowcastFloatingBar({
+  language,
+  nowcast,
+  stepIndex,
+  isPlaying,
+  isMobileViewport,
+  onStepChange,
+  onTogglePlay,
+  onCloseLayer,
+}: WeatherNowcastFloatingBarProps) {
+  if (!nowcast) return null;
+  const steps = nowcast.timeSteps;
+  const currentStep = steps[stepIndex];
+
+  return (
+    <div
+      className={`pointer-events-auto fixed left-1/2 z-30 w-[min(23rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-2xl border border-slate-200/90 bg-white/95 px-3 py-2.5 shadow-xl shadow-slate-900/15 backdrop-blur-xl ${
+        isMobileViewport ? 'bottom-14' : 'bottom-4'
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-600 ring-1 ring-sky-200/70">
+            <CloudRain className="h-3.5 w-3.5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-xs font-bold text-slate-800">
+              {language === 'zh' ? '降雨臨近預報' : 'Rainfall Nowcast'}
+            </p>
+            <p className="text-[10px] font-medium text-slate-400">
+              {steps.length === 0
+                ? (language === 'zh' ? '未來 2 小時暫無顯著降雨回波' : 'No significant rain forecast')
+                : `${currentStep?.label ?? '--:--'} HKT · ${language === 'zh' ? '分級示意' : 'Level index'}`}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          aria-label={language === 'zh' ? '關閉降雨臨近預報圖層' : 'Hide nowcast layer'}
+          onClick={onCloseLayer}
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      {steps.length > 0 && (
+        <div className="mt-2 flex items-center gap-2.5">
+          <button
+            type="button"
+            aria-label={isPlaying
+              ? (language === 'zh' ? '暫停播放' : 'Pause')
+              : (language === 'zh' ? '播放動畫' : 'Play')}
+            onClick={onTogglePlay}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs transition hover:bg-emerald-700 active:scale-95"
+          >
+            {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 translate-x-[0.5px]" />}
+          </button>
+          <div className="min-w-0 flex-1">
+            <input
+              type="range"
+              min={0}
+              max={Math.max(0, steps.length - 1)}
+              value={stepIndex}
+              onChange={(event) => onStepChange(Number(event.target.value))}
+              aria-label={language === 'zh' ? '降雨臨近預報時間步' : 'Nowcast time step'}
+              className="h-1.5 w-full cursor-pointer accent-emerald-600"
+            />
+            <div className="mt-0.5 flex justify-between text-[10px] font-semibold tabular-nums text-slate-400">
+              <span>{steps[0]?.label}</span>
+              <span className="text-emerald-700">{currentStep?.label} HKT</span>
+              <span>{steps.at(-1)?.label}</span>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface WeatherRadarFloatingBarProps {
+  language: 'zh' | 'en';
+  radarData: WeatherRadarResponse | null;
+  radarRange: RadarRange;
+  frameIndex: number;
+  isPlaying: boolean;
+  isLoading: boolean;
+  isMobileViewport: boolean;
+  hasNowcastBarBelow?: boolean;
+  onRangeChange: (range: RadarRange) => void;
+  onFrameChange: (index: number) => void;
+  onTogglePlay: () => void;
+  onCloseLayer: () => void;
+}
+
+/**
+ * 地圖底部的浮動天氣雷達時間軸與範圍切換控制條
+ */
+export function WeatherRadarFloatingBar({
+  language,
+  radarData,
+  radarRange,
+  frameIndex,
+  isPlaying,
+  isLoading,
+  isMobileViewport,
+  hasNowcastBarBelow = false,
+  onRangeChange,
+  onFrameChange,
+  onTogglePlay,
+  onCloseLayer,
+}: WeatherRadarFloatingBarProps) {
+  const frames = radarData?.frames ?? [];
+  const currentFrame = frames[frameIndex] ?? frames.at(-1);
+
+  return (
+    <div
+      className={`pointer-events-auto fixed left-1/2 z-30 w-[min(23rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-2xl border border-slate-200/90 bg-white/95 px-3 py-2.5 shadow-xl shadow-slate-900/15 backdrop-blur-xl ${
+        hasNowcastBarBelow
+          ? (isMobileViewport ? 'bottom-[8.75rem]' : 'bottom-[6.5rem]')
+          : (isMobileViewport ? 'bottom-14' : 'bottom-4')
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70">
+            <Radar className="h-3.5 w-3.5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-xs font-bold text-slate-800">
+              {language === 'zh' ? '天氣雷達回波' : 'Weather Radar'}
+            </p>
+            <p className="text-[10px] font-medium text-slate-400">
+              {isLoading && frames.length === 0
+                ? (language === 'zh' ? '載入雷達影像中…' : 'Loading radar frames…')
+                : frames.length === 0
+                  ? (language === 'zh' ? '暫無可用雷達影像' : 'No radar frames available')
+                  : `${currentFrame?.label ?? '--:--'} HKT · ${Number(radarRange)} km`}
+            </p>
+          </div>
+        </div>
+
+        {/* 範圍快捷切換（64 / 128 / 256 km） */}
+        <div className="flex items-center gap-1">
+          <div className="flex rounded-lg bg-slate-100 p-0.5 text-[10px] font-bold">
+            {(['064', '128', '256'] as const).map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => onRangeChange(r)}
+                className={`cursor-pointer rounded-md px-1.5 py-0.5 transition ${
+                  radarRange === r
+                    ? 'bg-white text-emerald-700 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                {Number(r)}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            aria-label={language === 'zh' ? '關閉雷達圖層' : 'Hide radar layer'}
+            onClick={onCloseLayer}
+            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {frames.length > 0 && (
+        <div className="mt-2 flex items-center gap-2.5">
+          <button
+            type="button"
+            aria-label={isPlaying
+              ? (language === 'zh' ? '暫停播放' : 'Pause')
+              : (language === 'zh' ? '播放雷達動畫' : 'Play radar animation')}
+            onClick={onTogglePlay}
+            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs transition hover:bg-emerald-700 active:scale-95"
+          >
+            {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 translate-x-[0.5px]" />}
+          </button>
+          <div className="min-w-0 flex-1">
+            <input
+              type="range"
+              min={0}
+              max={Math.max(0, frames.length - 1)}
+              value={Math.min(frameIndex, Math.max(0, frames.length - 1))}
+              onChange={(event) => onFrameChange(Number(event.target.value))}
+              aria-label={language === 'zh' ? '雷達時間步' : 'Radar time step'}
+              className="h-1.5 w-full cursor-pointer accent-emerald-600"
+            />
+            <div className="mt-0.5 flex justify-between text-[10px] font-semibold tabular-nums text-slate-400">
+              <span>{frames[0]?.label}</span>
+              <span className="text-emerald-700">{currentFrame?.label} HKT</span>
+              <span>{frames.at(-1)?.label}</span>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+

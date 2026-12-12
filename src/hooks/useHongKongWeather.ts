@@ -1,0 +1,341 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  RadarRange,
+  SelectedWeatherFeature,
+  WeatherLayerId,
+  WeatherLayerVisibility,
+  WeatherNowcastResponse,
+  WeatherOverviewResponse,
+  WeatherRadarResponse,
+  WeatherTideResponse,
+} from '@/types/weather';
+
+const OVERVIEW_POLL_MS = 5 * 60 * 1000; // 5 分鐘
+const NOWCAST_POLL_MS = 6 * 60 * 1000; // 6 分鐘（跟隨雷達掃描節奏）
+const RADAR_POLL_MS = 6 * 60 * 1000; // 6 分鐘
+const NOWCAST_PLAY_INTERVAL_MS = 900;
+const RADAR_PLAY_INTERVAL_MS = 700;
+
+export function useHongKongWeather({
+  language,
+  isWeatherPanelOpen,
+}: {
+  language: 'zh' | 'en';
+  isWeatherPanelOpen: boolean;
+}) {
+  const [overview, setOverview] = useState<WeatherOverviewResponse | null>(null);
+  const [isOverviewLoading, setIsOverviewLoading] = useState(false);
+  const [overviewError, setOverviewError] = useState<string | null>(null);
+
+  const [nowcast, setNowcast] = useState<WeatherNowcastResponse | null>(null);
+  const [isNowcastLoading, setIsNowcastLoading] = useState(false);
+  const [nowcastStepIndex, setNowcastStepIndex] = useState(0);
+  const [isNowcastPlaying, setIsNowcastPlaying] = useState(false);
+
+  const [radarRange, setRadarRange] = useState<RadarRange>('064');
+  const [radarOpacity, setRadarOpacity] = useState(0.75);
+  const [radarData, setRadarData] = useState<WeatherRadarResponse | null>(null);
+  const [isRadarLoading, setIsRadarLoading] = useState(false);
+  const [radarFrameIndex, setRadarFrameIndex] = useState(0);
+  const [isRadarPlaying, setIsRadarPlaying] = useState(false);
+
+  const [selectedTideStation, setSelectedTideStation] = useState<string>('QUB');
+  const [tideData, setTideData] = useState<WeatherTideResponse | null>(null);
+  const [isTideLoading, setIsTideLoading] = useState(false);
+
+  const [layers, setLayers] = useState<WeatherLayerVisibility>({
+    temperature: false,
+    rainfall: false,
+    nowcast: false,
+    radar: false,
+    tideStations: false,
+  });
+
+  const [selectedFeature, setSelectedFeature] = useState<SelectedWeatherFeature | null>(null);
+
+  const overviewRetryCountRef = useRef(0);
+  const hasAnyActiveLayer = useMemo(
+    () => Object.values(layers).some(Boolean),
+    [layers],
+  );
+
+  // 抓取天氣總覽（含分區氣溫、雨量、預報、警告、地震、日月）
+  const fetchOverview = useCallback(
+    async (forceRefresh = false) => {
+      setIsOverviewLoading(true);
+      try {
+        const params = new URLSearchParams({ lang: language });
+        if (forceRefresh) {
+          params.set('refresh', '1');
+          params.set('_t', String(Date.now()));
+        }
+        const response = await fetch(`/api/weather/overview?${params.toString()}`, {
+          cache: forceRefresh ? 'no-store' : 'default',
+        });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        const data = (await response.json()) as WeatherOverviewResponse;
+        setOverview(data);
+        setOverviewError(null);
+        overviewRetryCountRef.current = 0;
+      } catch (err) {
+        overviewRetryCountRef.current += 1;
+        setOverviewError(
+          err instanceof Error ? err.message : 'Unable to fetch weather data',
+        );
+      } finally {
+        setIsOverviewLoading(false);
+      }
+    },
+    [language],
+  );
+
+  // 抓取 C 層降雨臨近預報 GeoJSON
+  const fetchNowcast = useCallback(async (forceRefresh = false) => {
+    setIsNowcastLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (forceRefresh) {
+        params.set('refresh', '1');
+        params.set('_t', String(Date.now()));
+      }
+      const url = params.toString() ? `/api/weather/nowcast?${params}` : '/api/weather/nowcast';
+      const response = await fetch(url, {
+        cache: forceRefresh ? 'no-store' : 'default',
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = (await response.json()) as WeatherNowcastResponse;
+      setNowcast(data);
+      setNowcastStepIndex((current) => {
+        if (data.timeSteps.length === 0) return 0;
+        return Math.min(current, data.timeSteps.length - 1);
+      });
+    } catch {
+      // 保留先前快取，不崩潰
+    } finally {
+      setIsNowcastLoading(false);
+    }
+  }, []);
+
+  // 抓取雷達回波 PNG 清單（64km / 128km / 256km）
+  const fetchRadar = useCallback(async (range: RadarRange, forceRefresh = false) => {
+    setIsRadarLoading(true);
+    try {
+      const params = new URLSearchParams({ range });
+      if (forceRefresh) {
+        params.set('refresh', '1');
+        params.set('_t', String(Date.now()));
+      }
+      const response = await fetch(`/api/weather/radar?${params.toString()}`, {
+        cache: forceRefresh ? 'no-store' : 'default',
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = (await response.json()) as WeatherRadarResponse;
+      setRadarData(data);
+      // 預設顯示最新一張雷達圖
+      setRadarFrameIndex(Math.max(0, data.frames.length - 1));
+    } catch {
+      // 保留既有快取
+    } finally {
+      setIsRadarLoading(false);
+    }
+  }, []);
+
+  // 抓取潮汐資料
+  const fetchTide = useCallback(async (stationCode: string, forceRefresh = false) => {
+    setIsTideLoading(true);
+    try {
+      const params = new URLSearchParams({ station: stationCode });
+      if (forceRefresh) {
+        params.set('refresh', '1');
+        params.set('_t', String(Date.now()));
+      }
+      const response = await fetch(`/api/weather/tide?${params.toString()}`, {
+        cache: forceRefresh ? 'no-store' : 'default',
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = (await response.json()) as WeatherTideResponse;
+      setTideData(data);
+    } catch {
+      // 靜默處理，保留既有狀態
+    } finally {
+      setIsTideLoading(false);
+    }
+  }, []);
+
+  // 初始載入總覽（用於 NavRail 警告狀態徽章）與語系切換時重抓
+  useEffect(() => {
+    void fetchOverview(false);
+  }, [fetchOverview]);
+
+  // 僅在面板開啟或有任一天氣圖層啟用時進行背景輪詢（遵守 §9.3）
+  useEffect(() => {
+    if (!isWeatherPanelOpen && !hasAnyActiveLayer) return;
+
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      void fetchOverview(false);
+    }, OVERVIEW_POLL_MS);
+
+    return () => window.clearInterval(timer);
+  }, [fetchOverview, hasAnyActiveLayer, isWeatherPanelOpen]);
+
+  // 開啟面板或啟用 nowcast 圖層時載入降雨臨近預報
+  useEffect(() => {
+    if (!isWeatherPanelOpen && !layers.nowcast) return;
+    if (!nowcast) {
+      void fetchNowcast(false);
+    }
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      void fetchNowcast(false);
+    }, NOWCAST_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [fetchNowcast, isWeatherPanelOpen, layers.nowcast, nowcast]);
+
+  // 開啟面板或啟用 radar 圖層時載入雷達回波，切換範圍時立即重抓
+  useEffect(() => {
+    if (!isWeatherPanelOpen && !layers.radar) return;
+    void fetchRadar(radarRange, false);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      void fetchRadar(radarRange, false);
+    }, RADAR_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [fetchRadar, isWeatherPanelOpen, layers.radar, radarRange]);
+
+  // 預載目前雷達範圍的所有影格，確保動畫切換流暢無閃爍
+  useEffect(() => {
+    if (!layers.radar || !radarData?.frames.length) return;
+    radarData.frames.forEach((frame) => {
+      const img = new window.Image();
+      img.src = frame.imageUrl;
+    });
+  }, [layers.radar, radarData]);
+
+  // 雷達回波時間軸動畫播放
+  useEffect(() => {
+    if (!isRadarPlaying) return;
+    const totalFrames = radarData?.frames.length ?? 0;
+    if (totalFrames <= 1) {
+      setIsRadarPlaying(false);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setRadarFrameIndex((prev) => (prev + 1) % totalFrames);
+    }, RADAR_PLAY_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [isRadarPlaying, radarData?.frames.length]);
+
+  // 關閉 radar 圖層時自動暫停播放
+  useEffect(() => {
+    if (!layers.radar && isRadarPlaying) {
+      setIsRadarPlaying(false);
+    }
+  }, [isRadarPlaying, layers.radar]);
+
+  // 開啟面板時載入所選潮汐站資料
+  useEffect(() => {
+    if (!isWeatherPanelOpen) return;
+    void fetchTide(selectedTideStation);
+  }, [fetchTide, isWeatherPanelOpen, selectedTideStation]);
+
+  // 降雨臨近預報時間軸動畫播放
+  useEffect(() => {
+    if (!isNowcastPlaying) return;
+    const totalSteps = nowcast?.timeSteps.length ?? 0;
+    if (totalSteps <= 1) {
+      setIsNowcastPlaying(false);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setNowcastStepIndex((prev) => (prev + 1) % totalSteps);
+    }, NOWCAST_PLAY_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [isNowcastPlaying, nowcast?.timeSteps.length]);
+
+  // 關閉 nowcast 圖層時自動暫停播放
+  useEffect(() => {
+    if (!layers.nowcast && isNowcastPlaying) {
+      setIsNowcastPlaying(false);
+    }
+  }, [isNowcastPlaying, layers.nowcast]);
+
+  const toggleLayer = useCallback((layerId: WeatherLayerId) => {
+    setLayers((current) => {
+      const nextValue = !current[layerId];
+      // 若關閉目前選取特徵所屬的圖層，一併關閉 Popup
+      if (!nextValue) {
+        setSelectedFeature((prev) => {
+          if (!prev) return null;
+          if (layerId === 'temperature' && prev.layerType === 'temperature') return null;
+          if (layerId === 'rainfall' && prev.layerType === 'rainfall') return null;
+          if (layerId === 'tideStations' && prev.layerType === 'tide') return null;
+          return prev;
+        });
+      }
+      return { ...current, [layerId]: nextValue };
+    });
+  }, []);
+
+  const setLayerVisible = useCallback((layerId: WeatherLayerId, visible: boolean) => {
+    setLayers((current) => (current[layerId] === visible ? current : { ...current, [layerId]: visible }));
+  }, []);
+
+  const refreshAll = useCallback(async () => {
+    await Promise.all([
+      fetchOverview(true),
+      fetchNowcast(true),
+      isWeatherPanelOpen || layers.radar ? fetchRadar(radarRange, true) : Promise.resolve(),
+      isWeatherPanelOpen ? fetchTide(selectedTideStation, true) : Promise.resolve(),
+    ]);
+  }, [fetchNowcast, fetchOverview, fetchRadar, fetchTide, isWeatherPanelOpen, layers.radar, radarRange, selectedTideStation]);
+
+  const activeWarningsCount = useMemo(() => {
+    if (!overview) return 0;
+    return overview.warnings.length + (overview.hsww ? 1 : 0);
+  }, [overview]);
+
+  const activeLayerCount = useMemo(
+    () => Object.values(layers).filter(Boolean).length,
+    [layers],
+  );
+
+  return {
+    overview,
+    isOverviewLoading,
+    overviewError,
+    nowcast,
+    isNowcastLoading,
+    nowcastStepIndex,
+    setNowcastStepIndex,
+    isNowcastPlaying,
+    setIsNowcastPlaying,
+    radarRange,
+    setRadarRange,
+    radarOpacity,
+    setRadarOpacity,
+    radarData,
+    isRadarLoading,
+    radarFrameIndex,
+    setRadarFrameIndex,
+    isRadarPlaying,
+    setIsRadarPlaying,
+    selectedTideStation,
+    setSelectedTideStation,
+    tideData,
+    isTideLoading,
+    layers,
+    toggleLayer,
+    setLayerVisible,
+    selectedFeature,
+    setSelectedFeature,
+    refreshAll,
+    activeWarningsCount,
+    activeLayerCount,
+    hasAnyActiveLayer,
+  };
+}

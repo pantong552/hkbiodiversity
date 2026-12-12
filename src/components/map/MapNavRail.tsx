@@ -2,17 +2,19 @@
 
 import Image from 'next/image';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Compass, Home, MapPin, Route as RouteIcon, User } from 'lucide-react';
+import { ArrowLeft, CloudSun, Compass, Home, MapPin, Route as RouteIcon, User } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useSpeciesPanel } from '@/context/SpeciesPanelContext';
 
-export type MapSidebarPanelId = 'species' | 'waypoints' | 'tracks';
+export type MapSidebarPanelId = 'species' | 'waypoints' | 'tracks' | 'weather';
 
 interface MapNavRailProps {
   activePanel: MapSidebarPanelId | null;
   language: 'zh' | 'en';
   waypointsCount: number;
   tracksCount: number;
+  weatherAlertsCount?: number;
+  weatherActiveLayersCount?: number;
   onTogglePanel: (panel: MapSidebarPanelId) => void;
   onRequestBackHome: () => void;
 }
@@ -22,6 +24,8 @@ export default function MapNavRail({
   language,
   waypointsCount,
   tracksCount,
+  weatherAlertsCount = 0,
+  weatherActiveLayersCount = 0,
   onTogglePanel,
   onRequestBackHome,
 }: MapNavRailProps) {
@@ -34,6 +38,7 @@ export default function MapNavRail({
     shortLabel: string;
     icon: typeof Compass;
     badge?: number;
+    badgeTone?: 'default' | 'alert' | 'sky';
   }[] = [
     {
       id: 'species',
@@ -54,6 +59,22 @@ export default function MapNavRail({
       shortLabel: language === 'zh' ? '軌跡' : 'Tracks',
       icon: RouteIcon,
       badge: tracksCount > 0 ? tracksCount : undefined,
+    },
+    {
+      id: 'weather',
+      label: language === 'zh' ? '即時天氣' : 'Weather',
+      shortLabel: language === 'zh' ? '天氣' : 'Weather',
+      icon: CloudSun,
+      badge: weatherAlertsCount > 0
+        ? weatherAlertsCount
+        : weatherActiveLayersCount > 0
+          ? weatherActiveLayersCount
+          : undefined,
+      badgeTone: weatherAlertsCount > 0
+        ? 'alert'
+        : weatherActiveLayersCount > 0
+          ? 'sky'
+          : 'default',
     },
   ];
 
@@ -123,7 +144,13 @@ export default function MapNavRail({
                   {item.badge !== undefined && (
                     <span
                       className={`absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-black leading-none tabular-nums shadow-sm ring-2 ring-white ${
-                        isActive ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-white'
+                        item.badgeTone === 'alert'
+                          ? 'bg-amber-500 text-white'
+                          : item.badgeTone === 'sky'
+                            ? 'bg-sky-600 text-white'
+                            : isActive
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-slate-800 text-white'
                       }`}
                     >
                       {item.badge > 99 ? '99+' : item.badge}
@@ -227,7 +254,13 @@ export default function MapNavRail({
                 {item.badge !== undefined && (
                   <span
                     className={`absolute right-1 top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-black leading-none tabular-nums shadow-sm ring-2 ring-white ${
-                      isActive ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-white'
+                      item.badgeTone === 'alert'
+                        ? 'bg-amber-500 text-white'
+                        : item.badgeTone === 'sky'
+                          ? 'bg-sky-600 text-white'
+                          : isActive
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-slate-800 text-white'
                     }`}
                   >
                     {item.badge > 99 ? '99+' : item.badge}

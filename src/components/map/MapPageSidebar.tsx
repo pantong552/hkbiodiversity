@@ -208,14 +208,21 @@ export default function MapPageSidebar({
         onSpeciesSelect={handleSpeciesSelect}
         isMapSidebarCollapsed={sidebarView === 'results' || isDesktopCollapsed}
       />
-      {sidebarView === 'results' && isOpen && (
-        <button
-          type="button"
-          onClick={() => onPanelOpenChange(false)}
-          aria-label={language === 'zh' ? '關閉搜尋結果' : 'Close search results'}
-          className="fixed top-0 bottom-12 left-0 right-0 z-[100] bg-slate-900/35 backdrop-blur-sm min-[1101px]:hidden"
-        />
-      )}
+      <AnimatePresence>
+        {sidebarView === 'results' && isOpen && (
+          <motion.button
+            key="search-results-backdrop"
+            type="button"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.28, ease: 'easeInOut' }}
+            onClick={() => onPanelOpenChange(false)}
+            aria-label={language === 'zh' ? '關閉搜尋結果' : 'Close search results'}
+            className="fixed top-0 bottom-12 left-0 right-0 z-[100] bg-slate-900/35 backdrop-blur-sm min-[1101px]:hidden"
+          />
+        )}
+      </AnimatePresence>
       <AnimatePresence initial={false} mode="wait">
         {sidebarView === 'results' && (
           <motion.aside

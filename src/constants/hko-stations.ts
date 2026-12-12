@@ -1,0 +1,384 @@
+// 香港天文台站點主檔、天氣圖示對應、警告級別與固定物理色階
+// 依據 hko-public-api-gis-guide.md §8、§3.1、§9.4 設計
+
+export interface HkoStationRecord {
+  stationKey: string;
+  family: 'temp' | 'rain' | 'tide';
+  code: string;
+  nameEn: string;
+  nameTc: string;
+  aliases: string[];
+  lon: number;
+  lat: number;
+  district?: string;
+  coordQuality: 'verified' | 'approx';
+}
+
+/**
+ * 香港天文台自動氣象站主檔（溫度 / 分區天氣 rhrread）
+ * 主鍵格式：hko:temp:{code}
+ */
+export const HKO_TEMP_STATIONS: HkoStationRecord[] = [
+  { stationKey: 'hko:temp:HKO', family: 'temp', code: 'HKO', nameEn: 'Hong Kong Observatory', nameTc: '香港天文台', aliases: ['Hong Kong Observatory', '香港天文台'], lon: 114.1742, lat: 22.3019, district: '油尖旺', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:KP', family: 'temp', code: 'KP', nameEn: "King's Park", nameTc: '京士柏', aliases: ["King's Park", '京士柏'], lon: 114.1728, lat: 22.3119, district: '油尖旺', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:HKS', family: 'temp', code: 'HKS', nameEn: 'Wong Chuk Hang', nameTc: '黃竹坑', aliases: ['Wong Chuk Hang', '黃竹坑'], lon: 114.1736, lat: 22.2478, district: '南區', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:TKL', family: 'temp', code: 'TKL', nameEn: 'Ta Kwu Ling', nameTc: '打鼓嶺', aliases: ['Ta Kwu Ling', '打鼓嶺'], lon: 114.1567, lat: 22.5286, district: '北區', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:LFS', family: 'temp', code: 'LFS', nameEn: 'Lau Fau Shan', nameTc: '流浮山', aliases: ['Lau Fau Shan', '流浮山'], lon: 113.9836, lat: 22.4689, district: '元朗', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:TPO', family: 'temp', code: 'TPO', nameEn: 'Tai Po', nameTc: '大埔', aliases: ['Tai Po', '大埔'], lon: 114.1789, lat: 22.4461, district: '大埔', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:SHA', family: 'temp', code: 'SHA', nameEn: 'Sha Tin', nameTc: '沙田', aliases: ['Sha Tin', '沙田'], lon: 114.2100, lat: 22.4025, district: '沙田', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:TU1', family: 'temp', code: 'TU1', nameEn: 'Tuen Mun', nameTc: '屯門', aliases: ['Tuen Mun', 'Tuen Mun Children and Juvenile Home', '屯門', '屯門兒童及青少年院'], lon: 113.9642, lat: 22.3858, district: '屯門', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:JKB', family: 'temp', code: 'JKB', nameEn: 'Tseung Kwan O', nameTc: '將軍澳', aliases: ['Tseung Kwan O', '將軍澳'], lon: 114.2556, lat: 22.3158, district: '西貢', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:SKG', family: 'temp', code: 'SKG', nameEn: 'Sai Kung', nameTc: '西貢', aliases: ['Sai Kung', '西貢'], lon: 114.2744, lat: 22.3756, district: '西貢', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:CCH', family: 'temp', code: 'CCH', nameEn: 'Cheung Chau', nameTc: '長洲', aliases: ['Cheung Chau', '長洲'], lon: 114.0267, lat: 22.2011, district: '離島', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:HKA', family: 'temp', code: 'HKA', nameEn: 'Chek Lap Kok', nameTc: '赤鱲角', aliases: ['Chek Lap Kok', 'Hong Kong International Airport', '赤鱲角', '香港國際機場'], lon: 113.9219, lat: 22.3094, district: '離島', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:TY1', family: 'temp', code: 'TY1', nameEn: 'Tsing Yi', nameTc: '青衣', aliases: ['Tsing Yi', 'New Tsing Yi Station', '青衣', '新青衣站'], lon: 114.1100, lat: 22.3442, district: '葵青', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:SEK', family: 'temp', code: 'SEK', nameEn: 'Shek Kong', nameTc: '石崗', aliases: ['Shek Kong', '石崗'], lon: 114.0847, lat: 22.4361, district: '元朗', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:TWN', family: 'temp', code: 'TWN', nameEn: 'Tsuen Wan Ho Koon', nameTc: '荃灣可觀', aliases: ['Tsuen Wan Ho Koon', 'Tsuen Wan', '荃灣可觀', '荃灣'], lon: 114.1078, lat: 22.3836, district: '荃灣', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:TW', family: 'temp', code: 'TW', nameEn: 'Tsuen Wan Shing Mun Valley', nameTc: '荃灣城門谷', aliases: ['Tsuen Wan Shing Mun Valley', '荃灣城門谷'], lon: 114.1267, lat: 22.3756, district: '荃灣', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:HKP', family: 'temp', code: 'HKP', nameEn: 'Hong Kong Park', nameTc: '香港公園', aliases: ['Hong Kong Park', '香港公園'], lon: 114.1622, lat: 22.2783, district: '中西區', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:SKW', family: 'temp', code: 'SKW', nameEn: 'Shau Kei Wan', nameTc: '筲箕灣', aliases: ['Shau Kei Wan', '筲箕灣'], lon: 114.2361, lat: 22.2817, district: '東區', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:KLT', family: 'temp', code: 'KLT', nameEn: 'Kowloon City', nameTc: '九龍城', aliases: ['Kowloon City', '九龍城'], lon: 114.1847, lat: 22.3350, district: '九龍城', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:HPV', family: 'temp', code: 'HPV', nameEn: 'Happy Valley', nameTc: '跑馬地', aliases: ['Happy Valley', '跑馬地'], lon: 114.1836, lat: 22.2706, district: '灣仔', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:WTS', family: 'temp', code: 'WTS', nameEn: 'Wong Tai Sin', nameTc: '黃大仙', aliases: ['Wong Tai Sin', '黃大仙'], lon: 114.2053, lat: 22.3394, district: '黃大仙', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:STY', family: 'temp', code: 'STY', nameEn: 'Stanley', nameTc: '赤柱', aliases: ['Stanley', '赤柱'], lon: 114.2186, lat: 22.2142, district: '南區', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:KTG', family: 'temp', code: 'KTG', nameEn: 'Kwun Tong', nameTc: '觀塘', aliases: ['Kwun Tong', '觀塘'], lon: 114.2247, lat: 22.3186, district: '觀塘', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:SSP', family: 'temp', code: 'SSP', nameEn: 'Sham Shui Po', nameTc: '深水埗', aliases: ['Sham Shui Po', '深水埗'], lon: 114.1369, lat: 22.3358, district: '深水埗', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:SE1', family: 'temp', code: 'SE1', nameEn: 'Kai Tak Runway Park', nameTc: '啟德跑道公園', aliases: ['Kai Tak Runway Park', '啟德跑道公園'], lon: 114.2169, lat: 22.3097, district: '九龍城', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:YLP', family: 'temp', code: 'YLP', nameEn: 'Yuen Long Park', nameTc: '元朗公園', aliases: ['Yuen Long Park', '元朗公園'], lon: 114.0183, lat: 22.4408, district: '元朗', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:PLC', family: 'temp', code: 'PLC', nameEn: 'Tai Mei Tuk', nameTc: '大美督', aliases: ['Tai Mei Tuk', '大美督'], lon: 114.2375, lat: 22.4753, district: '大埔', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:WLP', family: 'temp', code: 'WLP', nameEn: 'Wetland Park', nameTc: '濕地公園', aliases: ['Wetland Park', '濕地公園'], lon: 114.0089, lat: 22.4667, district: '元朗', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:VP1', family: 'temp', code: 'VP1', nameEn: 'The Peak', nameTc: '山頂', aliases: ['The Peak', '山頂'], lon: 114.1550, lat: 22.2642, district: '中西區', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:TMS', family: 'temp', code: 'TMS', nameEn: 'Tai Mo Shan', nameTc: '大帽山', aliases: ['Tai Mo Shan', '大帽山'], lon: 114.1244, lat: 22.4106, district: '荃灣', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:NGP', family: 'temp', code: 'NGP', nameEn: 'Ngong Ping', nameTc: '昂坪', aliases: ['Ngong Ping', '昂坪'], lon: 113.9128, lat: 22.2586, district: '離島', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:TC', family: 'temp', code: 'TC', nameEn: "Tate's Cairn", nameTc: '大老山', aliases: ["Tate's Cairn", '大老山'], lon: 114.2178, lat: 22.3578, district: '沙田', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:WGL', family: 'temp', code: 'WGL', nameEn: 'Waglan Island', nameTc: '橫瀾島', aliases: ['Waglan Island', '橫瀾島'], lon: 114.3033, lat: 22.1822, district: '離島', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:PEN', family: 'temp', code: 'PEN', nameEn: 'Peng Chau', nameTc: '坪洲', aliases: ['Peng Chau', '坪洲'], lon: 114.0433, lat: 22.2911, district: '離島', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:CWB', family: 'temp', code: 'CWB', nameEn: 'Clear Water Bay', nameTc: '清水灣', aliases: ['Clear Water Bay', '清水灣'], lon: 114.2989, lat: 22.2889, district: '西貢', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:KSC', family: 'temp', code: 'KSC', nameEn: 'Kau Sai Chau', nameTc: '滘西洲', aliases: ['Kau Sai Chau', '滘西洲'], lon: 114.3125, lat: 22.3703, district: '西貢', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:SSH', family: 'temp', code: 'SSH', nameEn: 'Sheung Shui', nameTc: '上水', aliases: ['Sheung Shui', '上水'], lon: 114.1292, lat: 22.5019, district: '北區', coordQuality: 'verified' },
+  { stationKey: 'hko:temp:TYW', family: 'temp', code: 'TYW', nameEn: 'Pak Tam Chung', nameTc: '北潭涌', aliases: ['Pak Tam Chung', '北潭涌'], lon: 114.3231, lat: 22.4028, district: '西貢', coordQuality: 'verified' },
+];
+
+/**
+ * 14 個香港天文台潮汐站主檔（HHOT / HLT）
+ * 主鍵格式：hko:tide:{code}
+ */
+export const HKO_TIDE_STATIONS: HkoStationRecord[] = [
+  { stationKey: 'hko:tide:QUB', family: 'tide', code: 'QUB', nameEn: 'Quarry Bay', nameTc: '鰂魚涌', aliases: ['Quarry Bay', '鰂魚涌'], lon: 114.2133, lat: 22.2911, district: '東區', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:CCH', family: 'tide', code: 'CCH', nameEn: 'Cheung Chau', nameTc: '長洲', aliases: ['Cheung Chau', '長洲'], lon: 114.0278, lat: 22.2094, district: '離島', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:CLK', family: 'tide', code: 'CLK', nameEn: 'Chek Lap Kok', nameTc: '赤鱲角', aliases: ['Chek Lap Kok', '赤鱲角'], lon: 113.9422, lat: 22.3094, district: '離島', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:TPK', family: 'tide', code: 'TPK', nameEn: 'Tai Po Kau', nameTc: '大埔滘', aliases: ['Tai Po Kau', '大埔滘'], lon: 114.1844, lat: 22.4425, district: '大埔', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:TBT', family: 'tide', code: 'TBT', nameEn: 'Tsim Bei Tsui', nameTc: '尖鼻咀', aliases: ['Tsim Bei Tsui', '尖鼻咀'], lon: 114.0144, lat: 22.4869, district: '元朗', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:TAO', family: 'tide', code: 'TAO', nameEn: 'Tai O', nameTc: '大澳', aliases: ['Tai O', '大澳'], lon: 113.8606, lat: 22.2550, district: '離島', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:SPW', family: 'tide', code: 'SPW', nameEn: 'Shek Pik', nameTc: '石壁', aliases: ['Shek Pik', '石壁'], lon: 113.8944, lat: 22.2203, district: '離島', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:WAG', family: 'tide', code: 'WAG', nameEn: 'Waglan Island', nameTc: '橫瀾島', aliases: ['Waglan Island', '橫瀾島'], lon: 114.3033, lat: 22.1822, district: '離島', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:TMW', family: 'tide', code: 'TMW', nameEn: 'Tai Miu Wan', nameTc: '大廟灣', aliases: ['Tai Miu Wan', '大廟灣'], lon: 114.2894, lat: 22.2678, district: '西貢', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:CMW', family: 'tide', code: 'CMW', nameEn: 'Chi Ma Wan', nameTc: '芝麻灣', aliases: ['Chi Ma Wan', '芝麻灣'], lon: 114.0056, lat: 22.2383, district: '離島', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:KCT', family: 'tide', code: 'KCT', nameEn: 'Kwai Chung', nameTc: '葵涌', aliases: ['Kwai Chung', '葵涌'], lon: 114.1156, lat: 22.3458, district: '葵青', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:KLW', family: 'tide', code: 'KLW', nameEn: 'Ko Lau Wan', nameTc: '高流灣', aliases: ['Ko Lau Wan', '高流灣'], lon: 114.3608, lat: 22.4606, district: '大埔', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:LOP', family: 'tide', code: 'LOP', nameEn: 'Lok On Pai', nameTc: '樂安排', aliases: ['Lok On Pai', '樂安排'], lon: 113.9986, lat: 22.3653, district: '屯門', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:MWC', family: 'tide', code: 'MWC', nameEn: 'Ma Wan', nameTc: '馬灣', aliases: ['Ma Wan', '馬灣'], lon: 114.0606, lat: 22.3500, district: '荃灣', coordQuality: 'verified' },
+];
+
+/**
+ * 常用自動雨量站座標對照（供 hourlyRainfall.php 站點 join 使用）
+ * 部分站點為分區代表座標，標記 coordQuality = 'approx'
+ */
+export const HKO_RAIN_STATION_COORDS: Record<
+  string,
+  { lon: number; lat: number; nameTc?: string; coordQuality: 'verified' | 'approx' }
+> = {
+  // 常見雨量站名稱／地區關鍵字（英文小寫正規化）
+  'hong kong observatory': { lon: 114.1742, lat: 22.3019, coordQuality: 'verified' },
+  "king's park": { lon: 114.1728, lat: 22.3119, coordQuality: 'verified' },
+  'wong chuk hang': { lon: 114.1736, lat: 22.2478, coordQuality: 'verified' },
+  'ta kwu ling': { lon: 114.1567, lat: 22.5286, coordQuality: 'verified' },
+  'lau fau shan': { lon: 113.9836, lat: 22.4689, coordQuality: 'verified' },
+  'tai po': { lon: 114.1789, lat: 22.4461, coordQuality: 'verified' },
+  'tai po kau': { lon: 114.1844, lat: 22.4425, coordQuality: 'verified' },
+  'sha tin': { lon: 114.2100, lat: 22.4025, coordQuality: 'verified' },
+  'tuen mun': { lon: 113.9642, lat: 22.3858, coordQuality: 'verified' },
+  'tseung kwan o': { lon: 114.2556, lat: 22.3158, coordQuality: 'verified' },
+  'sai kung': { lon: 114.2744, lat: 22.3756, coordQuality: 'verified' },
+  'cheung chau': { lon: 114.0267, lat: 22.2011, coordQuality: 'verified' },
+  'chek lap kok': { lon: 113.9219, lat: 22.3094, coordQuality: 'verified' },
+  'tsing yi': { lon: 114.1100, lat: 22.3442, coordQuality: 'verified' },
+  'shek kong': { lon: 114.0847, lat: 22.4361, coordQuality: 'verified' },
+  'tsuen wan': { lon: 114.1170, lat: 22.3756, coordQuality: 'approx' },
+  'hong kong park': { lon: 114.1622, lat: 22.2783, coordQuality: 'verified' },
+  'shau kei wan': { lon: 114.2361, lat: 22.2817, coordQuality: 'verified' },
+  'kowloon city': { lon: 114.1847, lat: 22.3350, coordQuality: 'verified' },
+  'happy valley': { lon: 114.1836, lat: 22.2706, coordQuality: 'verified' },
+  'wong tai sin': { lon: 114.2053, lat: 22.3394, coordQuality: 'verified' },
+  'stanley': { lon: 114.2186, lat: 22.2142, coordQuality: 'verified' },
+  'kwun tong': { lon: 114.2247, lat: 22.3186, coordQuality: 'verified' },
+  'sham shui po': { lon: 114.1369, lat: 22.3358, coordQuality: 'verified' },
+  'kai tak': { lon: 114.2169, lat: 22.3097, coordQuality: 'approx' },
+  'yuen long': { lon: 114.0222, lat: 22.4445, coordQuality: 'approx' },
+  'tai mei tuk': { lon: 114.2375, lat: 22.4753, coordQuality: 'verified' },
+  'wetland park': { lon: 114.0089, lat: 22.4667, coordQuality: 'verified' },
+  'the peak': { lon: 114.1550, lat: 22.2642, coordQuality: 'verified' },
+  'tai mo shan': { lon: 114.1244, lat: 22.4106, coordQuality: 'verified' },
+  'ngong ping': { lon: 113.9128, lat: 22.2586, coordQuality: 'verified' },
+  "tate's cairn": { lon: 114.2178, lat: 22.3578, coordQuality: 'verified' },
+  'waglan island': { lon: 114.3033, lat: 22.1822, coordQuality: 'verified' },
+  'peng chau': { lon: 114.0433, lat: 22.2911, coordQuality: 'verified' },
+  'clear water bay': { lon: 114.2989, lat: 22.2889, coordQuality: 'verified' },
+  'kau sai chau': { lon: 114.3125, lat: 22.3703, coordQuality: 'verified' },
+  'sheung shui': { lon: 114.1292, lat: 22.5019, coordQuality: 'verified' },
+  'pak tam chung': { lon: 114.3231, lat: 22.4028, coordQuality: 'verified' },
+  'central': { lon: 114.1588, lat: 22.2819, coordQuality: 'approx' },
+  'central & western': { lon: 114.1450, lat: 22.2820, coordQuality: 'approx' },
+  'wan chai': { lon: 114.1745, lat: 22.2775, coordQuality: 'approx' },
+  'eastern': { lon: 114.2250, lat: 22.2800, coordQuality: 'approx' },
+  'southern': { lon: 114.1850, lat: 22.2380, coordQuality: 'approx' },
+  'yau tsim mong': { lon: 114.1700, lat: 22.3130, coordQuality: 'approx' },
+  'kwai tsing': { lon: 114.1260, lat: 22.3540, coordQuality: 'approx' },
+  'north': { lon: 114.1480, lat: 22.5050, coordQuality: 'approx' },
+  'islands': { lon: 113.9450, lat: 22.2610, coordQuality: 'approx' },
+  'tai o': { lon: 113.8606, lat: 22.2550, coordQuality: 'verified' },
+  'shek pik': { lon: 113.8944, lat: 22.2203, coordQuality: 'verified' },
+  'fanling': { lon: 114.1390, lat: 22.4920, coordQuality: 'approx' },
+  'sha tau kok': { lon: 114.2225, lat: 22.5464, coordQuality: 'approx' },
+  'ma on shan': { lon: 114.2330, lat: 22.4240, coordQuality: 'approx' },
+  'tin shui wai': { lon: 114.0020, lat: 22.4600, coordQuality: 'approx' },
+  'tung chung': { lon: 113.9410, lat: 22.2890, coordQuality: 'approx' },
+  'mui wo': { lon: 113.9990, lat: 22.2640, coordQuality: 'approx' },
+  'lamma': { lon: 114.1150, lat: 22.2080, coordQuality: 'approx' },
+  'chai wan': { lon: 114.2370, lat: 22.2640, coordQuality: 'approx' },
+  'aberdeen': { lon: 114.1550, lat: 22.2480, coordQuality: 'approx' },
+  'pok fu lam': { lon: 114.1350, lat: 22.2660, coordQuality: 'approx' },
+  'mid-levels': { lon: 114.1500, lat: 22.2750, coordQuality: 'approx' },
+  'causeway bay': { lon: 114.1850, lat: 22.2800, coordQuality: 'approx' },
+  'north point': { lon: 114.2000, lat: 22.2910, coordQuality: 'approx' },
+  'quarry bay': { lon: 114.2133, lat: 22.2911, coordQuality: 'verified' },
+  'jordans valley': { lon: 114.2210, lat: 22.3310, coordQuality: 'approx' },
+  'kowloon tong': { lon: 114.1780, lat: 22.3370, coordQuality: 'approx' },
+  'tsim sha tsui': { lon: 114.1722, lat: 22.2988, coordQuality: 'approx' },
+  'mong kok': { lon: 114.1694, lat: 22.3193, coordQuality: 'approx' },
+  'cheung sha wan': { lon: 114.1550, lat: 22.3360, coordQuality: 'approx' },
+  'kwai chung': { lon: 114.1290, lat: 22.3620, coordQuality: 'approx' },
+  'tai wai': { lon: 114.1780, lat: 22.3730, coordQuality: 'approx' },
+  'fo tan': { lon: 114.1980, lat: 22.3960, coordQuality: 'approx' },
+  'tap mun': { lon: 114.3610, lat: 22.4720, coordQuality: 'approx' },
+  'kat o': { lon: 114.2960, lat: 22.5480, coordQuality: 'approx' },
+  'plover cove': { lon: 114.2520, lat: 22.4680, coordQuality: 'approx' },
+  'high island': { lon: 114.3550, lat: 22.3750, coordQuality: 'approx' },
+  'lam tsuen': { lon: 114.1420, lat: 22.4560, coordQuality: 'approx' },
+  'pat heung': { lon: 114.0780, lat: 22.4310, coordQuality: 'approx' },
+  'kam tin': { lon: 114.0640, lat: 22.4400, coordQuality: 'approx' },
+  'san tin': { lon: 114.0750, lat: 22.5010, coordQuality: 'approx' },
+  'tai lam': { lon: 114.0280, lat: 22.3840, coordQuality: 'approx' },
+  'so kwun wat': { lon: 113.9970, lat: 22.3760, coordQuality: 'approx' },
+  'castle peak': { lon: 113.9530, lat: 22.3880, coordQuality: 'approx' },
+};
+
+/**
+ * 依站名比對溫度站主檔
+ */
+export function matchTempStation(placeEn: string): HkoStationRecord | null {
+  const normalized = placeEn.trim().toLowerCase();
+  for (const station of HKO_TEMP_STATIONS) {
+    if (
+      station.nameEn.toLowerCase() === normalized
+      || station.aliases.some((alias) => alias.toLowerCase() === normalized)
+    ) {
+      return station;
+    }
+  }
+  return null;
+}
+
+/**
+ * 依自動雨量站英文名稱比對座標（先精確比對，再比對關鍵地區詞）
+ */
+export function matchRainStationCoords(
+  stationNameEn: string,
+): { lon: number; lat: number; coordQuality: 'verified' | 'approx' } | null {
+  const normalized = stationNameEn.trim().toLowerCase();
+  if (HKO_RAIN_STATION_COORDS[normalized]) {
+    return HKO_RAIN_STATION_COORDS[normalized];
+  }
+  // 去掉括號後再比對
+  const stripped = normalized.replace(/\s*\([^)]*\)\s*/g, ' ').trim();
+  if (HKO_RAIN_STATION_COORDS[stripped]) {
+    return HKO_RAIN_STATION_COORDS[stripped];
+  }
+  // 依關鍵詞長度由長到短比對，避免短詞誤中
+  const keys = Object.keys(HKO_RAIN_STATION_COORDS).sort((a, b) => b.length - a.length);
+  for (const key of keys) {
+    if (normalized.includes(key)) {
+      return {
+        lon: HKO_RAIN_STATION_COORDS[key].lon,
+        lat: HKO_RAIN_STATION_COORDS[key].lat,
+        coordQuality: 'approx',
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * 固定物理溫度色階（°C）— 依據指南 §9.4 不動態拉伸
+ */
+export const TEMPERATURE_COLOR_STOPS: { min: number; label: string; color: string }[] = [
+  { min: -Infinity, label: '≤12°C', color: '#2563EB' },
+  { min: 12, label: '12–16°C', color: '#0EA5E9' },
+  { min: 16, label: '16–20°C', color: '#10B981' },
+  { min: 20, label: '20–24°C', color: '#84CC16' },
+  { min: 24, label: '24–28°C', color: '#F59E0B' },
+  { min: 28, label: '28–32°C', color: '#F97316' },
+  { min: 32, label: '≥32°C', color: '#EF4444' },
+];
+
+export function getTemperatureColor(tempC: number | null): string {
+  if (tempC === null || !Number.isFinite(tempC)) return '#94A3B8';
+  if (tempC < 12) return '#2563EB';
+  if (tempC < 16) return '#0EA5E9';
+  if (tempC < 20) return '#10B981';
+  if (tempC < 24) return '#84CC16';
+  if (tempC < 28) return '#F59E0B';
+  if (tempC < 32) return '#F97316';
+  return '#EF4444';
+}
+
+/**
+ * 固定物理雨量色階（mm/hr）— 依據指南 §9.4
+ */
+export const RAINFALL_COLOR_STOPS: { label: string; color: string }[] = [
+  { label: '0 mm', color: '#94A3B8' },
+  { label: '0.5–5', color: '#38BDF8' },
+  { label: '5–15', color: '#0284C7' },
+  { label: '15–30', color: '#FACC15' },
+  { label: '30–50', color: '#F97316' },
+  { label: '50–70', color: '#EF4444' },
+  { label: '≥70', color: '#9333EA' },
+];
+
+export function getRainfallColor(mm: number | null): string {
+  if (mm === null || !Number.isFinite(mm)) return '#CBD5E1';
+  if (mm <= 0) return '#94A3B8';
+  if (mm < 5) return '#38BDF8';
+  if (mm < 15) return '#0284C7';
+  if (mm < 30) return '#FACC15';
+  if (mm < 50) return '#F97316';
+  if (mm < 70) return '#EF4444';
+  return '#9333EA';
+}
+
+/**
+ * ARWF 臨近預報分級色階（注意：level 是分級代碼，非 mm 數值）
+ */
+export const NOWCAST_LEVEL_STOPS: { level: number; zh: string; en: string; color: string }[] = [
+  { level: 1, zh: '1 級（微雨／小雨）', en: 'Level 1 (Light)', color: '#38BDF8' },
+  { level: 2, zh: '2 級（中雨）', en: 'Level 2 (Moderate)', color: '#2563EB' },
+  { level: 3, zh: '3 級（大雨）', en: 'Level 3 (Heavy)', color: '#7C3AED' },
+];
+
+/**
+ * 紫外線指數色階
+ */
+export function getUvLevelMeta(uv: number): { zh: string; en: string; color: string; bgClass: string } {
+  if (uv <= 2) return { zh: '低', en: 'Low', color: '#10B981', bgClass: 'bg-emerald-500' };
+  if (uv <= 5) return { zh: '中', en: 'Moderate', color: '#F59E0B', bgClass: 'bg-amber-400' };
+  if (uv <= 7) return { zh: '高', en: 'High', color: '#F97316', bgClass: 'bg-orange-500' };
+  if (uv <= 10) return { zh: '甚高', en: 'Very High', color: '#EF4444', bgClass: 'bg-red-500' };
+  return { zh: '極高', en: 'Extreme', color: '#9333EA', bgClass: 'bg-purple-600' };
+}
+
+/**
+ * 天文台天氣圖示代號（50–93）對應語意與視覺分類
+ * 嚴格對照官方圖示表，不以數值大小推測
+ */
+export type WeatherIconCategory =
+  | 'sunny'
+  | 'partly-cloudy'
+  | 'cloudy'
+  | 'rain'
+  | 'heavy-rain'
+  | 'thunder'
+  | 'windy'
+  | 'fog'
+  | 'hot'
+  | 'cold'
+  | 'night-clear'
+  | 'night-cloudy';
+
+export function getHkoWeatherIconInfo(code: number | null | undefined): {
+  category: WeatherIconCategory;
+  zh: string;
+  en: string;
+} {
+  switch (code) {
+    case 50:
+      return { category: 'sunny', zh: '陽光充沛', en: 'Sunny' };
+    case 51:
+      return { category: 'partly-cloudy', zh: '間有陽光', en: 'Sunny Periods' };
+    case 52:
+      return { category: 'partly-cloudy', zh: '短暫陽光', en: 'Sunny Intervals' };
+    case 53:
+      return { category: 'rain', zh: '間有陽光幾陣驟雨', en: 'Sunny Periods with A Few Showers' };
+    case 54:
+      return { category: 'rain', zh: '短暫陽光有驟雨', en: 'Sunny Intervals with Showers' };
+    case 60:
+      return { category: 'cloudy', zh: '多雲', en: 'Cloudy' };
+    case 61:
+      return { category: 'cloudy', zh: '密雲', en: 'Overcast' };
+    case 62:
+      return { category: 'rain', zh: '微雨', en: 'Light Rain' };
+    case 63:
+      return { category: 'rain', zh: '雨', en: 'Rain' };
+    case 64:
+      return { category: 'heavy-rain', zh: '大雨', en: 'Heavy Rain' };
+    case 65:
+      return { category: 'thunder', zh: '雷暴', en: 'Thunderstorms' };
+    case 70:
+    case 71:
+    case 72:
+    case 73:
+    case 74:
+    case 75:
+      return { category: 'night-clear', zh: '天色良好', en: 'Fine (Night)' };
+    case 76:
+      return { category: 'night-cloudy', zh: '大致多雲', en: 'Mainly Cloudy (Night)' };
+    case 77:
+      return { category: 'night-clear', zh: '天色大致良好', en: 'Mainly Fine (Night)' };
+    case 80:
+      return { category: 'windy', zh: '大風', en: 'Windy' };
+    case 81:
+      return { category: 'sunny', zh: '乾燥', en: 'Dry' };
+    case 82:
+      return { category: 'cloudy', zh: '潮濕', en: 'Humid' };
+    case 83:
+      return { category: 'fog', zh: '霧', en: 'Fog' };
+    case 84:
+      return { category: 'fog', zh: '薄霧', en: 'Mist' };
+    case 85:
+      return { category: 'fog', zh: '煙霞', en: 'Haze' };
+    case 90:
+      return { category: 'hot', zh: '熱', en: 'Hot' };
+    case 91:
+      return { category: 'hot', zh: '暖', en: 'Warm' };
+    case 92:
+      return { category: 'cold', zh: '涼', en: 'Cool' };
+    case 93:
+      return { category: 'cold', zh: '冷', en: 'Cold' };
+    default:
+      return { category: 'partly-cloudy', zh: '多雲', en: 'Partly Cloudy' };
+  }
+}
+
+/**
+ * 判斷天氣警告嚴重程度，用於視覺分級配色
+ */
+export function getWarningSeverity(
+  code: string,
+  subtype?: string,
+): 'info' | 'advisory' | 'warning' | 'severe' | 'extreme' {
+  const key = (subtype || code).toUpperCase();
+  if (key === 'WRAINB' || key === 'TC9' || key === 'TC10' || key === 'WTMW') return 'extreme';
+  if (key === 'WRAINR' || key.startsWith('TC8') || key === 'WFIRER' || key === 'WL') return 'severe';
+  if (key === 'WRAINA' || key === 'TC3' || key === 'WFIREY' || key === 'WFNTSA' || key === 'WTS' || key === 'WTCPRE8') return 'warning';
+  if (key === 'WHOT' || key === 'WCOLD' || key === 'TC1' || key === 'WMSGNL' || key === 'WFROST') return 'advisory';
+  return 'info';
+}
