@@ -67,6 +67,8 @@ export function useHongKongWeather({
   const overviewRetryCountRef = useRef(0);
   const pendingRadarAutoPlayRef = useRef(false);
   const prevRadarLayerEnabledRef = useRef(false);
+  const pendingNowcastAutoPlayRef = useRef(false);
+  const prevNowcastLayerEnabledRef = useRef(false);
   const hasAnyActiveLayer = useMemo(
     () => Object.values(layers).some(Boolean),
     [layers],
@@ -120,10 +122,16 @@ export function useHongKongWeather({
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = (await response.json()) as WeatherNowcastResponse;
       setNowcast(data);
-      setNowcastStepIndex((current) => {
-        if (data.timeSteps.length === 0) return 0;
-        return Math.min(current, data.timeSteps.length - 1);
-      });
+      if (pendingNowcastAutoPlayRef.current && data.timeSteps.length > 1) {
+        pendingNowcastAutoPlayRef.current = false;
+        setNowcastStepIndex(0);
+        setIsNowcastPlaying(true);
+      } else {
+        setNowcastStepIndex((current) => {
+          if (data.timeSteps.length === 0) return 0;
+          return Math.min(current, data.timeSteps.length - 1);
+        });
+      }
     } catch {
       // 保留先前快取，不崩潰
     } finally {
@@ -354,12 +362,29 @@ export function useHongKongWeather({
     return () => window.clearInterval(timer);
   }, [isNowcastPlaying, nowcast?.timeSteps.length]);
 
-  // 關閉 nowcast 圖層時自動暫停播放
+  // 啟用 nowcast 圖層時自動由第 0 步開始播放；關閉時自動暫停
   useEffect(() => {
-    if (!layers.nowcast && isNowcastPlaying) {
-      setIsNowcastPlaying(false);
+    const wasEnabled = prevNowcastLayerEnabledRef.current;
+    prevNowcastLayerEnabledRef.current = layers.nowcast;
+
+    if (!wasEnabled && layers.nowcast) {
+      if ((nowcast?.timeSteps.length ?? 0) > 1) {
+        pendingNowcastAutoPlayRef.current = false;
+        setNowcastStepIndex(0);
+        setIsNowcastPlaying(true);
+      } else {
+        pendingNowcastAutoPlayRef.current = true;
+      }
+      return;
     }
-  }, [isNowcastPlaying, layers.nowcast]);
+
+    if (!layers.nowcast) {
+      pendingNowcastAutoPlayRef.current = false;
+      if (isNowcastPlaying) {
+        setIsNowcastPlaying(false);
+      }
+    }
+  }, [isNowcastPlaying, layers.nowcast, nowcast?.timeSteps.length]);
 
   const toggleLayer = useCallback((layerId: WeatherLayerId) => {
     setLayers((current) => {

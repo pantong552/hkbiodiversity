@@ -1581,15 +1581,15 @@ export default function WeatherSidebarPanel({
                       <p className="truncate text-xs font-black text-slate-900">
                         {language === 'zh' ? '降雨臨近預報（未來 2 小時）' : '2-Hour Rainfall Nowcast'}
                       </p>
-                      <p className="text-[10px] font-medium text-slate-500">
-                        {isNowcastLoading
-                          ? (language === 'zh' ? '載入預報格網中…' : 'Loading nowcast…')
-                          : nowcast?.metadata.stale
-                            ? (language === 'zh' ? '來源暫不可用／快取模式' : 'Source unavailable / stale')
-                            : nowcast && nowcast.timeSteps.length > 0
-                              ? `${nowcast.timeSteps.length} ${language === 'zh' ? '個時間步（ARWF 分級）' : 'steps (ARWF levels)'}`
+                      {(isNowcastLoading || nowcast?.metadata.stale || (nowcast && nowcast.timeSteps.length === 0)) && (
+                        <p className="text-[10px] font-medium text-slate-500">
+                          {isNowcastLoading
+                            ? (language === 'zh' ? '載入預報格網中…' : 'Loading nowcast…')
+                            : nowcast?.metadata.stale
+                              ? (language === 'zh' ? '來源暫不可用／快取模式' : 'Source unavailable / stale')
                               : (language === 'zh' ? '未來 2 小時暫無顯著雨區' : 'No significant rain area')}
-                      </p>
+                        </p>
+                      )}
                     </div>
                   </div>
                   <button
@@ -1652,11 +1652,6 @@ export default function WeatherSidebarPanel({
                             </span>
                           ))}
                         </div>
-                        <p className="mt-1.5 text-[9.5px] leading-snug text-slate-400">
-                          {language === 'zh'
-                            ? '＊ ARWF 等級為視覺化分級代碼，非毫米雨量；定量雨量請參考雨量站圖層。'
-                            : '* ARWF levels are categorical codes, not mm values.'}
-                        </p>
                       </div>
                     </motion.div>
                   )}

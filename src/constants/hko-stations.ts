@@ -359,7 +359,7 @@ export function getRainfallColor(mm: number | null): string {
  * ARWF 臨近預報分級色階（注意：level 是分級代碼，非 mm 數值）
  */
 export const NOWCAST_LEVEL_STOPS: { level: number; zh: string; en: string; color: string }[] = [
-  { level: 1, zh: '1 級（微雨／小雨）', en: 'Level 1 (Light)', color: '#38BDF8' },
+  { level: 1, zh: '1 級（微雨）', en: 'Level 1 (Light)', color: '#38BDF8' },
   { level: 2, zh: '2 級（中雨）', en: 'Level 2 (Moderate)', color: '#2563EB' },
   { level: 3, zh: '3 級（大雨）', en: 'Level 3 (Heavy)', color: '#7C3AED' },
 ];
