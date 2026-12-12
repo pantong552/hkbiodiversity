@@ -60,24 +60,25 @@ export const HKO_TEMP_STATIONS: HkoStationRecord[] = [
 ];
 
 /**
- * 14 個香港天文台潮汐站主檔（HHOT / HLT）
+ * 15 個香港天文台實時潮汐監測站主檔（對齊 realtide_coastal.js STN 官方座標）
  * 主鍵格式：hko:tide:{code}
  */
 export const HKO_TIDE_STATIONS: HkoStationRecord[] = [
-  { stationKey: 'hko:tide:QUB', family: 'tide', code: 'QUB', nameEn: 'Quarry Bay', nameTc: '鰂魚涌', aliases: ['Quarry Bay', '鰂魚涌'], lon: 114.2133, lat: 22.2911, district: '東區', coordQuality: 'verified' },
-  { stationKey: 'hko:tide:CCH', family: 'tide', code: 'CCH', nameEn: 'Cheung Chau', nameTc: '長洲', aliases: ['Cheung Chau', '長洲'], lon: 114.0278, lat: 22.2094, district: '離島', coordQuality: 'verified' },
-  { stationKey: 'hko:tide:CLK', family: 'tide', code: 'CLK', nameEn: 'Chek Lap Kok', nameTc: '赤鱲角', aliases: ['Chek Lap Kok', '赤鱲角'], lon: 113.9422, lat: 22.3094, district: '離島', coordQuality: 'verified' },
-  { stationKey: 'hko:tide:TPK', family: 'tide', code: 'TPK', nameEn: 'Tai Po Kau', nameTc: '大埔滘', aliases: ['Tai Po Kau', '大埔滘'], lon: 114.1844, lat: 22.4425, district: '大埔', coordQuality: 'verified' },
-  { stationKey: 'hko:tide:TBT', family: 'tide', code: 'TBT', nameEn: 'Tsim Bei Tsui', nameTc: '尖鼻咀', aliases: ['Tsim Bei Tsui', '尖鼻咀'], lon: 114.0144, lat: 22.4869, district: '元朗', coordQuality: 'verified' },
-  { stationKey: 'hko:tide:TAO', family: 'tide', code: 'TAO', nameEn: 'Tai O', nameTc: '大澳', aliases: ['Tai O', '大澳'], lon: 113.8606, lat: 22.2550, district: '離島', coordQuality: 'verified' },
-  { stationKey: 'hko:tide:SPW', family: 'tide', code: 'SPW', nameEn: 'Shek Pik', nameTc: '石壁', aliases: ['Shek Pik', '石壁'], lon: 113.8944, lat: 22.2203, district: '離島', coordQuality: 'verified' },
-  { stationKey: 'hko:tide:WAG', family: 'tide', code: 'WAG', nameEn: 'Waglan Island', nameTc: '橫瀾島', aliases: ['Waglan Island', '橫瀾島'], lon: 114.3033, lat: 22.1822, district: '離島', coordQuality: 'verified' },
-  { stationKey: 'hko:tide:TMW', family: 'tide', code: 'TMW', nameEn: 'Tai Miu Wan', nameTc: '大廟灣', aliases: ['Tai Miu Wan', '大廟灣'], lon: 114.2894, lat: 22.2678, district: '西貢', coordQuality: 'verified' },
-  { stationKey: 'hko:tide:CMW', family: 'tide', code: 'CMW', nameEn: 'Chi Ma Wan', nameTc: '芝麻灣', aliases: ['Chi Ma Wan', '芝麻灣'], lon: 114.0056, lat: 22.2383, district: '離島', coordQuality: 'verified' },
-  { stationKey: 'hko:tide:KCT', family: 'tide', code: 'KCT', nameEn: 'Kwai Chung', nameTc: '葵涌', aliases: ['Kwai Chung', '葵涌'], lon: 114.1156, lat: 22.3458, district: '葵青', coordQuality: 'verified' },
-  { stationKey: 'hko:tide:KLW', family: 'tide', code: 'KLW', nameEn: 'Ko Lau Wan', nameTc: '高流灣', aliases: ['Ko Lau Wan', '高流灣'], lon: 114.3608, lat: 22.4606, district: '大埔', coordQuality: 'verified' },
-  { stationKey: 'hko:tide:LOP', family: 'tide', code: 'LOP', nameEn: 'Lok On Pai', nameTc: '樂安排', aliases: ['Lok On Pai', '樂安排'], lon: 113.9986, lat: 22.3653, district: '屯門', coordQuality: 'verified' },
-  { stationKey: 'hko:tide:MWC', family: 'tide', code: 'MWC', nameEn: 'Ma Wan', nameTc: '馬灣', aliases: ['Ma Wan', '馬灣'], lon: 114.0606, lat: 22.3500, district: '荃灣', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:QUB', family: 'tide', code: 'QUB', nameEn: 'Quarry Bay', nameTc: '鰂魚涌', aliases: ['Quarry Bay', '鰂魚涌'], lon: 114.213333, lat: 22.291111, district: '東區', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:TMW', family: 'tide', code: 'TMW', nameEn: 'Tai Miu Wan', nameTc: '大廟灣', aliases: ['Tai Miu Wan', '大廟灣'], lon: 114.288611, lat: 22.269722, district: '西貢', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:TPK', family: 'tide', code: 'TPK', nameEn: 'Tai Po Kau', nameTc: '大埔滘', aliases: ['Tai Po Kau', '大埔滘'], lon: 114.183889, lat: 22.442499, district: '大埔', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:TBT', family: 'tide', code: 'TBT', nameEn: 'Tsim Bei Tsui', nameTc: '尖鼻咀', aliases: ['Tsim Bei Tsui', '尖鼻咀'], lon: 114.013055, lat: 22.487222, district: '元朗', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:WAG', family: 'tide', code: 'WAG', nameEn: 'Waglan Island', nameTc: '橫瀾島', aliases: ['Waglan Island', '橫瀾島'], lon: 114.302777, lat: 22.183333, district: '離島', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:CLK', family: 'tide', code: 'CLK', nameEn: 'Chek Lap Kok (E)', nameTc: '赤鱲角(東)', aliases: ['Chek Lap Kok', 'Chek Lap Kok (E)', '赤鱲角', '赤鱲角(東)'], lon: 113.945277, lat: 22.319999, district: '離島', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:CLW', family: 'tide', code: 'CLW', nameEn: 'Chek Lap Kok (W)', nameTc: '赤鱲角(西)', aliases: ['Chek Lap Kok (W)', '赤鱲角(西)'], lon: 113.897000, lat: 22.304000, district: '離島', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:KLW', family: 'tide', code: 'KLW', nameEn: 'Ko Lau Wan', nameTc: '高流灣', aliases: ['Ko Lau Wan', '高流灣'], lon: 114.360833, lat: 22.458611, district: '大埔', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:SKT', family: 'tide', code: 'SKT', nameEn: 'Sha Kiu Tau', nameTc: '沙橋頭', aliases: ['Sha Kiu Tau', '沙橋頭'], lon: 114.353000, lat: 22.348000, district: '西貢', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:KCT', family: 'tide', code: 'KCT', nameEn: 'Kwai Chung', nameTc: '葵涌', aliases: ['Kwai Chung', '葵涌'], lon: 114.122222, lat: 22.323611, district: '葵青', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:MWC', family: 'tide', code: 'MWC', nameEn: 'Ma Wan', nameTc: '馬灣', aliases: ['Ma Wan', '馬灣'], lon: 114.071388, lat: 22.363888, district: '荃灣', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:SPW', family: 'tide', code: 'SPW', nameEn: 'Shek Pik', nameTc: '石壁', aliases: ['Shek Pik', '石壁'], lon: 113.894444, lat: 22.220278, district: '離島', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:CCH', family: 'tide', code: 'CCH', nameEn: 'Cheung Chau', nameTc: '長洲', aliases: ['Cheung Chau', '長洲'], lon: 114.023055, lat: 22.214444, district: '離島', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:TAO', family: 'tide', code: 'TAO', nameEn: 'Tai O', nameTc: '大澳', aliases: ['Tai O', '大澳'], lon: 113.863778, lat: 22.253500, district: '離島', coordQuality: 'verified' },
+  { stationKey: 'hko:tide:PT1', family: 'tide', code: 'PT1', nameEn: 'Po Toi', nameTc: '蒲台', aliases: ['Po Toi', '蒲台'], lon: 114.253100, lat: 22.163300, district: '離島', coordQuality: 'verified' },
 ];
 
 /**

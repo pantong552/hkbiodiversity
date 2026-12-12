@@ -237,11 +237,18 @@ export function useHongKongWeather({
     }
   }, [isRadarPlaying, layers.radar]);
 
-  // 開啟面板時載入所選潮汐站資料
+  // 開啟面板或在地圖選取潮汐站時載入所選潮汐站資料
   useEffect(() => {
-    if (!isWeatherPanelOpen) return;
+    if (!isWeatherPanelOpen && selectedFeature?.layerType !== 'tide') return;
     void fetchTide(selectedTideStation);
-  }, [fetchTide, isWeatherPanelOpen, selectedTideStation]);
+  }, [fetchTide, isWeatherPanelOpen, selectedFeature?.layerType, selectedTideStation]);
+
+  // 地圖點擊潮汐站時自動同步切換潮汐站並載入互動圖表資料
+  useEffect(() => {
+    if (selectedFeature?.layerType === 'tide' && selectedFeature.code && selectedFeature.code !== selectedTideStation) {
+      setSelectedTideStation(selectedFeature.code);
+    }
+  }, [selectedFeature, selectedTideStation]);
 
   // 降雨臨近預報時間軸動畫播放
   useEffect(() => {
@@ -290,9 +297,11 @@ export function useHongKongWeather({
       fetchOverview(true),
       fetchNowcast(true),
       isWeatherPanelOpen || layers.radar ? fetchRadar(radarRange, true) : Promise.resolve(),
-      isWeatherPanelOpen ? fetchTide(selectedTideStation, true) : Promise.resolve(),
+      isWeatherPanelOpen || selectedFeature?.layerType === 'tide'
+        ? fetchTide(selectedTideStation, true)
+        : Promise.resolve(),
     ]);
-  }, [fetchNowcast, fetchOverview, fetchRadar, fetchTide, isWeatherPanelOpen, layers.radar, radarRange, selectedTideStation]);
+  }, [fetchNowcast, fetchOverview, fetchRadar, fetchTide, isWeatherPanelOpen, layers.radar, radarRange, selectedFeature?.layerType, selectedTideStation]);
 
   const activeWarningsCount = useMemo(() => {
     if (!overview) return 0;

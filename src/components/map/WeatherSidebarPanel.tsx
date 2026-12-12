@@ -4,6 +4,8 @@ import { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertTriangle,
+  ArrowDownRight,
+  ArrowUpRight,
   CalendarDays,
   ChevronDown,
   ChevronUp,
@@ -20,6 +22,7 @@ import {
   Layers,
   LoaderCircle,
   MapPin,
+  Minus,
   Moon,
   Navigation,
   Pause,
@@ -49,6 +52,8 @@ import {
   TEMPERATURE_COLOR_STOPS,
   type WeatherIconCategory,
 } from '@/constants/hko-stations';
+import CustomDropdown from '@/components/ui/CustomDropdown';
+import InteractiveTideChart from '@/components/map/InteractiveTideChart';
 import type {
   RadarRange,
   SelectedWeatherFeature,
@@ -448,135 +453,6 @@ function NineDayTempChart({
               >
                 {formatForecastDate(day.forecastDate, language)}
               </text>
-            </g>
-          );
-        })}
-      </svg>
-    </div>
-  );
-}
-
-/**
- * 24 小時天文潮汐曲線圖（純 SVG，含當前時間線與互動點選）
- */
-function TideCurveChart({
-  tideData,
-  language,
-}: {
-  tideData: WeatherTideResponse;
-  language: 'zh' | 'en';
-}) {
-  const [hoveredHour, setHoveredHour] = useState<number | null>(null);
-  const hourly = tideData.hourly;
-  if (hourly.length < 2) return null;
-
-  const heights = hourly.map((p) => p.height);
-  const minH = Math.min(0, Math.floor(Math.min(...heights) * 2) / 2);
-  const maxH = Math.max(2.5, Math.ceil(Math.max(...heights) * 2) / 2);
-  const rangeH = Math.max(1, maxH - minH);
-
-  const width = 288;
-  const height = 128;
-  const padLeft = 26;
-  const padRight = 10;
-  const padTop = 14;
-  const padBottom = 22;
-  const plotW = width - padLeft - padRight;
-  const plotH = height - padTop - padBottom;
-
-  const getX = (hour: number) => padLeft + (hour / 24) * plotW;
-  const getY = (val: number) => padTop + (1 - (val - minH) / rangeH) * plotH;
-
-  const linePath = hourly
-    .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${getX(pt.hour).toFixed(1)} ${getY(pt.height).toFixed(1)}`)
-    .join(' ');
-  const areaPath = `${linePath} L ${getX(hourly[hourly.length - 1].hour).toFixed(1)} ${(height - padBottom).toFixed(1)} L ${getX(hourly[0].hour).toFixed(1)} ${(height - padBottom).toFixed(1)} Z`;
-
-  const nowHourFloat = getCurrentHongKongMinutes() / 60;
-  const nowX = getX(Math.max(0, Math.min(24, nowHourFloat)));
-  const activePoint = hoveredHour !== null
-    ? hourly.find((p) => p.hour === hoveredHour) ?? null
-    : null;
-
-  return (
-    <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <span className="text-[11px] font-bold text-slate-700">
-          {language === 'zh' ? '今日每小時潮汐高度 (m)' : 'Hourly Tide Height (m)'}
-        </span>
-        <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-bold tabular-nums text-sky-700">
-          {activePoint
-            ? `${activePoint.label} · ${activePoint.height.toFixed(2)} m`
-            : (language === 'zh' ? '海圖基準面以上' : 'Above Chart Datum')}
-        </span>
-      </div>
-
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full overflow-visible">
-        <defs>
-          <linearGradient id="tide-area-grad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#0284C7" stopOpacity="0.32" />
-            <stop offset="100%" stopColor="#38BDF8" stopOpacity="0.03" />
-          </linearGradient>
-        </defs>
-
-        {/* 水平網格線與 Y 軸刻度 */}
-        {[minH, (minH + maxH) / 2, maxH].map((tick) => {
-          const y = getY(tick);
-          return (
-            <g key={tick}>
-              <line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#F1F5F9" strokeWidth="1" />
-              <text x={padLeft - 4} y={y + 3} textAnchor="end" className="fill-slate-400 text-[8.5px] font-semibold">
-                {tick.toFixed(1)}
-              </text>
-            </g>
-          );
-        })}
-
-        {/* 潮汐面積與曲線 */}
-        <path d={areaPath} fill="url(#tide-area-grad)" />
-        <path d={linePath} fill="none" stroke="#0284C7" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-
-        {/* 當前香港時間線 */}
-        <line
-          x1={nowX}
-          y1={padTop}
-          x2={nowX}
-          y2={height - padBottom}
-          stroke="#10B981"
-          strokeWidth="1.4"
-          strokeDasharray="3 2"
-        />
-
-        {/* X 軸刻度 (00, 06, 12, 18, 24) */}
-        {[0, 6, 12, 18, 24].map((h) => (
-          <text
-            key={h}
-            x={getX(h)}
-            y={height - 5}
-            textAnchor="middle"
-            className="fill-slate-400 text-[8.5px] font-semibold"
-          >
-            {String(h).padStart(2, '0')}h
-          </text>
-        ))}
-
-        {/* 互動點選區 */}
-        {hourly.map((pt) => {
-          const x = getX(pt.hour);
-          const y = getY(pt.height);
-          const isActive = hoveredHour === pt.hour;
-          return (
-            <g
-              key={pt.hour}
-              className="cursor-pointer"
-              onMouseEnter={() => setHoveredHour(pt.hour)}
-              onMouseLeave={() => setHoveredHour(null)}
-              onClick={() => setHoveredHour((prev) => (prev === pt.hour ? null : pt.hour))}
-            >
-              <rect x={x - 5} y={padTop} width={10} height={plotH} fill="transparent" />
-              {isActive && (
-                <circle cx={x} cy={y} r="4.2" fill="#0284C7" stroke="#FFFFFF" strokeWidth="1.8" />
-              )}
             </g>
           );
         })}
@@ -1703,38 +1579,37 @@ export default function WeatherSidebarPanel({
             </div>
           )}
 
-          {/* ==================== 分頁 4：潮汐預報 ==================== */}
+          {/* ==================== 分頁 4：實時及預測潮汐 ==================== */}
           {overview && activeTab === 'tides' && (
             <div className="space-y-3">
-              {/* 潮汐站選擇器 + 定位按鈕 */}
+              {/* 潮汐站選擇器 + 地圖定位（自動打開互動圖表 Popup） */}
               <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3">
-                <label
-                  htmlFor="weather-tide-station-select"
-                  className="mb-1.5 block text-[11px] font-bold text-slate-600"
-                >
-                  {language === 'zh' ? '選擇香港潮汐站（共 14 站）' : 'Select Hong Kong Tide Station (14)'}
-                </label>
+                <p className="mb-1.5 block text-[11px] font-bold text-slate-600">
+                  {language === 'zh'
+                    ? `選擇香港實時潮汐站（共 ${HKO_TIDE_STATIONS.length} 站）`
+                    : `Select HK Real-time Tide Station (${HKO_TIDE_STATIONS.length})`}
+                </p>
                 <div className="flex items-center gap-1.5">
-                  <select
-                    id="weather-tide-station-select"
+                  <CustomDropdown
+                    options={HKO_TIDE_STATIONS.map((station) => ({
+                      value: station.code,
+                      label: language === 'zh'
+                        ? `${station.nameTc} (${station.code})`
+                        : `${station.nameEn} (${station.code})`,
+                    }))}
                     value={selectedTideStation}
-                    onChange={(event) => onSelectTideStation(event.target.value)}
-                    className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15"
-                  >
-                    {HKO_TIDE_STATIONS.map((station) => (
-                      <option key={station.code} value={station.code}>
-                        {language === 'zh'
-                          ? `${station.nameTc} (${station.code})`
-                          : `${station.nameEn} (${station.code})`}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={onSelectTideStation}
+                    appearance="map"
+                    className="min-w-0 flex-1"
+                    ariaLabel={language === 'zh' ? '選擇香港實時潮汐站' : 'Select Hong Kong tide station'}
+                  />
                   <button
                     type="button"
-                    title={language === 'zh' ? '在地圖定位此潮汐站' : 'Locate on map'}
+                    title={language === 'zh' ? '在地圖顯示此潮汐站互動圖表' : 'Show interactive chart on map'}
                     onClick={() => {
                       const st = HKO_TIDE_STATIONS.find((s) => s.code === selectedTideStation);
                       if (!st) return;
+                      const live = tideData?.allStations.find((item) => item.code === st.code);
                       onSetLayerVisible('tideStations', true);
                       onFocusStation({
                         layerType: 'tide',
@@ -1742,27 +1617,30 @@ export default function WeatherSidebarPanel({
                         code: st.code,
                         nameTc: st.nameTc,
                         nameEn: st.nameEn,
-                        value: null,
+                        value: live?.height ?? null,
                         unit: 'm',
-                        label: language === 'zh' ? st.nameTc : st.code,
-                        color: '#0284C7',
+                        label: live?.height !== null && live?.height !== undefined
+                          ? `${live.height.toFixed(2)}m`
+                          : (language === 'zh' ? st.nameTc : st.code),
+                        color: live?.maintenance ? '#94A3B8' : '#0284C7',
                         quality: 'official',
                         coordQuality: st.coordQuality,
                         extra: st.district,
+                        obsTime: live?.obsTime ?? null,
                         coordinates: [st.lon, st.lat],
                       });
                     }}
-                    className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-sky-600 transition hover:border-sky-300 hover:bg-sky-50"
+                    className="flex h-[42px] w-[42px] shrink-0 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-sky-600 transition hover:border-sky-300 hover:bg-sky-50"
                   >
-                    <Navigation className="h-3.5 w-3.5" />
+                    <Navigation className="h-4 w-4" />
                   </button>
                 </div>
               </div>
 
-              {isTideLoading && (
+              {isTideLoading && !tideData && (
                 <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-100 py-8 text-xs font-semibold text-slate-500">
                   <LoaderCircle className="h-4 w-4 animate-spin text-sky-600" />
-                  {language === 'zh' ? '載入天文潮汐預測…' : 'Loading tide forecast…'}
+                  {language === 'zh' ? '載入實時及預測潮汐資料…' : 'Loading real-time & predicted tides…'}
                 </div>
               )}
 
@@ -1772,37 +1650,119 @@ export default function WeatherSidebarPanel({
                 </div>
               )}
 
-              {!isTideLoading && tideData && !tideData.unavailableReason && (
+              {tideData && !tideData.unavailableReason && (
                 <>
-                  <TideCurveChart tideData={tideData} language={language} />
+                  {/* 實時潮汐英雄卡片 */}
+                  <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-sky-600 via-blue-700 to-cyan-800 p-3.5 text-white shadow-md">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-[10.5px] font-semibold text-white/80">
+                          {language === 'zh'
+                            ? `${tideData.stationNameTc} · 最新實時觀測`
+                            : `${tideData.stationNameEn} · Latest Observed`}
+                        </p>
+                        <div className="mt-1 flex items-baseline gap-2">
+                          <span className="text-3xl font-black tracking-tight tabular-nums">
+                            {tideData.latestObservation.height !== null
+                              ? `${tideData.latestObservation.height.toFixed(2)} m`
+                              : (language === 'zh' ? '維護中' : 'Maint.')}
+                          </span>
+                          {!tideData.latestObservation.maintenance && (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-white/18 px-2 py-0.5 text-[10px] font-bold backdrop-blur-sm">
+                              {tideData.latestObservation.trend === 'rising' ? (
+                                <ArrowUpRight className="h-3 w-3" />
+                              ) : tideData.latestObservation.trend === 'falling' ? (
+                                <ArrowDownRight className="h-3 w-3" />
+                              ) : (
+                                <Minus className="h-3 w-3" />
+                              )}
+                              {tideData.latestObservation.trend === 'rising'
+                                ? (language === 'zh' ? '漲潮' : 'Rising')
+                                : tideData.latestObservation.trend === 'falling'
+                                  ? (language === 'zh' ? '退潮' : 'Falling')
+                                  : (language === 'zh' ? '平潮' : 'Steady')}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 backdrop-blur-sm">
+                        <Waves className="h-5 w-5 text-white" />
+                      </span>
+                    </div>
 
-                  {/* 今日漲退潮極值表 */}
+                    <div className="mt-2.5 grid grid-cols-3 gap-1.5 text-[10px]">
+                      <div className="rounded-xl bg-white/12 px-2 py-1.5 backdrop-blur-sm">
+                        <span className="block text-white/70">{language === 'zh' ? '觀測時間' : 'Observed'}</span>
+                        <span className="mt-0.5 block font-black tabular-nums">
+                          {tideData.latestObservation.obsTime
+                            ? `${tideData.latestObservation.obsTime.slice(11, 16)} HKT`
+                            : '--:--'}
+                        </span>
+                      </div>
+                      <div className="rounded-xl bg-white/12 px-2 py-1.5 backdrop-blur-sm">
+                        <span className="block text-white/70">{language === 'zh' ? '天文潮汐' : 'Astro'}</span>
+                        <span className="mt-0.5 block font-black tabular-nums">
+                          {tideData.latestObservation.astroAtObs !== null
+                            ? `${tideData.latestObservation.astroAtObs.toFixed(2)} m`
+                            : '--'}
+                        </span>
+                      </div>
+                      <div className="rounded-xl bg-white/12 px-2 py-1.5 backdrop-blur-sm">
+                        <span className="block text-white/70">{language === 'zh' ? '實測偏差' : 'Surge'}</span>
+                        <span className="mt-0.5 block font-black tabular-nums">
+                          {tideData.latestObservation.surge !== null
+                            ? `${tideData.latestObservation.surge >= 0 ? '+' : ''}${tideData.latestObservation.surge.toFixed(2)} m`
+                            : '--'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 互動式實時與預測潮汐曲線圖 */}
+                  <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
+                    <InteractiveTideChart tideData={tideData} language={language} />
+                  </div>
+
+                  {/* 高／低潮極值表（實測＋預測） */}
                   {tideData.extremes.length > 0 && (
                     <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
                       <h3 className="mb-2 text-xs font-black text-slate-800">
-                        {language === 'zh' ? '今日漲退潮時刻' : 'High & Low Tides Today'}
+                        {language === 'zh' ? '漲退潮極值時刻' : 'High & Low Tide Extremes'}
                       </h3>
-                      <div className="grid grid-cols-2 gap-2">
-                        {tideData.extremes.map((ev, idx) => (
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {tideData.extremes.slice(-6).map((ev, idx) => (
                           <div
-                            key={`${ev.time}-${idx}`}
+                            key={`${ev.timestampMs}-${idx}`}
                             className={`rounded-xl border px-2.5 py-2 ${
                               ev.type === 'high'
-                                ? 'border-sky-200 bg-sky-50/60'
+                                ? 'border-sky-200 bg-sky-50/55'
                                 : 'border-slate-200 bg-slate-50/70'
                             }`}
                           >
-                            <span
-                              className={`text-[10px] font-black uppercase ${
-                                ev.type === 'high' ? 'text-sky-700' : 'text-slate-500'
-                              }`}
-                            >
-                              {ev.type === 'high'
-                                ? (language === 'zh' ? '高潮 High' : 'High Tide')
-                                : (language === 'zh' ? '低潮 Low' : 'Low Tide')}
-                            </span>
-                            <p className="mt-0.5 text-sm font-black tabular-nums text-slate-900">
-                              {ev.time}
+                            <div className="flex items-center justify-between gap-1">
+                              <span
+                                className={`text-[10px] font-black ${
+                                  ev.type === 'high' ? 'text-sky-700' : 'text-slate-500'
+                                }`}
+                              >
+                                {ev.type === 'high'
+                                  ? (language === 'zh' ? '高潮' : 'High')
+                                  : (language === 'zh' ? '低潮' : 'Low')}
+                              </span>
+                              <span
+                                className={`rounded px-1 py-0.2 text-[8.5px] font-bold ${
+                                  ev.source === 'observed'
+                                    ? 'bg-sky-100 text-sky-700'
+                                    : 'bg-emerald-100 text-emerald-700'
+                                }`}
+                              >
+                                {ev.source === 'observed'
+                                  ? (language === 'zh' ? '實測' : 'Obs')
+                                  : (language === 'zh' ? '預測' : 'Pred')}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-xs font-black tabular-nums text-slate-900">
+                              {ev.dateStr} {ev.time}
                             </p>
                             <p className="text-[11px] font-bold tabular-nums text-sky-700">
                               {ev.height.toFixed(2)} m
@@ -1810,6 +1770,75 @@ export default function WeatherSidebarPanel({
                           </div>
                         ))}
                       </div>
+                    </div>
+                  )}
+
+                  {/* 全港 15 站最新實時水位速覽 */}
+                  {tideData.allStations.length > 0 && (
+                    <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs">
+                      <div className="mb-2 flex items-center justify-between">
+                        <h3 className="text-xs font-black text-slate-800">
+                          {language === 'zh' ? '全港實時水位速覽' : 'All Stations Live'}
+                        </h3>
+                        <span className="text-[10px] font-medium text-slate-400">
+                          {language === 'zh' ? '點擊定位檢視圖表' : 'Tap to locate'}
+                        </span>
+                      </div>
+                      <ul className="max-h-52 divide-y divide-slate-100 overflow-y-auto pr-0.5 sidebar-scrollbar">
+                        {tideData.allStations.map((item) => {
+                          const isSelected = item.code === selectedTideStation;
+                          return (
+                            <li key={item.code}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onSelectTideStation(item.code);
+                                  const st = HKO_TIDE_STATIONS.find((s) => s.code === item.code);
+                                  if (!st) return;
+                                  onSetLayerVisible('tideStations', true);
+                                  onFocusStation({
+                                    layerType: 'tide',
+                                    stationKey: st.stationKey,
+                                    code: st.code,
+                                    nameTc: st.nameTc,
+                                    nameEn: st.nameEn,
+                                    value: item.height,
+                                    unit: 'm',
+                                    label: item.height !== null ? `${item.height.toFixed(2)}m` : st.nameTc,
+                                    color: item.maintenance ? '#94A3B8' : '#0284C7',
+                                    quality: 'official',
+                                    coordQuality: st.coordQuality,
+                                    extra: st.district,
+                                    obsTime: item.obsTime,
+                                    coordinates: [st.lon, st.lat],
+                                  });
+                                }}
+                                className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-1.5 py-1.5 text-left transition ${
+                                  isSelected ? 'bg-sky-50/80' : 'hover:bg-slate-50'
+                                }`}
+                              >
+                                <span className="flex min-w-0 items-center gap-1.5">
+                                  <span
+                                    className={`h-2 w-2 shrink-0 rounded-full ${
+                                      item.maintenance ? 'bg-slate-300' : 'bg-sky-500'
+                                    }`}
+                                  />
+                                  <span className={`truncate text-xs font-semibold ${isSelected ? 'text-sky-800' : 'text-slate-700'}`}>
+                                    {language === 'zh' ? item.nameTc : item.nameEn}
+                                  </span>
+                                  <span className="text-[9.5px] font-bold text-slate-400">{item.code}</span>
+                                </span>
+                                <span className="flex shrink-0 items-center gap-1 text-xs font-black tabular-nums text-slate-900">
+                                  {item.height !== null
+                                    ? `${item.height.toFixed(2)} m`
+                                    : (language === 'zh' ? '維護中' : 'Maint.')}
+                                  <MapPin className="h-3 w-3 text-slate-400" />
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
                     </div>
                   )}
                 </>

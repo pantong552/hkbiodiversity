@@ -6061,6 +6061,8 @@ export default function MapPageClient() {
             radarData={weather.radarData}
             radarFrameIndex={weather.radarFrameIndex}
             radarOpacity={weather.radarOpacity}
+            tideData={weather.tideData}
+            isTideLoading={weather.isTideLoading}
             layers={weather.layers}
             selectedFeature={weather.selectedFeature}
             onClosePopup={() => weather.setSelectedFeature(null)}

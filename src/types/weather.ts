@@ -269,16 +269,34 @@ export interface WeatherRadarResponse {
   frames: RadarFrame[];
 }
 
-export interface TideHourlyPoint {
-  hour: number; // 0..24
-  label: string;
-  height: number; // 米（海圖基準面以上）
+export interface TideSeriesPoint {
+  timestampMs: number;
+  timeStr: string; // YYYY-MM-DD HH:mm (HKT)
+  label: string; // HH:mm
+  dayLabel: string; // MM/DD
+  astro: number | null; // 天文潮汐 (m)
+  observation: number | null; // 實時觀測潮位 (m)
+  predicted: number | null; // 預測水位 (m)
+  lowerBound: number | null; // 水位預測可能範圍下限 (m)
+  upperBound: number | null; // 水位預測可能範圍上限 (m)
 }
 
 export interface TideExtremeEvent {
   type: 'high' | 'low';
-  time: string;
+  time: string; // HH:mm
+  dateStr: string; // MM/DD
+  timestampMs: number;
   height: number;
+  source: 'observed' | 'predicted';
+}
+
+export interface TideStationLiveSummary {
+  code: string;
+  nameTc: string;
+  nameEn: string;
+  obsTime: string | null;
+  height: number | null;
+  maintenance: boolean;
 }
 
 export interface WeatherTideResponse {
@@ -289,8 +307,17 @@ export interface WeatherTideResponse {
   fetchedAt: string;
   stale: boolean;
   unavailableReason?: string;
-  hourly: TideHourlyPoint[];
+  latestObservation: {
+    height: number | null;
+    obsTime: string | null;
+    maintenance: boolean;
+    astroAtObs: number | null;
+    surge: number | null; // 實時觀測 − 天文潮汐（正值代表增水）
+    trend: 'rising' | 'falling' | 'steady';
+  };
+  series: TideSeriesPoint[];
   extremes: TideExtremeEvent[];
+  allStations: TideStationLiveSummary[];
 }
 
 export interface SelectedWeatherFeature {

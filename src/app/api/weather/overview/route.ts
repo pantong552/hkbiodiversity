@@ -75,6 +75,22 @@ async function fetchHkoJson<T = unknown>(url: string): Promise<T | null> {
   }
 }
 
+async function fetchHkoText(url: string): Promise<string | null> {
+  try {
+    const response = await fetch(url, {
+      headers: {
+        'User-Agent': 'HKBiodiversityMap/1.0 (+https://hkbiodiversity.org)',
+      },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      cache: 'no-store',
+    });
+    if (!response.ok) return null;
+    return await response.text();
+  } catch {
+    return null;
+  }
+}
+
 function toNumberOrNull(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (typeof value === 'string') {
@@ -147,6 +163,7 @@ export async function GET(request: Request) {
     mrsRaw,
     lhlRaw,
     ltmvRaw,
+    tideAllCsv,
   ] = await Promise.all([
     fetchHkoJson<Record<string, unknown>>(`${HKO_OPENDATA_BASE}/weather.php?dataType=rhrread&lang=en`),
     hkoLang === 'en'
@@ -174,6 +191,7 @@ export async function GET(request: Request) {
     fetchHkoJson<{ fields?: string[]; data?: string[][] }>(
       `${HKO_OPENDATA_BASE}/opendata.php?dataType=LTMV&lang=${hkoLang}&rformat=json`,
     ),
+    fetchHkoText('https://www.hko.gov.hk/tide/marine/data2/ALL.csv'),
   ]);
 
   const rhrreadDisplay = (hkoLang === 'en' ? rhrreadEn : (rhrreadLocalized ?? rhrreadEn)) as Record<string, unknown> | null;
@@ -591,35 +609,55 @@ export async function GET(request: Request) {
       })),
   };
 
+  // 解析 ALL.csv 的各潮汐站最新實時觀測潮高
+  const liveTideMap = new Map<string, { obsTime: string | null; height: number | null; maintenance: boolean }>();
+  if (tideAllCsv) {
+    for (const line of tideAllCsv.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      const cols = trimmed.split(',');
+      const code = (cols[0] ?? '').trim().toUpperCase();
+      if (!code) continue;
+      const obsTime = (cols[1] ?? '').trim() || null;
+      const height = toNumberOrNull(cols[2]);
+      const flag = (cols[3] ?? '').trim().toUpperCase();
+      liveTideMap.set(code, { obsTime, height, maintenance: flag === 'M' || height === null });
+    }
+  }
+
   const tideStationsGeoJson: WeatherGeoJSONCollection = {
     type: 'FeatureCollection',
     metadata: {
       source: 'Hong Kong Observatory',
       dataset: 'tide_stations',
-      dataTime: hkDate.isoDate,
+      dataTime: Array.from(liveTideMap.values()).find((v) => v.obsTime)?.obsTime ?? hkDate.isoDate,
       fetchedAt,
       stale: false,
       attribution,
     },
-    features: HKO_TIDE_STATIONS.map((s) => ({
-      type: 'Feature',
-      geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
-      properties: {
-        layerType: 'tide',
-        stationKey: s.stationKey,
-        code: s.code,
-        nameTc: s.nameTc,
-        nameEn: s.nameEn,
-        value: null,
-        unit: 'm',
-        label: langParam === 'en' ? s.code : s.nameTc,
-        color: '#0284C7',
-        quality: 'official',
-        coordQuality: s.coordQuality,
-        extra: s.district,
-        obsTime: hkDate.isoDate,
-      },
-    })),
+    features: HKO_TIDE_STATIONS.map((s) => {
+      const live = liveTideMap.get(s.code);
+      const height = live?.height ?? null;
+      return {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
+        properties: {
+          layerType: 'tide',
+          stationKey: s.stationKey,
+          code: s.code,
+          nameTc: s.nameTc,
+          nameEn: s.nameEn,
+          value: height,
+          unit: 'm',
+          label: height !== null ? `${height.toFixed(2)}m` : (langParam === 'en' ? s.code : s.nameTc),
+          color: live?.maintenance ? '#94A3B8' : '#0284C7',
+          quality: 'official',
+          coordQuality: s.coordQuality,
+          extra: s.district,
+          obsTime: live?.obsTime ?? hkDate.isoDate,
+        },
+      };
+    }),
   };
 
   const payload: WeatherOverviewResponse = {
