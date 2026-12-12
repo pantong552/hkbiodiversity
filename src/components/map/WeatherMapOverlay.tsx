@@ -1,7 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { Layer, Popup, Source } from 'react-map-gl/maplibre';
+import { useEffect, useMemo, useState } from 'react';
+import { Layer, Popup, Source, useMap } from 'react-map-gl/maplibre';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowDownRight,
@@ -73,6 +73,59 @@ function formatObsTime(isoOrText: string | null | undefined): string {
   return match ? match[1] : isoOrText;
 }
 
+type SmartPopupAnchor = 'bottom' | 'bottom-left' | 'bottom-right' | 'top' | 'top-left' | 'top-right';
+
+function computeSmartAnchor(
+  point: { x: number; y: number },
+  canvasW: number,
+  canvasH: number,
+  layerType: SelectedWeatherFeature['layerType'],
+): SmartPopupAnchor {
+  const estWidth = layerType === 'rainfall' ? 240 : Math.min(340, Math.max(240, canvasW - 24));
+  const estHeight = layerType === 'tide' ? 400 : layerType === 'temperature' ? 320 : 160;
+  const margin = 16;
+
+  const spaceAbove = point.y;
+  const spaceBelow = canvasH - point.y;
+  // 上方空間不足且下方空間較大時，自動翻轉到站點下方展開
+  const vertical: 'top' | 'bottom' =
+    spaceAbove < estHeight + margin && spaceBelow > spaceAbove ? 'top' : 'bottom';
+
+  const halfW = estWidth / 2;
+  if (point.x < halfW + margin) return `${vertical}-left`;
+  if (canvasW - point.x < halfW + margin) return `${vertical}-right`;
+  return vertical;
+}
+
+function getAnchorVisualMeta(anchor: SmartPopupAnchor): {
+  transformOrigin: string;
+  initialY: number;
+  arrowClass: string;
+} {
+  const isTop = anchor.startsWith('top');
+  const isLeft = anchor.endsWith('left');
+  const isRight = anchor.endsWith('right');
+
+  const originY = isTop ? 'top' : 'bottom';
+  const originX = isLeft ? 'left' : isRight ? 'right' : 'center';
+
+  const posXClass = isLeft
+    ? 'left-5'
+    : isRight
+      ? 'right-5'
+      : 'left-1/2 -translate-x-1/2';
+
+  const arrowClass = isTop
+    ? `-top-1.5 ${posXClass} border-l border-t`
+    : `-bottom-1.5 ${posXClass} border-b border-r`;
+
+  return {
+    transformOrigin: `${originY} ${originX}`,
+    initialY: isTop ? -10 : 10,
+    arrowClass,
+  };
+}
+
 export function WeatherMapLayers({
   language,
   overview,
@@ -90,12 +143,36 @@ export function WeatherMapLayers({
   onClosePopup,
   onSelectTideStationFromMap,
 }: WeatherMapLayersProps) {
+  const { current: mapInstance } = useMap();
   const prefersReducedMotion = useReducedMotion();
   const [renderedFeature, setRenderedFeature] = useState<SelectedWeatherFeature | null>(selectedFeature);
   if (selectedFeature && selectedFeature !== renderedFeature) {
     setRenderedFeature(selectedFeature);
   }
   const popupFeature = selectedFeature ?? renderedFeature;
+  const [popupAnchor, setPopupAnchor] = useState<SmartPopupAnchor>('bottom');
+
+  // 根據站點在畫布上的像素位置即時計算最佳展開方向，自動避開上／下／左／右邊緣
+  useEffect(() => {
+    if (!popupFeature || !mapInstance) return;
+    const map = mapInstance.getMap();
+    const updateAnchor = () => {
+      const container = map.getContainer();
+      const canvasW = container.clientWidth || window.innerWidth;
+      const canvasH = container.clientHeight || window.innerHeight;
+      const pt = map.project(popupFeature.coordinates);
+      setPopupAnchor(computeSmartAnchor(pt, canvasW, canvasH, popupFeature.layerType));
+    };
+    updateAnchor();
+    map.on('move', updateAnchor);
+    map.on('resize', updateAnchor);
+    return () => {
+      map.off('move', updateAnchor);
+      map.off('resize', updateAnchor);
+    };
+  }, [mapInstance, popupFeature]);
+
+  const anchorMeta = getAnchorVisualMeta(popupAnchor);
 
   const nowcastFilter = useMemo(
     () => ['==', ['get', 'timeStep'], nowcastStepIndex] as ['==', ['get', string], number],
@@ -283,14 +360,15 @@ export function WeatherMapLayers({
         </Source>
       )}
 
-      {/* 點擊天氣站點後的互動 Popup（無多餘底框，附進退場過渡動畫；潮汐站內嵌互動潮汐圖） */}
+      {/* 點擊天氣站點後的互動 Popup（自動避邊、無多餘底框，附進退場過渡動畫） */}
       {popupFeature && (
         <Popup
           longitude={popupFeature.coordinates[0]}
           latitude={popupFeature.coordinates[1]}
-          anchor="bottom"
+          anchor={popupAnchor}
           offset={16}
           maxWidth="none"
+          padding={{ top: 16, right: 16, bottom: 16, left: 16 }}
           closeButton={false}
           closeOnClick={false}
           onClose={onClosePopup}
@@ -333,11 +411,11 @@ export function WeatherMapLayers({
               return (
                 <motion.div
                   key={selectedFeature.stationKey || `${selectedFeature.layerType}-${selectedFeature.code}`}
-                  initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.92 }}
+                  initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: anchorMeta.initialY, scale: 0.92 }}
                   animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
-                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.92 }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: anchorMeta.initialY * 0.8, scale: 0.92 }}
                   transition={{ duration: prefersReducedMotion ? 0.1 : 0.18, ease: [0.22, 1, 0.36, 1] }}
-                  style={{ transformOrigin: 'bottom center' }}
+                  style={{ transformOrigin: anchorMeta.transformOrigin }}
                   className={`relative rounded-2xl border border-slate-200/90 bg-white/95 p-3 text-slate-800 shadow-[0_14px_36px_rgba(15,23,42,0.18)] backdrop-blur-xl ${
                     isTidePopup || isTempPopup
                       ? 'w-[min(336px,calc(100vw-24px))]'
@@ -594,10 +672,10 @@ export function WeatherMapLayers({
                     </p>
                   )}
 
-                  {/* 跟隨動畫一起進退場的底部指標箭頭 */}
+                  {/* 跟隨方向與動畫一起進退場的指標箭頭 */}
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute -bottom-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-b border-r border-slate-200/90 bg-white/95"
+                    className={`pointer-events-none absolute h-3 w-3 rotate-45 border-slate-200/90 bg-white/95 ${anchorMeta.arrowClass}`}
                   />
                 </motion.div>
               );

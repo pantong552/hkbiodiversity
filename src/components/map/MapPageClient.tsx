@@ -5894,8 +5894,8 @@ export default function MapPageClient() {
               className="habitat-tooltip-popup"
               longitude={habitatHover.coordinates[0]}
               latitude={habitatHover.coordinates[1]}
-              anchor="top-left"
               offset={14}
+              padding={{ top: 16, right: 16, bottom: 16, left: 16 }}
               closeButton={false}
               closeOnClick={false}
             >
@@ -5939,8 +5939,8 @@ export default function MapPageClient() {
               className="habitat-tooltip-popup"
               longitude={hoveredSpeciesGrid.coordinates[0]}
               latitude={hoveredSpeciesGrid.coordinates[1]}
-              anchor="top-left"
               offset={14}
+              padding={{ top: 16, right: 16, bottom: 16, left: 16 }}
               closeButton={false}
               closeOnClick={false}
             >
