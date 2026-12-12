@@ -1319,19 +1319,34 @@ export default function WeatherSidebarPanel({
                     <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${layers.temperature ? 'left-[18px]' : 'left-0.5'}`} />
                   </button>
                 </div>
-                <div className="mt-2.5 flex items-center gap-0.5">
-                  {TEMPERATURE_COLOR_STOPS.map((stop) => (
-                    <div key={stop.label} className="flex-1">
-                      <div className="h-1.5 rounded-full" style={{ backgroundColor: stop.color }} />
-                    </div>
-                  ))}
-                </div>
-                <div className="mt-1 flex justify-between text-[9px] font-semibold tabular-nums text-slate-400">
-                  <span>≤12°C</span>
-                  <span>20°C</span>
-                  <span>28°C</span>
-                  <span>≥32°C</span>
-                </div>
+                <AnimatePresence initial={false}>
+                  {layers.temperature && (
+                    <motion.div
+                      key="layer-temp-details"
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <div className="pt-2.5">
+                        <div className="flex items-center gap-0.5">
+                          {TEMPERATURE_COLOR_STOPS.map((stop) => (
+                            <div key={stop.label} className="flex-1">
+                              <div className="h-1.5 rounded-full" style={{ backgroundColor: stop.color }} />
+                            </div>
+                          ))}
+                        </div>
+                        <div className="mt-1 flex justify-between text-[9px] font-semibold tabular-nums text-slate-400">
+                          <span>≤12°C</span>
+                          <span>20°C</span>
+                          <span>28°C</span>
+                          <span>≥32°C</span>
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
 
               {/* 圖層 1.5：香港天文台天氣雷達回波（64 / 128 / 256 km，每 6 分鐘更新） */}
@@ -1365,94 +1380,109 @@ export default function WeatherSidebarPanel({
                   </button>
                 </div>
 
-                {/* 範圍選擇（64 km / 128 km / 256 km） */}
-                <div className="mt-2.5 grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-0.5 text-[10.5px] font-bold">
-                  {([
-                    { id: '064', label: '64 km' },
-                    { id: '128', label: '128 km' },
-                    { id: '256', label: '256 km' },
-                  ] as const).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => onRadarRangeChange(opt.id)}
-                      className={`cursor-pointer rounded-lg py-1 transition ${
-                        radarRange === opt.id
-                          ? 'bg-white text-emerald-700 shadow-xs'
-                          : 'text-slate-500 hover:text-slate-800'
-                      }`}
+                <AnimatePresence initial={false}>
+                  {layers.radar && (
+                    <motion.div
+                      key="layer-radar-details"
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                      className="overflow-hidden"
                     >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-
-                {/* 內嵌時間軸播放器與透明度控制 */}
-                {layers.radar && radarData && radarData.frames.length > 0 && (
-                  <div className="mt-2 space-y-2 rounded-xl bg-white/90 p-2 ring-1 ring-slate-200/80">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        aria-label={isRadarPlaying
-                          ? (language === 'zh' ? '暫停雷達動畫' : 'Pause radar')
-                          : (language === 'zh' ? '播放雷達動畫' : 'Play radar')}
-                        onClick={onToggleRadarPlay}
-                        className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
-                      >
-                        {isRadarPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 translate-x-[0.5px]" />}
-                      </button>
-                      <div className="min-w-0 flex-1">
-                        <input
-                          type="range"
-                          min={0}
-                          max={Math.max(0, radarData.frames.length - 1)}
-                          value={Math.min(radarFrameIndex, Math.max(0, radarData.frames.length - 1))}
-                          onChange={(e) => onRadarFrameChange(Number(e.target.value))}
-                          className="h-1.5 w-full cursor-pointer accent-emerald-600"
-                        />
-                        <div className="flex justify-between text-[9px] font-bold tabular-nums text-slate-400">
-                          <span>{radarData.frames[0]?.label}</span>
-                          <span className="text-emerald-700">{currentRadarFrame?.label} HKT</span>
-                          <span>{radarData.frames.at(-1)?.label}</span>
+                      <div className="pt-2.5">
+                        {/* 範圍選擇（64 km / 128 km / 256 km） */}
+                        <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-0.5 text-[10.5px] font-bold">
+                          {([
+                            { id: '064', label: '64 km' },
+                            { id: '128', label: '128 km' },
+                            { id: '256', label: '256 km' },
+                          ] as const).map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => onRadarRangeChange(opt.id)}
+                              className={`cursor-pointer rounded-lg py-1 transition ${
+                                radarRange === opt.id
+                                  ? 'bg-white text-emerald-700 shadow-xs'
+                                  : 'text-slate-500 hover:text-slate-800'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
                         </div>
+
+                        {/* 內嵌時間軸播放器與透明度控制 */}
+                        {radarData && radarData.frames.length > 0 && (
+                          <div className="mt-2 space-y-2 rounded-xl bg-white/90 p-2 ring-1 ring-slate-200/80">
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                aria-label={isRadarPlaying
+                                  ? (language === 'zh' ? '暫停雷達動畫' : 'Pause radar')
+                                  : (language === 'zh' ? '播放雷達動畫' : 'Play radar')}
+                                onClick={onToggleRadarPlay}
+                                className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
+                              >
+                                {isRadarPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 translate-x-[0.5px]" />}
+                              </button>
+                              <div className="min-w-0 flex-1">
+                                <input
+                                  type="range"
+                                  min={0}
+                                  max={Math.max(0, radarData.frames.length - 1)}
+                                  value={Math.min(radarFrameIndex, Math.max(0, radarData.frames.length - 1))}
+                                  onChange={(e) => onRadarFrameChange(Number(e.target.value))}
+                                  className="h-1.5 w-full cursor-pointer accent-emerald-600"
+                                />
+                                <div className="flex justify-between text-[9px] font-bold tabular-nums text-slate-400">
+                                  <span>{radarData.frames[0]?.label}</span>
+                                  <span className="text-emerald-700">{currentRadarFrame?.label} HKT</span>
+                                  <span>{radarData.frames.at(-1)?.label}</span>
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 border-t border-slate-100 pt-1.5 text-[10px] font-semibold text-slate-500">
+                              <span className="shrink-0">{language === 'zh' ? '透明度' : 'Opacity'}</span>
+                              <input
+                                type="range"
+                                min={20}
+                                max={100}
+                                value={Math.round(radarOpacity * 100)}
+                                onChange={(e) => onRadarOpacityChange(Number(e.target.value) / 100)}
+                                className="h-1 flex-1 cursor-pointer accent-teal-600"
+                              />
+                              <span className="w-7 shrink-0 text-right tabular-nums text-slate-600">
+                                {Math.round(radarOpacity * 100)}%
+                              </span>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* 雷達降雨率色階圖例 */}
+                        <div className="mt-2.5 flex items-center gap-0.5">
+                          {['#01C7F7', '#0093FF', '#0055FF', '#00D800', '#FFFF00', '#FF9900', '#FF0000', '#C800C8'].map((c) => (
+                            <div key={c} className="h-1.5 flex-1 rounded-full" style={{ backgroundColor: c }} />
+                          ))}
+                        </div>
+                        <div className="mt-1 flex justify-between text-[9px] font-semibold tabular-nums text-slate-400">
+                          <span>0.5</span>
+                          <span>5</span>
+                          <span>20</span>
+                          <span>50</span>
+                          <span>100+ mm/h</span>
+                        </div>
+                        <p className="mt-1 text-[9.5px] leading-snug text-slate-400">
+                          {language === 'zh'
+                            ? '＊ 每 6 分鐘更新，為 GIS 透明回波示意疊加，請勿作精確定量雨量分析。'
+                            : '* Updated every 6 min. Visual GIS overlay only.'}
+                        </p>
                       </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 border-t border-slate-100 pt-1.5 text-[10px] font-semibold text-slate-500">
-                      <span className="shrink-0">{language === 'zh' ? '透明度' : 'Opacity'}</span>
-                      <input
-                        type="range"
-                        min={20}
-                        max={100}
-                        value={Math.round(radarOpacity * 100)}
-                        onChange={(e) => onRadarOpacityChange(Number(e.target.value) / 100)}
-                        className="h-1 flex-1 cursor-pointer accent-teal-600"
-                      />
-                      <span className="w-7 shrink-0 text-right tabular-nums text-slate-600">
-                        {Math.round(radarOpacity * 100)}%
-                      </span>
-                    </div>
-                  </div>
-                )}
-
-                {/* 雷達降雨率色階圖例 */}
-                <div className="mt-2.5 flex items-center gap-0.5">
-                  {['#01C7F7', '#0093FF', '#0055FF', '#00D800', '#FFFF00', '#FF9900', '#FF0000', '#C800C8'].map((c) => (
-                    <div key={c} className="h-1.5 flex-1 rounded-full" style={{ backgroundColor: c }} />
-                  ))}
-                </div>
-                <div className="mt-1 flex justify-between text-[9px] font-semibold tabular-nums text-slate-400">
-                  <span>0.5</span>
-                  <span>5</span>
-                  <span>20</span>
-                  <span>50</span>
-                  <span>100+ mm/h</span>
-                </div>
-                <p className="mt-1 text-[9.5px] leading-snug text-slate-400">
-                  {language === 'zh'
-                    ? '＊ 每 6 分鐘更新，為 GIS 透明回波示意疊加，請勿作精確定量雨量分析。'
-                    : '* Updated every 6 min. Visual GIS overlay only.'}
-                </p>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
 
               {/* 圖層 2：未來兩小時降雨臨近預報（ARWF C 層） */}
@@ -1488,49 +1518,64 @@ export default function WeatherSidebarPanel({
                   </button>
                 </div>
 
-                {/* 內嵌時間軸播放器 */}
-                {layers.nowcast && nowcast && nowcast.timeSteps.length > 0 && (
-                  <div className="mt-2.5 rounded-xl bg-white/90 p-2 ring-1 ring-slate-200/80">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={onToggleNowcastPlay}
-                        className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
-                      >
-                        {isNowcastPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 translate-x-[0.5px]" />}
-                      </button>
-                      <div className="min-w-0 flex-1">
-                        <input
-                          type="range"
-                          min={0}
-                          max={Math.max(0, nowcast.timeSteps.length - 1)}
-                          value={nowcastStepIndex}
-                          onChange={(e) => onNowcastStepChange(Number(e.target.value))}
-                          className="h-1.5 w-full cursor-pointer accent-emerald-600"
-                        />
-                        <div className="flex justify-between text-[9px] font-bold tabular-nums text-slate-400">
-                          <span>{nowcast.timeSteps[0]?.label}</span>
-                          <span className="text-emerald-700">{currentNowcastStep?.label} HKT</span>
-                          <span>{nowcast.timeSteps[nowcast.timeSteps.length - 1]?.label}</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
+                <AnimatePresence initial={false}>
+                  {layers.nowcast && (
+                    <motion.div
+                      key="layer-nowcast-details"
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <div className="pt-2.5">
+                        {/* 內嵌時間軸播放器 */}
+                        {nowcast && nowcast.timeSteps.length > 0 && (
+                          <div className="mb-2 rounded-xl bg-white/90 p-2 ring-1 ring-slate-200/80">
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={onToggleNowcastPlay}
+                                className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
+                              >
+                                {isNowcastPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 translate-x-[0.5px]" />}
+                              </button>
+                              <div className="min-w-0 flex-1">
+                                <input
+                                  type="range"
+                                  min={0}
+                                  max={Math.max(0, nowcast.timeSteps.length - 1)}
+                                  value={nowcastStepIndex}
+                                  onChange={(e) => onNowcastStepChange(Number(e.target.value))}
+                                  className="h-1.5 w-full cursor-pointer accent-emerald-600"
+                                />
+                                <div className="flex justify-between text-[9px] font-bold tabular-nums text-slate-400">
+                                  <span>{nowcast.timeSteps[0]?.label}</span>
+                                  <span className="text-emerald-700">{currentNowcastStep?.label} HKT</span>
+                                  <span>{nowcast.timeSteps[nowcast.timeSteps.length - 1]?.label}</span>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        )}
 
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {NOWCAST_LEVEL_STOPS.map((stop) => (
-                    <span key={stop.level} className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-[9.5px] font-semibold text-slate-600">
-                      <span className="h-2 w-2 rounded-xs" style={{ backgroundColor: stop.color }} />
-                      {stop[language]}
-                    </span>
-                  ))}
-                </div>
-                <p className="mt-1.5 text-[9.5px] leading-snug text-slate-400">
-                  {language === 'zh'
-                    ? '＊ ARWF 等級為視覺化分級代碼，非毫米雨量；定量雨量請參考雨量站圖層。'
-                    : '* ARWF levels are categorical codes, not mm values.'}
-                </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {NOWCAST_LEVEL_STOPS.map((stop) => (
+                            <span key={stop.level} className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-[9.5px] font-semibold text-slate-600">
+                              <span className="h-2 w-2 rounded-xs" style={{ backgroundColor: stop.color }} />
+                              {stop[language]}
+                            </span>
+                          ))}
+                        </div>
+                        <p className="mt-1.5 text-[9.5px] leading-snug text-slate-400">
+                          {language === 'zh'
+                            ? '＊ ARWF 等級為視覺化分級代碼，非毫米雨量；定量雨量請參考雨量站圖層。'
+                            : '* ARWF levels are categorical codes, not mm values.'}
+                        </p>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
 
               {/* 圖層 3：自動氣象站過去一小時雨量（臨時數據） */}
@@ -1566,19 +1611,34 @@ export default function WeatherSidebarPanel({
                     <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${layers.rainfall ? 'left-[18px]' : 'left-0.5'}`} />
                   </button>
                 </div>
-                <div className="mt-2.5 flex items-center gap-0.5">
-                  {RAINFALL_COLOR_STOPS.map((stop) => (
-                    <div key={stop.label} className="flex-1">
-                      <div className="h-1.5 rounded-full" style={{ backgroundColor: stop.color }} />
-                    </div>
-                  ))}
-                </div>
-                <div className="mt-1 flex justify-between text-[9px] font-semibold tabular-nums text-slate-400">
-                  <span>0 mm</span>
-                  <span>5–15</span>
-                  <span>30–50</span>
-                  <span>≥70 mm</span>
-                </div>
+                <AnimatePresence initial={false}>
+                  {layers.rainfall && (
+                    <motion.div
+                      key="layer-rainfall-details"
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <div className="pt-2.5">
+                        <div className="flex items-center gap-0.5">
+                          {RAINFALL_COLOR_STOPS.map((stop) => (
+                            <div key={stop.label} className="flex-1">
+                              <div className="h-1.5 rounded-full" style={{ backgroundColor: stop.color }} />
+                            </div>
+                          ))}
+                        </div>
+                        <div className="mt-1 flex justify-between text-[9px] font-semibold tabular-nums text-slate-400">
+                          <span>0 mm</span>
+                          <span>5–15</span>
+                          <span>30–50</span>
+                          <span>≥70 mm</span>
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
 
               {/* 圖層 4：沿岸潮汐監測站 */}

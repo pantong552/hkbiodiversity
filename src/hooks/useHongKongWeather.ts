@@ -56,6 +56,8 @@ export function useHongKongWeather({
   const [selectedFeature, setSelectedFeature] = useState<SelectedWeatherFeature | null>(null);
 
   const overviewRetryCountRef = useRef(0);
+  const pendingRadarAutoPlayRef = useRef(false);
+  const prevRadarLayerEnabledRef = useRef(false);
   const hasAnyActiveLayer = useMemo(
     () => Object.values(layers).some(Boolean),
     [layers],
@@ -135,8 +137,14 @@ export function useHongKongWeather({
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = (await response.json()) as WeatherRadarResponse;
       setRadarData(data);
-      // 預設顯示最新一張雷達圖
-      setRadarFrameIndex(Math.max(0, data.frames.length - 1));
+      if (pendingRadarAutoPlayRef.current && data.frames.length > 1) {
+        pendingRadarAutoPlayRef.current = false;
+        setRadarFrameIndex(0);
+        setIsRadarPlaying(true);
+      } else {
+        // 預設顯示最新一張雷達圖
+        setRadarFrameIndex(Math.max(0, data.frames.length - 1));
+      }
     } catch {
       // 保留既有快取
     } finally {
@@ -230,12 +238,29 @@ export function useHongKongWeather({
     return () => window.clearInterval(timer);
   }, [isRadarPlaying, radarData?.frames.length]);
 
-  // 關閉 radar 圖層時自動暫停播放
+  // 啟用 radar 圖層時自動由第 0 幀開始播放；關閉時自動暫停
   useEffect(() => {
-    if (!layers.radar && isRadarPlaying) {
-      setIsRadarPlaying(false);
+    const wasEnabled = prevRadarLayerEnabledRef.current;
+    prevRadarLayerEnabledRef.current = layers.radar;
+
+    if (!wasEnabled && layers.radar) {
+      if ((radarData?.frames.length ?? 0) > 1) {
+        pendingRadarAutoPlayRef.current = false;
+        setRadarFrameIndex(0);
+        setIsRadarPlaying(true);
+      } else {
+        pendingRadarAutoPlayRef.current = true;
+      }
+      return;
     }
-  }, [isRadarPlaying, layers.radar]);
+
+    if (!layers.radar) {
+      pendingRadarAutoPlayRef.current = false;
+      if (isRadarPlaying) {
+        setIsRadarPlaying(false);
+      }
+    }
+  }, [isRadarPlaying, layers.radar, radarData?.frames.length]);
 
   // 開啟面板或在地圖選取潮汐站時載入所選潮汐站資料
   useEffect(() => {
