@@ -2646,7 +2646,7 @@ export default function MapPageClient() {
     exitMapConfirmIntentRef.current = exitMapConfirmIntent;
   }, [exitMapConfirmIntent]);
 
-  // 1. 延遲至 Next.js 路由完成穩定後，才推入基底返回哨兵（避免從主頁切入 /map 時誤觸發 popstate）
+  // 1. 延遲至 Next.js 路由完成穩定後，才推入基底返回哨兵（避免從主頁切入 /gis 時誤觸發 popstate）
   useEffect(() => {
     if (!isAuthorized) return;
     let active = true;

@@ -52,7 +52,7 @@ export default function Header({ isHomePage: propIsHomePage }: HeaderProps = {})
   
   // 正規化路徑（移除結尾斜線或查詢參數，確保 Vercel 生產環境首頁正確辨識）
   const normalizedPath = (pathname || '/').replace(/\/$/, '') || '/';
-  const isMapPage = normalizedPath === '/map';
+  const isMapPage = normalizedPath === '/gis';
   const isHomePage = propIsHomePage !== undefined ? propIsHomePage : (normalizedPath === '/');
   const hasSpeciesOpen = openSpeciesIds.length > 0;
   // 關鍵修正：只有當面板「展開且有物種開啟」時，Header 才需要變白色。如果面板收合，首頁 Header 依然保持透明。
@@ -165,7 +165,7 @@ export default function Header({ isHomePage: propIsHomePage }: HeaderProps = {})
   const navLinks = [
     { name: t('nav.home'), href: '/', hasSubmenu: false, disabled: false },
     { name: t('nav.database'), href: '/database', hasSubmenu: false, disabled: false },
-    { name: language === 'zh' ? '地圖' : 'Map', href: '/map', hasSubmenu: false, disabled: false },
+    { name: language === 'zh' ? '地理信息系統' : 'GIS', href: '/gis', hasSubmenu: false, disabled: false },
     // 以下頁面尚未建立，暫時停用以避免 404 prefetch 錯誤
     { name: t('nav.about'), href: '/about', hasSubmenu: true, disabled: false },
     { name: t('nav.blog'), href: '/journal', hasSubmenu: false, disabled: false },
