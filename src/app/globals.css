@@ -127,6 +127,11 @@
   display: none;
 }
 
+.map-page .maplibregl-popup.weather-station-popup,
+.map-page .weather-station-popup {
+  z-index: 100 !important;
+}
+
 .map-page .weather-station-popup .maplibregl-popup-content {
   padding: 0 !important;
   background: transparent !important;

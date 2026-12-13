@@ -2415,6 +2415,8 @@ export default function MapPageClient() {
   >({});
   const [areLotsEnabled, setAreLotsEnabled] = useState(false);
   const [areGlaEnabled, setAreGlaEnabled] = useState(false);
+  const [areWaypointsVisible, setAreWaypointsVisible] = useState(true);
+  const [areTracksVisible, setAreTracksVisible] = useState(true);
   const [mapZoom, setMapZoom] = useState(0);
   const [glaData, setGlaData] = useState<FeatureCollection>({
     type: 'FeatureCollection',
@@ -4177,6 +4179,10 @@ export default function MapPageClient() {
     const map = mapRef.current?.getMap();
     if (!mapReady || !map) return;
     routeMarkersRef.current.forEach((marker) => marker.remove());
+    if (!areTracksVisible) {
+      routeMarkersRef.current = [];
+      return;
+    }
     routeMarkersRef.current = Array.from({ length: routeAnchors.length }, (_, index) => {
       const element = document.createElement('div');
       element.className = `flex h-[22px] w-[22px] select-none items-center justify-center rounded-full border-[2.5px] border-white text-[10px] font-bold leading-none text-white shadow-[0_1px_5px_rgba(15,23,42,0.55)] ring-1 ring-slate-900/25 ${
@@ -4293,7 +4299,7 @@ export default function MapPageClient() {
       routeMarkersRef.current.forEach((marker) => marker.remove());
       routeMarkersRef.current = [];
     };
-  }, [activeRoute.id, activeRoute.useOfflineRouting, activeRouteColor, isMobileViewport, isRouting, language, mapReady, routeAnchors.length, setRouteAnchors]);
+  }, [activeRoute.id, activeRoute.useOfflineRouting, activeRouteColor, areTracksVisible, isMobileViewport, isRouting, language, mapReady, routeAnchors.length, setRouteAnchors]);
 
   useEffect(() => {
     if (!mapReady) return;
@@ -4314,6 +4320,7 @@ export default function MapPageClient() {
       !mapReady
       || !map
       || !canvasContainer
+      || !areTracksVisible
       || !isMobileViewport
       || !isRouting
       || !activeRoute.useOfflineRouting
@@ -4402,13 +4409,14 @@ export default function MapPageClient() {
       canvasContainer.removeEventListener('touchcancel', onTouchEnd);
       canvasContainer.removeEventListener('contextmenu', onContextMenu);
     };
-  }, [activeRoute.id, activeRoute.useOfflineRouting, isMobileViewport, isRouting, mapReady, routeAnchors, routeCoordinates, setRouteAnchors]);
+  }, [activeRoute.id, activeRoute.useOfflineRouting, areTracksVisible, isMobileViewport, isRouting, mapReady, routeAnchors, routeCoordinates, setRouteAnchors]);
 
   useEffect(() => {
     const map = mapRef.current?.getMap();
     if (
       !mapReady
       || !map
+      || !areTracksVisible
       || !isRouting
       || routeCoordinates.length < 2
       || !routeProfileHover
@@ -4433,7 +4441,7 @@ export default function MapPageClient() {
         .addTo(map);
     }
     routeProfileHoverMarkerRef.current.setLngLat(routeProfileHover.coordinate);
-  }, [isRouting, language, mapReady, routeCoordinates.length, routeProfileHover]);
+  }, [areTracksVisible, isRouting, language, mapReady, routeCoordinates.length, routeProfileHover]);
 
   useEffect(() => {
     const mobileViewport = window.matchMedia('(max-width: 639px)');
@@ -5127,9 +5135,11 @@ export default function MapPageClient() {
           minZoom={3}
           reuseMaps
           interactiveLayerIds={[
-            ...routes
-              .filter((route) => route.coordinates.length > 1)
-              .map((route) => `planned-route-line-${route.id}`),
+            ...(areTracksVisible
+              ? routes
+                .filter((route) => route.coordinates.length > 1)
+                .map((route) => `planned-route-line-${route.id}`)
+              : []),
             ...visibleSpeciesGridLayerIds,
             ...(areHabitatsEnabled
               ? HABITAT_TYPES
@@ -5712,7 +5722,7 @@ export default function MapPageClient() {
               }}
             />
           </Source>
-          {routes.map((route, index) => {
+          {areTracksVisible && routes.map((route, index) => {
             if (route.coordinates.length <= 1) return null;
             const routeColor = getRouteColor(route, index);
             const isSelectedRoute = route.id === activeRouteId;
@@ -5766,7 +5776,7 @@ export default function MapPageClient() {
               </Source>
             );
           })}
-          {routeInsertPreview && isRouting && !isMobileViewport && (
+          {areTracksVisible && routeInsertPreview && isRouting && !isMobileViewport && (
             <Source id="route-insert-preview" type="geojson" data={{
               type: 'Feature',
               properties: { label: '+' },
@@ -5996,7 +6006,7 @@ export default function MapPageClient() {
               </div>
             </Popup>
           )}
-          {customWaypoints.map((waypoint, index) => (
+          {areWaypointsVisible && customWaypoints.map((waypoint, index) => (
             <CustomWaypointMarker
               key={waypoint.id}
               waypoint={waypoint}
@@ -7328,10 +7338,65 @@ export default function MapPageClient() {
                 style={{ transformOrigin: 'right center' }}
                 className="pointer-events-auto absolute right-full top-0 mr-3 max-h-[85dvh] w-[min(18rem,calc(100vw-6rem))] overflow-y-auto rounded-2xl border border-white/70 bg-white/95 p-4 shadow-2xl backdrop-blur-xl"
               >
-                <h2 className="mb-3 text-sm font-black text-slate-900">
+                <h2 className="mb-2.5 text-sm font-black text-slate-900">
                   {language === 'zh' ? '地圖圖層' : 'Map Layer'}
                 </h2>
-                <section className="mb-3 border-b border-slate-200 pb-3">
+                <section className="mb-2.5 space-y-1 border-b border-slate-200 pb-2.5">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={areWaypointsVisible}
+                    aria-label={language === 'zh' ? '顯示標記點' : 'Show waypoints'}
+                    onClick={() => {
+                      setAreWaypointsVisible((visible) => {
+                        if (visible) setActiveWaypointMenu(null);
+                        return !visible;
+                      });
+                    }}
+                    className="flex w-full items-center justify-between rounded-lg px-1.5 py-1 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <MapPin
+                        aria-hidden="true"
+                        className={`h-3.5 w-3.5 shrink-0 transition-colors ${areWaypointsVisible ? 'text-emerald-600' : 'text-slate-400'}`}
+                        strokeWidth={2.2}
+                      />
+                      <span className="truncate">{language === 'zh' ? '標記點' : 'Waypoints'}</span>
+                    </span>
+                    <span className={`relative h-[18px] w-8 shrink-0 rounded-full transition ${areWaypointsVisible ? 'bg-emerald-600' : 'bg-slate-300'}`}>
+                      <span className={`absolute top-0.5 h-3.5 w-3.5 rounded-full bg-white transition ${areWaypointsVisible ? 'left-[16px]' : 'left-0.5'}`} />
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={areTracksVisible}
+                    aria-label={language === 'zh' ? '顯示路線軌跡' : 'Show tracks'}
+                    onClick={() => {
+                      setAreTracksVisible((visible) => {
+                        if (visible) {
+                          setRouteInsertPreview(null);
+                          setWaypointMenu((current) => (current?.type === 'waypoint' ? null : current));
+                        }
+                        return !visible;
+                      });
+                    }}
+                    className="flex w-full items-center justify-between rounded-lg px-1.5 py-1 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <RouteIcon
+                        aria-hidden="true"
+                        className={`h-3.5 w-3.5 shrink-0 transition-colors ${areTracksVisible ? 'text-emerald-600' : 'text-slate-400'}`}
+                        strokeWidth={2.2}
+                      />
+                      <span className="truncate">{language === 'zh' ? '路線軌跡' : 'Tracks'}</span>
+                    </span>
+                    <span className={`relative h-[18px] w-8 shrink-0 rounded-full transition ${areTracksVisible ? 'bg-emerald-600' : 'bg-slate-300'}`}>
+                      <span className={`absolute top-0.5 h-3.5 w-3.5 rounded-full bg-white transition ${areTracksVisible ? 'left-[16px]' : 'left-0.5'}`} />
+                    </span>
+                  </button>
+                </section>
+                <section className="mb-2.5 border-b border-slate-200 pb-2.5">
                   <div className="mb-1 flex items-center justify-between gap-2">
                     <h3 className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
                       {language === 'zh' ? '自然保育圖層' : 'Conservation layers'}
@@ -7401,9 +7466,9 @@ export default function MapPageClient() {
                     })}
                   </ul>
                 </section>
-                <div className="space-y-2">
-                  <div className={`flex w-full items-center justify-between rounded-xl px-2 py-2 text-sm font-semibold ${isLotZoomedIn ? 'text-slate-700' : 'text-slate-400'}`}>
-                    <span className="flex min-w-0 items-center gap-2">
+                <div className="space-y-1">
+                  <div className={`flex w-full items-center justify-between rounded-lg px-1.5 py-1 text-xs font-semibold ${isLotZoomedIn ? 'text-slate-700' : 'text-slate-400'}`}>
+                    <span className="flex min-w-0 items-center gap-1.5">
                       <span>{language === 'zh' ? '地段（LOT）' : 'Lots'}</span>
                       {!isLotZoomedIn && (
                         <ZoomRequirementNotice
@@ -7422,13 +7487,13 @@ export default function MapPageClient() {
                       aria-label={language === 'zh' ? '地段（LOT）' : 'Lots'}
                       disabled={!isLotZoomedIn && !areLotsEnabled}
                       onClick={() => setAreLotsEnabled((enabled) => !enabled)}
-                      className={`relative h-5 w-9 shrink-0 rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${areLotsEnabled ? 'bg-emerald-600' : 'bg-slate-300'}`}
+                      className={`relative h-[18px] w-8 shrink-0 rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${areLotsEnabled ? 'bg-emerald-600' : 'bg-slate-300'}`}
                     >
-                      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${areLotsEnabled ? 'left-[18px]' : 'left-0.5'}`} />
+                      <span className={`absolute top-0.5 h-3.5 w-3.5 rounded-full bg-white transition ${areLotsEnabled ? 'left-[16px]' : 'left-0.5'}`} />
                     </button>
                   </div>
-                  <div className={`flex w-full items-center justify-between rounded-xl px-2 py-2 text-sm font-semibold ${isGlaZoomedIn ? 'text-slate-700' : 'text-slate-400'}`}>
-                    <span className="flex min-w-0 items-center gap-2">
+                  <div className={`flex w-full items-center justify-between rounded-lg px-1.5 py-1 text-xs font-semibold ${isGlaZoomedIn ? 'text-slate-700' : 'text-slate-400'}`}>
+                    <span className="flex min-w-0 items-center gap-1.5">
                       <span>{language === 'zh' ? '政府撥地（GLA）' : 'GLA'}</span>
                       {!isGlaZoomedIn && (
                         <ZoomRequirementNotice
@@ -7447,23 +7512,23 @@ export default function MapPageClient() {
                       aria-label={language === 'zh' ? '政府撥地（GLA）' : 'GLA'}
                       disabled={!isGlaZoomedIn && !areGlaEnabled}
                       onClick={() => setAreGlaEnabled((enabled) => !enabled)}
-                      className={`relative h-5 w-9 shrink-0 rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${areGlaEnabled ? 'bg-emerald-600' : 'bg-slate-300'}`}
+                      className={`relative h-[18px] w-8 shrink-0 rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${areGlaEnabled ? 'bg-emerald-600' : 'bg-slate-300'}`}
                     >
-                      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${areGlaEnabled ? 'left-[18px]' : 'left-0.5'}`} />
+                      <span className={`absolute top-0.5 h-3.5 w-3.5 rounded-full bg-white transition ${areGlaEnabled ? 'left-[16px]' : 'left-0.5'}`} />
                     </button>
                   </div>
                   {areGlaEnabled && isGlaLoading && (
-                    <p role="status" className="px-2 pt-1 text-xs text-slate-500">
+                    <p role="status" className="px-1.5 pt-0.5 text-xs text-slate-500">
                       {language === 'zh' ? '正在載入政府撥地…' : 'Loading GLA features…'}
                     </p>
                   )}
                   {glaLoadError && (
-                    <p role="alert" className="px-2 pt-1 text-xs text-red-600">
+                    <p role="alert" className="px-1.5 pt-0.5 text-xs text-red-600">
                       {glaLoadError}
                     </p>
                   )}
-                  <div className={`flex w-full items-center justify-between rounded-xl px-2 py-2 text-sm font-semibold ${isHabitatZoomedIn ? 'text-slate-700' : 'text-slate-400'}`}>
-                    <span className="flex min-w-0 items-center gap-2">
+                  <div className={`flex w-full items-center justify-between rounded-lg px-1.5 py-1 text-xs font-semibold ${isHabitatZoomedIn ? 'text-slate-700' : 'text-slate-400'}`}>
+                    <span className="flex min-w-0 items-center gap-1.5">
                       <span>{language === 'zh' ? '陸地棲地圖' : 'Terrestrial habitat map'}</span>
                       {!isHabitatZoomedIn && (
                         <ZoomRequirementNotice
@@ -7482,9 +7547,9 @@ export default function MapPageClient() {
                       aria-label={language === 'zh' ? '陸地棲地圖' : 'Terrestrial habitat map'}
                       disabled={!isHabitatZoomedIn && !areHabitatsEnabled}
                       onClick={() => setAreHabitatsEnabled((enabled) => !enabled)}
-                      className={`relative h-5 w-9 shrink-0 rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${areHabitatsEnabled ? 'bg-emerald-600' : 'bg-slate-300'}`}
+                      className={`relative h-[18px] w-8 shrink-0 rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${areHabitatsEnabled ? 'bg-emerald-600' : 'bg-slate-300'}`}
                     >
-                      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${areHabitatsEnabled ? 'left-[18px]' : 'left-0.5'}`} />
+                      <span className={`absolute top-0.5 h-3.5 w-3.5 rounded-full bg-white transition ${areHabitatsEnabled ? 'left-[16px]' : 'left-0.5'}`} />
                     </button>
                   </div>
                   {areHabitatsEnabled && (

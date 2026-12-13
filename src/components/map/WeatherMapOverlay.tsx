@@ -205,17 +205,6 @@ function WindCompassMarker({
             />
           ))}
 
-          {/* 高地站（海拔 ≥ 500m）綠色倒三角標誌 */}
-          {station.highland && (
-            <polygon
-              points="21,21 35,21 28,36"
-              fill="none"
-              stroke="#16A34A"
-              strokeWidth="1.9"
-              strokeLinejoin="round"
-            />
-          )}
-
           {/* 紅色風向箭頭：0°（北風）位於頂部指向圓心（往南吹）；90°（東風）位於右側指向圓心（往西吹） */}
           {showArrow && (
             <g transform={`rotate(${dirDeg} 28 28)`}>
@@ -708,6 +697,7 @@ export function WeatherMapLayers({
           closeOnClick={false}
           onClose={onClosePopup}
           className="weather-station-popup"
+          style={{ zIndex: 100 }}
         >
           {(() => {
               const activeFeature = popupFeature;
@@ -1147,6 +1137,7 @@ export function WeatherMapLayers({
             closeButton={false}
             closeOnClick={false}
             className="weather-station-popup pointer-events-none"
+            style={{ zIndex: 95 }}
           >
             <div className="pointer-events-none whitespace-nowrap rounded-lg bg-slate-900/90 px-2 py-1 text-[11px] font-bold text-white shadow-md backdrop-blur-sm">
               {language === 'zh' ? hoveredRainStation.nameTc : hoveredRainStation.nameEn}

@@ -1458,8 +1458,8 @@ export default function WeatherSidebarPanel({
                         </div>
                         <p className="mt-1.5 text-[9.5px] leading-snug text-slate-400">
                           {language === 'zh'
-                            ? '＊ 紅色箭頭指向風吹去的方向（由來風方位指入圓心）；綠色 ▽ 代表海拔 500 米以上高地站。'
-                            : '* Red arrow indicates wind direction; green ▽ denotes stations ≥500m above sea level.'}
+                            ? '＊ 紅色箭頭指向風吹去的方向（由來風方位指入圓心）。'
+                            : '* Red arrow indicates wind direction (pointing from origin toward center).'}
                         </p>
                       </div>
                     </motion.div>
