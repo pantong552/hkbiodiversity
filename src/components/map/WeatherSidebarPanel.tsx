@@ -66,6 +66,7 @@ import type {
   WeatherNowcastResponse,
   WeatherOverviewResponse,
   WeatherRadarResponse,
+  WeatherThunderstormResponse,
   WeatherTideResponse,
 } from '@/types/weather';
 
@@ -95,6 +96,13 @@ interface WeatherSidebarPanelProps {
   onRadarOpacityChange: (opacity: number) => void;
   onRadarFrameChange: (index: number) => void;
   onToggleRadarPlay: () => void;
+  thunderstormData: WeatherThunderstormResponse | null;
+  isThunderstormLoading: boolean;
+  showLightning: boolean;
+  onToggleShowLightning: () => void;
+  showThunderstormWarningArea: boolean;
+  onToggleShowThunderstormWarningArea: () => void;
+  onFocusLightningBounds?: (bounds: [number, number, number, number]) => void;
   selectedTideStation: string;
   onSelectTideStation: (code: string) => void;
   tideData: WeatherTideResponse | null;
@@ -628,6 +636,13 @@ export default function WeatherSidebarPanel({
   onRadarOpacityChange,
   onRadarFrameChange,
   onToggleRadarPlay,
+  thunderstormData,
+  isThunderstormLoading,
+  showLightning,
+  onToggleShowLightning,
+  showThunderstormWarningArea,
+  onToggleShowThunderstormWarningArea,
+  onFocusLightningBounds,
   selectedTideStation,
   onSelectTideStation,
   tideData,
@@ -1668,6 +1683,187 @@ export default function WeatherSidebarPanel({
                             </span>
                           ))}
                         </div>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              {/* 圖層 2.5：雷暴資訊（雲對地閃電 + 雷暴警告區域） */}
+              <div className={`rounded-2xl border p-3 transition ${layers.thunderstorm ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200 bg-white'}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-100/80 text-amber-600">
+                      <Zap className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <p className="truncate text-xs font-black text-slate-900">
+                          {language === 'zh' ? '雷暴資訊' : 'Thunderstorm & Lightning'}
+                        </p>
+                        {thunderstormData?.warning.inForce && (
+                          <span className="rounded bg-amber-400/90 px-1.5 py-0.2 text-[9px] font-black text-amber-950">
+                            {language === 'zh' ? '警告生效' : 'In Force'}
+                          </span>
+                        )}
+                      </div>
+                      <p className="truncate text-[10px] font-medium text-slate-500">
+                        {isThunderstormLoading && !thunderstormData
+                          ? (language === 'zh' ? '載入雷暴與閃電資料…' : 'Loading thunderstorm data…')
+                          : thunderstormData
+                            ? `${
+                                thunderstormData.warning.inForce
+                                  ? (language === 'zh'
+                                      ? `雷暴警告 ${thunderstormData.warning.activeAreaIds.length} 區`
+                                      : `Warning (${thunderstormData.warning.activeAreaIds.length} areas)`)
+                                  : (language === 'zh' ? '無生效雷暴區域' : 'No warning area')
+                              } · ${thunderstormData.lightning.totalCount} ${language === 'zh' ? '次閃電' : 'strikes'}`
+                            : (language === 'zh' ? '雲對地閃電及雷暴警告區域' : 'C2G lightning & warning area')}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={layers.thunderstorm}
+                    onClick={() => onToggleLayer('thunderstorm')}
+                    className={`relative h-5 w-9 shrink-0 cursor-pointer rounded-full transition ${layers.thunderstorm ? 'bg-emerald-600' : 'bg-slate-300'}`}
+                  >
+                    <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${layers.thunderstorm ? 'left-[18px]' : 'left-0.5'}`} />
+                  </button>
+                </div>
+
+                <AnimatePresence initial={false}>
+                  {layers.thunderstorm && (
+                    <motion.div
+                      key="layer-thunderstorm-details"
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <div className="space-y-2 pt-2.5">
+                        {/* 子項目開關：雷暴警告區域 & 雲對地閃電 */}
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={onToggleShowThunderstormWarningArea}
+                            className={`flex cursor-pointer items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-[10.5px] font-bold transition ${
+                              showThunderstormWarningArea
+                                ? 'border-yellow-400 bg-yellow-100/80 text-amber-950 shadow-2xs'
+                                : 'border-slate-200 bg-white/80 text-slate-400 hover:text-slate-600'
+                            }`}
+                          >
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              <span className="h-2.5 w-2.5 shrink-0 rounded-xs border border-yellow-500 bg-yellow-300/80" />
+                              <span className="truncate">{language === 'zh' ? '雷暴警告區域' : 'Warning Area'}</span>
+                            </span>
+                            <span className="shrink-0 text-[9.5px] font-black tabular-nums opacity-75">
+                              {thunderstormData?.warning.inForce
+                                ? `${thunderstormData.warning.activeAreaIds.length}`
+                                : '0'}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={onToggleShowLightning}
+                            className={`flex cursor-pointer items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-[10.5px] font-bold transition ${
+                              showLightning
+                                ? 'border-red-300 bg-red-50/90 text-red-900 shadow-2xs'
+                                : 'border-slate-200 bg-white/80 text-slate-400 hover:text-slate-600'
+                            }`}
+                          >
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              <span className="h-2.5 w-2.5 shrink-0 rounded-full border border-slate-800/40 bg-red-500" />
+                              <span className="truncate">{language === 'zh' ? '雲對地閃電' : 'C2G Lightning'}</span>
+                            </span>
+                            <span className="shrink-0 text-[9.5px] font-black tabular-nums opacity-75">
+                              {thunderstormData?.lightning.totalCount ?? 0}
+                            </span>
+                          </button>
+                        </div>
+
+                        {/* 雷暴警告生效區域說明 */}
+                        {thunderstormData?.warning.inForce && (
+                          <div className="rounded-xl border border-yellow-300/90 bg-yellow-50/90 px-2.5 py-1.5 text-[10px] leading-relaxed text-amber-950">
+                            <p className="font-bold">
+                              {language === 'zh' ? '生效區域：' : 'Active Areas: '}
+                              {thunderstormData.warning.activeAreaNames.join(language === 'zh' ? '、' : ', ')}
+                            </p>
+                            {thunderstormData.warning.gustForecast && (
+                              <p className="mt-0.5 text-[9.5px] text-amber-900/90">
+                                {thunderstormData.warning.gustForecast}
+                              </p>
+                            )}
+                          </div>
+                        )}
+
+                        {/* 雲對地閃電 6 時段官方色階圖例（最新至最舊） */}
+                        {thunderstormData && thunderstormData.lightning.buckets.length > 0 ? (
+                          <div className="rounded-xl border border-slate-200/80 bg-white/90 p-2">
+                            <div className="mb-1.5 flex items-center justify-between gap-1 text-[9.5px] font-bold text-slate-500">
+                              <span>
+                                {language === 'zh' ? '雲對地閃電探測時間（HKT）' : 'C2G Lightning Time (HKT)'}
+                              </span>
+                              {thunderstormData.lightning.detectDate && (
+                                <span className="tabular-nums text-slate-400">
+                                  {thunderstormData.lightning.detectDate}
+                                </span>
+                              )}
+                            </div>
+                            {thunderstormData.lightning.totalCount > 0 && (
+                              <div className="mb-1.5 flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2 py-1 text-[9.5px] font-semibold text-slate-600">
+                                <span className="leading-snug">
+                                  {thunderstormData.lightning.hkCount > 0
+                                    ? (language === 'zh'
+                                        ? `香港境內 ${thunderstormData.lightning.hkCount} 次 · 鄰近 ${thunderstormData.lightning.totalCount - thunderstormData.lightning.hkCount} 次`
+                                        : `HK ${thunderstormData.lightning.hkCount} · Nearby ${thunderstormData.lightning.totalCount - thunderstormData.lightning.hkCount}`)
+                                    : (language === 'zh'
+                                        ? `目前閃電位於珠三角鄰近地區（香港境內 0 次）`
+                                        : `Strikes detected outside HK (${thunderstormData.lightning.totalCount} nearby)`)}
+                                </span>
+                                {thunderstormData.lightning.bounds && onFocusLightningBounds && (
+                                  <button
+                                    type="button"
+                                    aria-label={language === 'zh' ? '定位至閃電區域' : 'Locate lightning area'}
+                                    title={language === 'zh' ? '定位至閃電區域' : 'Locate lightning area'}
+                                    onClick={() => onFocusLightningBounds(thunderstormData.lightning.bounds!)}
+                                    className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md bg-white text-emerald-700 ring-1 ring-emerald-200 transition hover:bg-emerald-50"
+                                  >
+                                    <Navigation className="h-3 w-3" />
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                            <div className="grid grid-cols-2 gap-x-2 gap-y-1">
+                              {thunderstormData.lightning.buckets.map((bucket) => (
+                                <div
+                                  key={bucket.index}
+                                  className="flex items-center justify-between gap-1 text-[10px] tabular-nums"
+                                >
+                                  <span className="flex items-center gap-1.5 font-semibold text-slate-700">
+                                    <span
+                                      className="h-2.5 w-2.5 shrink-0 rounded-full border border-slate-900/40"
+                                      style={{ backgroundColor: bucket.color }}
+                                    />
+                                    <span>{bucket.timeRange}</span>
+                                  </span>
+                                  <span className="text-[9.5px] font-bold text-slate-400">
+                                    {bucket.count}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ) : (
+                          <p className="text-[10px] text-slate-400">
+                            {language === 'zh'
+                              ? '過去 30 分鐘內未錄得雲對地閃電'
+                              : 'No cloud-to-ground lightning detected in the past 30 mins'}
+                          </p>
+                        )}
                       </div>
                     </motion.div>
                   )}

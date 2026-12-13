@@ -10,6 +10,7 @@ import type {
   WeatherOverviewResponse,
   WeatherRadarResponse,
   WeatherTempHistoryResponse,
+  WeatherThunderstormResponse,
   WeatherTideResponse,
   WeatherWindHistoryResponse,
 } from '@/types/weather';
@@ -17,6 +18,7 @@ import type {
 const OVERVIEW_POLL_MS = 5 * 60 * 1000; // 5 分鐘
 const NOWCAST_POLL_MS = 6 * 60 * 1000; // 6 分鐘（跟隨雷達掃描節奏）
 const RADAR_POLL_MS = 6 * 60 * 1000; // 6 分鐘
+const THUNDERSTORM_POLL_MS = 2 * 60 * 1000; // 2 分鐘（閃電每 5 分鐘更新、雷暴警告即時變動）
 const NOWCAST_PLAY_INTERVAL_MS = 900;
 const RADAR_PLAY_INTERVAL_MS = 700;
 
@@ -53,12 +55,18 @@ export function useHongKongWeather({
   const [windHistory, setWindHistory] = useState<WeatherWindHistoryResponse | null>(null);
   const [isWindHistoryLoading, setIsWindHistoryLoading] = useState(false);
 
+  const [thunderstormData, setThunderstormData] = useState<WeatherThunderstormResponse | null>(null);
+  const [isThunderstormLoading, setIsThunderstormLoading] = useState(false);
+  const [showLightning, setShowLightning] = useState(true);
+  const [showThunderstormWarningArea, setShowThunderstormWarningArea] = useState(true);
+
   const [layers, setLayers] = useState<WeatherLayerVisibility>({
     temperature: false,
     wind: false,
     rainfall: false,
     nowcast: false,
     radar: false,
+    thunderstorm: false,
     tideStations: false,
   });
 
@@ -235,6 +243,28 @@ export function useHongKongWeather({
     }
   }, []);
 
+  // 抓取雷暴警告區域與雲對地閃電（HKO RHR）
+  const fetchThunderstorm = useCallback(async (forceRefresh = false) => {
+    setIsThunderstormLoading(true);
+    try {
+      const params = new URLSearchParams({ lang: language });
+      if (forceRefresh) {
+        params.set('refresh', '1');
+        params.set('_t', String(Date.now()));
+      }
+      const response = await fetch(`/api/weather/thunderstorm?${params.toString()}`, {
+        cache: forceRefresh ? 'no-store' : 'default',
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = (await response.json()) as WeatherThunderstormResponse;
+      setThunderstormData(data);
+    } catch {
+      // 保留既有快取
+    } finally {
+      setIsThunderstormLoading(false);
+    }
+  }, [language]);
+
   // 初始載入總覽（用於 NavRail 警告狀態徽章）與語系切換時重抓
   useEffect(() => {
     void fetchOverview(false);
@@ -275,6 +305,17 @@ export function useHongKongWeather({
     }, RADAR_POLL_MS);
     return () => window.clearInterval(timer);
   }, [fetchRadar, isWeatherPanelOpen, layers.radar, radarRange]);
+
+  // 開啟面板或啟用 thunderstorm 圖層時載入雷暴警告區域與雲對地閃電
+  useEffect(() => {
+    if (!isWeatherPanelOpen && !layers.thunderstorm) return;
+    void fetchThunderstorm(false);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      void fetchThunderstorm(false);
+    }, THUNDERSTORM_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [fetchThunderstorm, isWeatherPanelOpen, layers.thunderstorm]);
 
   // 預載目前雷達範圍的所有影格，確保動畫切換流暢無閃爍
   useEffect(() => {
@@ -413,11 +454,12 @@ export function useHongKongWeather({
       fetchOverview(true),
       fetchNowcast(true),
       isWeatherPanelOpen || layers.radar ? fetchRadar(radarRange, true) : Promise.resolve(),
+      isWeatherPanelOpen || layers.thunderstorm ? fetchThunderstorm(true) : Promise.resolve(),
       isWeatherPanelOpen || selectedFeature?.layerType === 'tide'
         ? fetchTide(selectedTideStation, true)
         : Promise.resolve(),
     ]);
-  }, [fetchNowcast, fetchOverview, fetchRadar, fetchTide, isWeatherPanelOpen, layers.radar, radarRange, selectedFeature?.layerType, selectedTideStation]);
+  }, [fetchNowcast, fetchOverview, fetchRadar, fetchThunderstorm, fetchTide, isWeatherPanelOpen, layers.radar, layers.thunderstorm, radarRange, selectedFeature?.layerType, selectedTideStation]);
 
   const activeWarningsCount = useMemo(() => {
     if (!overview) return 0;
@@ -457,6 +499,12 @@ export function useHongKongWeather({
     isTempHistoryLoading,
     windHistory,
     isWindHistoryLoading,
+    thunderstormData,
+    isThunderstormLoading,
+    showLightning,
+    setShowLightning,
+    showThunderstormWarningArea,
+    setShowThunderstormWarningArea,
     layers,
     toggleLayer,
     setLayerVisible,

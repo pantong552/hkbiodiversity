@@ -55,9 +55,8 @@ import WeatherSidebarPanel, { type WeatherPanelTab } from '@/components/map/Weat
 import {
   WEATHER_INTERACTIVE_LAYER_IDS,
   WeatherMapLayers,
-  WeatherNowcastFloatingBar,
-  WeatherRadarFloatingBar,
   WeatherStationMobileDrawer,
+  WeatherTimelineFloatingDock,
 } from '@/components/map/WeatherMapOverlay';
 import { useHongKongWeather } from '@/hooks/useHongKongWeather';
 import type { SelectedWeatherFeature } from '@/types/weather';
@@ -6086,6 +6085,9 @@ export default function MapPageClient() {
             radarData={weather.radarData}
             radarFrameIndex={weather.radarFrameIndex}
             radarOpacity={weather.radarOpacity}
+            thunderstormData={weather.thunderstormData}
+            showLightning={weather.showLightning}
+            showThunderstormWarningArea={weather.showThunderstormWarningArea}
             tideData={weather.tideData}
             isTideLoading={weather.isTideLoading}
             tempHistory={weather.tempHistory}
@@ -6773,6 +6775,26 @@ export default function MapPageClient() {
           onRadarOpacityChange={weather.setRadarOpacity}
           onRadarFrameChange={weather.setRadarFrameIndex}
           onToggleRadarPlay={() => weather.setIsRadarPlaying((playing) => !playing)}
+          thunderstormData={weather.thunderstormData}
+          isThunderstormLoading={weather.isThunderstormLoading}
+          showLightning={weather.showLightning}
+          onToggleShowLightning={() => weather.setShowLightning((v) => !v)}
+          showThunderstormWarningArea={weather.showThunderstormWarningArea}
+          onToggleShowThunderstormWarningArea={() => weather.setShowThunderstormWarningArea((v) => !v)}
+          onFocusLightningBounds={(bounds) => {
+            const map = mapRef.current?.getMap();
+            if (!map) return;
+            map.fitBounds(
+              [
+                [bounds[0], bounds[1]],
+                [bounds[2], bounds[3]],
+              ],
+              { padding: 72, maxZoom: 11, duration: 750 },
+            );
+            if (isMobileViewport) {
+              setActiveSidebarPanel(null);
+            }
+          }}
           selectedTideStation={weather.selectedTideStation}
           onSelectTideStation={weather.setSelectedTideStation}
           tideData={weather.tideData}
@@ -6802,32 +6824,27 @@ export default function MapPageClient() {
             }}
           />
         )}
-        {weather.layers.nowcast && (activeSidebarPanel !== 'weather' || !isMobileViewport) && (
-          <WeatherNowcastFloatingBar
+        {(activeSidebarPanel !== 'weather' || !isMobileViewport) && (
+          <WeatherTimelineFloatingDock
             language={language}
-            nowcast={weather.nowcast}
-            stepIndex={weather.nowcastStepIndex}
-            isPlaying={weather.isNowcastPlaying}
             isMobileViewport={isMobileViewport}
-            onStepChange={weather.setNowcastStepIndex}
-            onTogglePlay={() => weather.setIsNowcastPlaying((playing) => !playing)}
-            onCloseLayer={() => weather.setLayerVisible('nowcast', false)}
-          />
-        )}
-        {weather.layers.radar && (activeSidebarPanel !== 'weather' || !isMobileViewport) && (
-          <WeatherRadarFloatingBar
-            language={language}
+            showRadar={weather.layers.radar}
+            showNowcast={weather.layers.nowcast}
             radarData={weather.radarData}
             radarRange={weather.radarRange}
-            frameIndex={weather.radarFrameIndex}
-            isPlaying={weather.isRadarPlaying}
-            isLoading={weather.isRadarLoading}
-            isMobileViewport={isMobileViewport}
-            hasNowcastBarBelow={weather.layers.nowcast}
-            onRangeChange={weather.setRadarRange}
-            onFrameChange={weather.setRadarFrameIndex}
-            onTogglePlay={() => weather.setIsRadarPlaying((playing) => !playing)}
-            onCloseLayer={() => weather.setLayerVisible('radar', false)}
+            radarFrameIndex={weather.radarFrameIndex}
+            isRadarPlaying={weather.isRadarPlaying}
+            isRadarLoading={weather.isRadarLoading}
+            onRadarRangeChange={weather.setRadarRange}
+            onRadarFrameChange={weather.setRadarFrameIndex}
+            onToggleRadarPlay={() => weather.setIsRadarPlaying((playing) => !playing)}
+            onCloseRadarLayer={() => weather.setLayerVisible('radar', false)}
+            nowcast={weather.nowcast}
+            nowcastStepIndex={weather.nowcastStepIndex}
+            isNowcastPlaying={weather.isNowcastPlaying}
+            onNowcastStepChange={weather.setNowcastStepIndex}
+            onToggleNowcastPlay={() => weather.setIsNowcastPlaying((playing) => !playing)}
+            onCloseNowcastLayer={() => weather.setLayerVisible('nowcast', false)}
           />
         )}
         <div className={`map-location-search pointer-events-auto absolute left-3 top-3 z-30 overflow-hidden rounded-lg transition-[width] duration-300 ease-in-out ${isLocationSearchExpanded ? 'w-[min(24rem,calc(100vw-5.5rem))]' : 'w-11'}`}>

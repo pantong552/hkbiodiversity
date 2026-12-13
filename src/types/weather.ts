@@ -6,6 +6,7 @@ export type WeatherLayerId =
   | 'rainfall'
   | 'nowcast'
   | 'radar'
+  | 'thunderstorm'
   | 'tideStations';
 
 export type RadarRange = '064' | '128' | '256';
@@ -16,6 +17,7 @@ export interface WeatherLayerVisibility {
   rainfall: boolean;
   nowcast: boolean;
   radar: boolean;
+  thunderstorm: boolean;
   tideStations: boolean;
 }
 
@@ -409,6 +411,64 @@ export interface WeatherWindHistoryResponse {
     windGust: number | null;
   };
   series: WindHistoryPoint[];
+}
+
+export interface LightningTimeBucket {
+  index: number; // 0 = 最舊（灰），5 = 最新（紅）
+  timeRange: string; // 例如 "10:20-10:24"
+  detectDate: string; // 例如 "13-Dec-2026"
+  color: string;
+  count: number;
+}
+
+export interface WeatherThunderstormResponse {
+  fetchedAt: string;
+  stale: boolean;
+  warning: {
+    inForce: boolean;
+    issueTime: string | null; // YYYYMMDDHHmm (HKT)
+    expiryTime: string | null; // YYYYMMDDHHmm (HKT)
+    desc: string;
+    gustForecast: string;
+    activeAreaIds: string[];
+    activeAreaNames: string[];
+  };
+  warningGeojson: {
+    type: 'FeatureCollection';
+    features: {
+      type: 'Feature';
+      geometry: GeoJSON.Polygon | GeoJSON.MultiPolygon;
+      properties: {
+        id: string;
+        nameTc: string;
+        nameEn: string;
+      };
+    }[];
+  };
+  lightning: {
+    detectDate: string | null;
+    latestRange: string | null;
+    totalCount: number;
+    /** 香港境內範圍（22.12–22.58°N, 113.80–114.46°E）內的閃電次數 */
+    hkCount: number;
+    /** 所有閃電點位邊界框 [minLon, minLat, maxLon, maxLat]，用於一鍵縮放查看 */
+    bounds: [number, number, number, number] | null;
+    /** 依最新到最舊排序（與天文台左下角圖例順序一致：紅→橙→青→紫→深藍→灰） */
+    buckets: LightningTimeBucket[];
+    geojson: {
+      type: 'FeatureCollection';
+      features: {
+        type: 'Feature';
+        geometry: GeoJSON.Point;
+        properties: {
+          bucketIndex: number;
+          timeRange: string;
+          detectDate: string;
+          color: string;
+        };
+      }[];
+    };
+  };
 }
 
 export interface SelectedWeatherFeature {

@@ -34,6 +34,7 @@ import type {
   WeatherOverviewResponse,
   WeatherRadarResponse,
   WeatherTempHistoryResponse,
+  WeatherThunderstormResponse,
   WeatherTideResponse,
   WeatherWindHistoryResponse,
   WindStationReading,
@@ -57,6 +58,9 @@ interface WeatherMapLayersProps {
   radarData: WeatherRadarResponse | null;
   radarFrameIndex: number;
   radarOpacity: number;
+  thunderstormData: WeatherThunderstormResponse | null;
+  showLightning: boolean;
+  showThunderstormWarningArea: boolean;
   tideData: WeatherTideResponse | null;
   isTideLoading: boolean;
   tempHistory: WeatherTempHistoryResponse | null;
@@ -249,6 +253,9 @@ export function WeatherMapLayers({
   radarData,
   radarFrameIndex,
   radarOpacity,
+  thunderstormData,
+  showLightning,
+  showThunderstormWarningArea,
   tideData,
   isTideLoading,
   tempHistory,
@@ -369,6 +376,36 @@ export function WeatherMapLayers({
           />
         </Source>
       )}
+
+      {/* 0.5 香港天文台雷暴警告生效區域（黃色半透明覆蓋多邊形） */}
+      {layers.thunderstorm
+        && showThunderstormWarningArea
+        && thunderstormData?.warning.inForce
+        && thunderstormData.warningGeojson.features.length > 0 && (
+          <Source
+            id="hko-weather-thunderstorm-areas"
+            type="geojson"
+            data={thunderstormData.warningGeojson as unknown as GeoJSON.FeatureCollection}
+          >
+            <Layer
+              id="weather-tstorm-area-fill"
+              type="fill"
+              paint={{
+                'fill-color': '#ffff00',
+                'fill-opacity': 0.44,
+              }}
+            />
+            <Layer
+              id="weather-tstorm-area-outline"
+              type="line"
+              paint={{
+                'line-color': '#eab308',
+                'line-width': 1,
+                'line-opacity': 0.45,
+              }}
+            />
+          </Source>
+        )}
 
       {/* 1. ARWF 未來兩小時降雨臨近預報 Polygon（C 層，切換 filter 零閃爍） */}
       {layers.nowcast && nowcast && nowcast.geojson.features.length > 0 && (
@@ -528,6 +565,34 @@ export function WeatherMapLayers({
           />
         </Source>
       )}
+
+      {/* 4.2 雲對地閃電點位（過去 30 分鐘，6 個 5 分鐘官方時段色階，最新紅色置頂） */}
+      {layers.thunderstorm
+        && showLightning
+        && thunderstormData
+        && thunderstormData.lightning.geojson.features.length > 0 && (
+          <Source
+            id="hko-weather-lightning-c2g"
+            type="geojson"
+            data={thunderstormData.lightning.geojson as unknown as GeoJSON.FeatureCollection}
+          >
+            <Layer
+              id="weather-lightning-circle"
+              type="circle"
+              layout={{
+                'circle-sort-key': ['get', 'bucketIndex'],
+              }}
+              paint={{
+                'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 3.5, 9, 4.5, 11, 5.5, 14, 7],
+                'circle-color': ['get', 'color'],
+                'circle-opacity': 0.96,
+                'circle-stroke-width': 1.2,
+                'circle-stroke-color': '#0f172a',
+                'circle-stroke-opacity': 0.82,
+              }}
+            />
+          </Source>
+        )}
 
       {/* 4.5 分區風向風速羅盤 Marker（AWSGIS 30 站） */}
       {layers.wind && overview && overview.wind.stations.map((st) => (
@@ -1003,223 +1068,262 @@ export function WeatherMapLayers({
   );
 }
 
-interface WeatherNowcastFloatingBarProps {
+interface WeatherTimelineFloatingDockProps {
   language: 'zh' | 'en';
-  nowcast: WeatherNowcastResponse | null;
-  stepIndex: number;
-  isPlaying: boolean;
   isMobileViewport: boolean;
-  onStepChange: (index: number) => void;
-  onTogglePlay: () => void;
-  onCloseLayer: () => void;
-}
-
-/**
- * 地圖底部的浮動降雨臨近預報時間軸控制條
- * 特別針對行動裝置收合側欄後單手操作優化
- */
-export function WeatherNowcastFloatingBar({
-  language,
-  nowcast,
-  stepIndex,
-  isPlaying,
-  isMobileViewport,
-  onStepChange,
-  onTogglePlay,
-  onCloseLayer,
-}: WeatherNowcastFloatingBarProps) {
-  if (!nowcast) return null;
-  const steps = nowcast.timeSteps;
-  const currentStep = steps[stepIndex];
-
-  return (
-    <div
-      className={`pointer-events-auto fixed left-1/2 z-30 w-[min(23rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-2xl border border-slate-200/90 bg-white/95 px-3 py-2.5 shadow-xl shadow-slate-900/15 backdrop-blur-xl ${
-        isMobileViewport ? 'bottom-14' : 'bottom-4'
-      }`}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-600 ring-1 ring-sky-200/70">
-            <CloudRain className="h-3.5 w-3.5" aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <p className="truncate text-xs font-bold text-slate-800">
-              {language === 'zh' ? '降雨臨近預報' : 'Rainfall Nowcast'}
-            </p>
-            <p className="text-[10px] font-medium text-slate-400">
-              {steps.length === 0
-                ? (language === 'zh' ? '未來 2 小時暫無顯著降雨回波' : 'No significant rain forecast')
-                : `${currentStep?.label ?? '--:--'} HKT · ${language === 'zh' ? '分級示意' : 'Level index'}`}
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
-          aria-label={language === 'zh' ? '關閉降雨臨近預報圖層' : 'Hide nowcast layer'}
-          onClick={onCloseLayer}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
-      </div>
-
-      {steps.length > 0 && (
-        <div className="mt-2 flex items-center gap-2.5">
-          <button
-            type="button"
-            aria-label={isPlaying
-              ? (language === 'zh' ? '暫停播放' : 'Pause')
-              : (language === 'zh' ? '播放動畫' : 'Play')}
-            onClick={onTogglePlay}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs transition hover:bg-emerald-700 active:scale-95"
-          >
-            {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 translate-x-[0.5px]" />}
-          </button>
-          <div className="min-w-0 flex-1">
-            <input
-              type="range"
-              min={0}
-              max={Math.max(0, steps.length - 1)}
-              value={stepIndex}
-              onChange={(event) => onStepChange(Number(event.target.value))}
-              aria-label={language === 'zh' ? '降雨臨近預報時間步' : 'Nowcast time step'}
-              className="h-1.5 w-full cursor-pointer accent-emerald-600"
-            />
-            <div className="mt-0.5 flex justify-between text-[10px] font-semibold tabular-nums text-slate-400">
-              <span>{steps[0]?.label}</span>
-              <span className="text-emerald-700">{currentStep?.label} HKT</span>
-              <span>{steps.at(-1)?.label}</span>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-interface WeatherRadarFloatingBarProps {
-  language: 'zh' | 'en';
+  showRadar: boolean;
+  showNowcast: boolean;
   radarData: WeatherRadarResponse | null;
   radarRange: RadarRange;
-  frameIndex: number;
-  isPlaying: boolean;
-  isLoading: boolean;
-  isMobileViewport: boolean;
-  hasNowcastBarBelow?: boolean;
-  onRangeChange: (range: RadarRange) => void;
-  onFrameChange: (index: number) => void;
-  onTogglePlay: () => void;
-  onCloseLayer: () => void;
+  radarFrameIndex: number;
+  isRadarPlaying: boolean;
+  isRadarLoading: boolean;
+  onRadarRangeChange: (range: RadarRange) => void;
+  onRadarFrameChange: (index: number) => void;
+  onToggleRadarPlay: () => void;
+  onCloseRadarLayer: () => void;
+  nowcast: WeatherNowcastResponse | null;
+  nowcastStepIndex: number;
+  isNowcastPlaying: boolean;
+  onNowcastStepChange: (index: number) => void;
+  onToggleNowcastPlay: () => void;
+  onCloseNowcastLayer: () => void;
 }
 
 /**
- * 地圖底部的浮動天氣雷達時間軸與範圍切換控制條
+ * 地圖底部精簡浮動時間軸控制條（支援天氣雷達回波 & 降雨臨近預報）
+ * - 單一開啟時呈現極簡緊湊控制條
+ * - 兩者同時開啟時自動整合為單一分頁式控制條，避免雙卡堆疊遮蔽地圖
  */
-export function WeatherRadarFloatingBar({
+export function WeatherTimelineFloatingDock({
   language,
+  isMobileViewport,
+  showRadar,
+  showNowcast,
   radarData,
   radarRange,
-  frameIndex,
-  isPlaying,
-  isLoading,
-  isMobileViewport,
-  hasNowcastBarBelow = false,
-  onRangeChange,
-  onFrameChange,
-  onTogglePlay,
-  onCloseLayer,
-}: WeatherRadarFloatingBarProps) {
-  const frames = radarData?.frames ?? [];
-  const currentFrame = frames[frameIndex] ?? frames.at(-1);
+  radarFrameIndex,
+  isRadarPlaying,
+  isRadarLoading,
+  onRadarRangeChange,
+  onRadarFrameChange,
+  onToggleRadarPlay,
+  onCloseRadarLayer,
+  nowcast,
+  nowcastStepIndex,
+  isNowcastPlaying,
+  onNowcastStepChange,
+  onToggleNowcastPlay,
+  onCloseNowcastLayer,
+}: WeatherTimelineFloatingDockProps) {
+  const prefersReducedMotion = useReducedMotion();
+  const [preferredTab, setPreferredTab] = useState<'radar' | 'nowcast'>('radar');
+
+  const bothActive = showRadar && showNowcast;
+  const isVisible = showRadar || showNowcast;
+  const activeMode: 'radar' | 'nowcast' = bothActive
+    ? preferredTab
+    : showRadar
+      ? 'radar'
+      : 'nowcast';
+
+  const radarFrames = radarData?.frames ?? [];
+  const currentRadarFrame = radarFrames[radarFrameIndex] ?? radarFrames.at(-1);
+  const nowcastSteps = nowcast?.timeSteps ?? [];
+  const currentNowcastStep = nowcastSteps[nowcastStepIndex];
 
   return (
-    <div
-      className={`pointer-events-auto fixed left-1/2 z-30 w-[min(23rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-2xl border border-slate-200/90 bg-white/95 px-3 py-2.5 shadow-xl shadow-slate-900/15 backdrop-blur-xl ${
-        hasNowcastBarBelow
-          ? (isMobileViewport ? 'bottom-[8.75rem]' : 'bottom-[6.5rem]')
-          : (isMobileViewport ? 'bottom-14' : 'bottom-4')
-      }`}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70">
-            <Radar className="h-3.5 w-3.5" aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <p className="truncate text-xs font-bold text-slate-800">
-              {language === 'zh' ? '天氣雷達回波' : 'Weather Radar'}
-            </p>
-            <p className="text-[10px] font-medium text-slate-400">
-              {isLoading && frames.length === 0
-                ? (language === 'zh' ? '載入雷達影像中…' : 'Loading radar frames…')
-                : frames.length === 0
-                  ? (language === 'zh' ? '暫無可用雷達影像' : 'No radar frames available')
-                  : `${currentFrame?.label ?? '--:--'} HKT · ${Number(radarRange)} km`}
-            </p>
-          </div>
-        </div>
+    <AnimatePresence>
+      {isVisible && (
+        <motion.div
+          key="weather-timeline-dock"
+          initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.96 }}
+          animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+          exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.96 }}
+          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+          className={`pointer-events-auto fixed left-1/2 z-30 w-[min(21.5rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-2xl border border-slate-200/90 bg-white/95 px-2.5 py-2 shadow-lg shadow-slate-900/15 backdrop-blur-xl ${
+            isMobileViewport ? 'bottom-14' : 'bottom-4'
+          }`}
+        >
+          {/* 頂部精簡控制列：單一模式顯示標題＋時間；雙開模式顯示分頁切換列 */}
+          <div className="flex items-center justify-between gap-1.5">
+            {bothActive ? (
+              <div className="flex min-w-0 flex-1 items-center gap-1 rounded-xl bg-slate-100/90 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setPreferredTab('radar')}
+                  className={`flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-bold transition ${
+                    activeMode === 'radar'
+                      ? 'bg-white text-emerald-700 shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  <Radar className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{language === 'zh' ? '雷達' : 'Radar'}</span>
+                  {currentRadarFrame?.label && (
+                    <span className="shrink-0 text-[9.5px] font-semibold tabular-nums opacity-80">
+                      {currentRadarFrame.label}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreferredTab('nowcast')}
+                  className={`flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-bold transition ${
+                    activeMode === 'nowcast'
+                      ? 'bg-white text-sky-700 shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  <CloudRain className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{language === 'zh' ? '臨近預報' : 'Nowcast'}</span>
+                  {currentNowcastStep?.label && (
+                    <span className="shrink-0 text-[9.5px] font-semibold tabular-nums opacity-80">
+                      {currentNowcastStep.label}
+                    </span>
+                  )}
+                </button>
+              </div>
+            ) : activeMode === 'radar' ? (
+              <div className="flex min-w-0 items-center gap-1.5">
+                <Radar className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+                <span className="truncate text-[11.5px] font-extrabold text-slate-800">
+                  {language === 'zh' ? '雷達回波' : 'Radar'}
+                </span>
+                {currentRadarFrame?.label && (
+                  <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-emerald-700">
+                    {currentRadarFrame.label} HKT
+                  </span>
+                )}
+              </div>
+            ) : (
+              <div className="flex min-w-0 items-center gap-1.5">
+                <CloudRain className="h-3.5 w-3.5 shrink-0 text-sky-600" aria-hidden="true" />
+                <span className="truncate text-[11.5px] font-extrabold text-slate-800">
+                  {language === 'zh' ? '降雨臨近預報' : 'Rain Nowcast'}
+                </span>
+                {currentNowcastStep?.label && (
+                  <span className="rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-sky-700">
+                    {currentNowcastStep.label} HKT
+                  </span>
+                )}
+              </div>
+            )}
 
-        {/* 範圍快捷切換（64 / 128 / 256 km） */}
-        <div className="flex items-center gap-1">
-          <div className="flex rounded-lg bg-slate-100 p-0.5 text-[10px] font-bold">
-            {(['064', '128', '256'] as const).map((r) => (
+            <div className="flex shrink-0 items-center gap-1">
+              {/* 雷達範圍快捷切換（僅於雷達分頁顯示） */}
+              {activeMode === 'radar' && (
+                <div className="flex rounded-lg bg-slate-100 p-0.5 text-[9.5px] font-bold">
+                  {(['064', '128', '256'] as const).map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => onRadarRangeChange(r)}
+                      className={`cursor-pointer rounded-md px-1.5 py-0.5 transition ${
+                        radarRange === r
+                          ? 'bg-white text-emerald-700 shadow-2xs'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      {Number(r)}
+                    </button>
+                  ))}
+                </div>
+              )}
+
               <button
-                key={r}
                 type="button"
-                onClick={() => onRangeChange(r)}
-                className={`cursor-pointer rounded-md px-1.5 py-0.5 transition ${
-                  radarRange === r
-                    ? 'bg-white text-emerald-700 shadow-xs'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
+                aria-label={
+                  activeMode === 'radar'
+                    ? (language === 'zh' ? '關閉雷達圖層' : 'Hide radar layer')
+                    : (language === 'zh' ? '關閉降雨臨近預報圖層' : 'Hide nowcast layer')
+                }
+                title={
+                  activeMode === 'radar'
+                    ? (language === 'zh' ? '關閉雷達圖層' : 'Hide radar layer')
+                    : (language === 'zh' ? '關閉降雨臨近預報圖層' : 'Hide nowcast layer')
+                }
+                onClick={activeMode === 'radar' ? onCloseRadarLayer : onCloseNowcastLayer}
+                className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
               >
-                {Number(r)}
+                <X className="h-3.5 w-3.5" />
               </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            aria-label={language === 'zh' ? '關閉雷達圖層' : 'Hide radar layer'}
-            onClick={onCloseLayer}
-            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      </div>
-
-      {frames.length > 0 && (
-        <div className="mt-2 flex items-center gap-2.5">
-          <button
-            type="button"
-            aria-label={isPlaying
-              ? (language === 'zh' ? '暫停播放' : 'Pause')
-              : (language === 'zh' ? '播放雷達動畫' : 'Play radar animation')}
-            onClick={onTogglePlay}
-            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs transition hover:bg-emerald-700 active:scale-95"
-          >
-            {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 translate-x-[0.5px]" />}
-          </button>
-          <div className="min-w-0 flex-1">
-            <input
-              type="range"
-              min={0}
-              max={Math.max(0, frames.length - 1)}
-              value={Math.min(frameIndex, Math.max(0, frames.length - 1))}
-              onChange={(event) => onFrameChange(Number(event.target.value))}
-              aria-label={language === 'zh' ? '雷達時間步' : 'Radar time step'}
-              className="h-1.5 w-full cursor-pointer accent-emerald-600"
-            />
-            <div className="mt-0.5 flex justify-between text-[10px] font-semibold tabular-nums text-slate-400">
-              <span>{frames[0]?.label}</span>
-              <span className="text-emerald-700">{currentFrame?.label} HKT</span>
-              <span>{frames.at(-1)?.label}</span>
             </div>
           </div>
-        </div>
+
+          {/* 底部精簡播放列：播放鈕 + 首尾時間與滑桿同一行 */}
+          {activeMode === 'radar' ? (
+            radarFrames.length > 0 ? (
+              <div className="mt-1.5 flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label={isRadarPlaying
+                    ? (language === 'zh' ? '暫停播放' : 'Pause')
+                    : (language === 'zh' ? '播放雷達動畫' : 'Play radar animation')}
+                  onClick={onToggleRadarPlay}
+                  className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full bg-emerald-600 text-white shadow-2xs transition hover:bg-emerald-700 active:scale-95"
+                >
+                  {isRadarPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3 translate-x-[0.5px]" />}
+                </button>
+                <span className="shrink-0 text-[9.5px] font-semibold tabular-nums text-slate-400">
+                  {radarFrames[0]?.label}
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={Math.max(0, radarFrames.length - 1)}
+                  value={Math.min(radarFrameIndex, Math.max(0, radarFrames.length - 1))}
+                  onChange={(event) => onRadarFrameChange(Number(event.target.value))}
+                  aria-label={language === 'zh' ? '雷達時間步' : 'Radar time step'}
+                  className="h-1.5 min-w-0 flex-1 cursor-pointer accent-emerald-600"
+                />
+                <span className="shrink-0 text-[9.5px] font-semibold tabular-nums text-slate-400">
+                  {radarFrames.at(-1)?.label}
+                </span>
+              </div>
+            ) : (
+              <p className="mt-1.5 text-[10px] font-medium text-slate-400">
+                {isRadarLoading
+                  ? (language === 'zh' ? '載入雷達影像中…' : 'Loading radar frames…')
+                  : (language === 'zh' ? '暫無可用雷達影像' : 'No radar frames available')}
+              </p>
+            )
+          ) : nowcastSteps.length > 0 ? (
+            <div className="mt-1.5 flex items-center gap-2">
+              <button
+                type="button"
+                aria-label={isNowcastPlaying
+                  ? (language === 'zh' ? '暫停播放' : 'Pause')
+                  : (language === 'zh' ? '播放動畫' : 'Play')}
+                onClick={onToggleNowcastPlay}
+                className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full bg-sky-600 text-white shadow-2xs transition hover:bg-sky-700 active:scale-95"
+              >
+                {isNowcastPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3 translate-x-[0.5px]" />}
+              </button>
+              <span className="shrink-0 text-[9.5px] font-semibold tabular-nums text-slate-400">
+                {nowcastSteps[0]?.label}
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={Math.max(0, nowcastSteps.length - 1)}
+                value={Math.min(nowcastStepIndex, Math.max(0, nowcastSteps.length - 1))}
+                onChange={(event) => onNowcastStepChange(Number(event.target.value))}
+                aria-label={language === 'zh' ? '降雨臨近預報時間步' : 'Nowcast time step'}
+                className="h-1.5 min-w-0 flex-1 cursor-pointer accent-sky-600"
+              />
+              <span className="shrink-0 text-[9.5px] font-semibold tabular-nums text-slate-400">
+                {nowcastSteps.at(-1)?.label}
+              </span>
+            </div>
+          ) : (
+            <p className="mt-1.5 text-[10px] font-medium text-slate-400">
+              {language === 'zh' ? '未來 2 小時暫無顯著降雨回波' : 'No significant rain forecast'}
+            </p>
+          )}
+        </motion.div>
       )}
-    </div>
+    </AnimatePresence>
   );
 }
 
