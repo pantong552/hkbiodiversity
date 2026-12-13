@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Image from 'next/image';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertTriangle,
@@ -42,6 +43,7 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  getHkoWarningIconPath,
   getHkoWeatherIconInfo,
   getRainfallColor,
   getTemperatureColor,
@@ -847,6 +849,7 @@ export default function WeatherSidebarPanel({
                 <div className="space-y-1.5">
                   {overview.warnings.map((w) => {
                     const isExpanded = expandedWarningCode === w.code;
+                    const warningIconPath = getHkoWarningIconPath(w.code, w.subtype, w.type, w.name);
                     const toneClass =
                       w.severity === 'extreme'
                         ? 'border-purple-300 bg-purple-50 text-purple-950'
@@ -862,8 +865,21 @@ export default function WeatherSidebarPanel({
                           onClick={() => setExpandedWarningCode(isExpanded ? null : w.code)}
                           className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left"
                         >
-                          <div className="flex min-w-0 items-center gap-2">
-                            <AlertTriangle className="h-4 w-4 shrink-0" />
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            {warningIconPath ? (
+                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/90 p-1 shadow-xs ring-1 ring-black/5">
+                                <Image
+                                  src={warningIconPath}
+                                  alt={w.name}
+                                  width={36}
+                                  height={36}
+                                  unoptimized
+                                  className="h-7 w-7 object-contain"
+                                />
+                              </span>
+                            ) : (
+                              <AlertTriangle className="h-4 w-4 shrink-0" />
+                            )}
                             <div className="min-w-0">
                               <p className="truncate text-xs font-black">
                                 {w.name}{w.type ? ` (${w.type})` : ''}

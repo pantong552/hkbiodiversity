@@ -471,3 +471,76 @@ export function getWarningSeverity(
   if (key === 'WHOT' || key === 'WCOLD' || key === 'TC1' || key === 'WMSGNL' || key === 'WFROST') return 'advisory';
   return 'info';
 }
+
+/**
+ * 香港天文台各類天氣警告官方圖示（已最佳化為 72x72 小型 WebP，存於 public/images/hko-warnings/）
+ */
+const HKO_WARNING_ICON_MAP: Record<string, string> = {
+  // 熱帶氣旋警告信號
+  TC1: '/images/hko-warnings/tc1.webp',
+  TC3: '/images/hko-warnings/tc3.webp',
+  TC8NE: '/images/hko-warnings/tc08ne.webp',
+  TC8NW: '/images/hko-warnings/tc08nw.webp',
+  TC8SE: '/images/hko-warnings/tc08se.webp',
+  TC8SW: '/images/hko-warnings/tc08sw.webp',
+  TC9: '/images/hko-warnings/tc09.webp',
+  TC10: '/images/hko-warnings/tc10.webp',
+  // 暴雨警告信號
+  WRAINA: '/images/hko-warnings/rainamber.webp',
+  WRAINR: '/images/hko-warnings/rainred.webp',
+  WRAINB: '/images/hko-warnings/rainblack.webp',
+  // 火災危險警告
+  WFIREY: '/images/hko-warnings/fireyellow.webp',
+  WFIRER: '/images/hko-warnings/firered.webp',
+  // 其他天氣警告
+  WTS: '/images/hko-warnings/ts.webp',
+  WFNTSA: '/images/hko-warnings/northflood.webp',
+  WL: '/images/hko-warnings/ls.webp',
+  WMSGNL: '/images/hko-warnings/sms.webp',
+  WFROST: '/images/hko-warnings/frost.webp',
+  WCOLD: '/images/hko-warnings/cold.webp',
+  WHOT: '/images/hko-warnings/hot.webp',
+  WTMW: '/images/hko-warnings/tsunami.webp',
+};
+
+/**
+ * 依據天文台 warnsum / warningInfo 的 code、subtype、type 或名稱回傳對應本地 WebP 圖示路徑
+ */
+export function getHkoWarningIconPath(
+  code?: string | null,
+  subtype?: string | null,
+  type?: string | null,
+  name?: string | null,
+): string | null {
+  const sub = (subtype ?? '').trim().toUpperCase();
+  if (sub && HKO_WARNING_ICON_MAP[sub]) return HKO_WARNING_ICON_MAP[sub];
+
+  const main = (code ?? '').trim().toUpperCase();
+  if (main && HKO_WARNING_ICON_MAP[main]) return HKO_WARNING_ICON_MAP[main];
+
+  // 若子代碼缺失，透過 type 與中英文名稱輔助匹配
+  const text = `${type ?? ''} ${name ?? ''}`.toLowerCase();
+  if (main === 'WFIRE' || text.includes('火災') || text.includes('fire')) {
+    if (text.includes('紅') || text.includes('red')) return HKO_WARNING_ICON_MAP.WFIRER;
+    return HKO_WARNING_ICON_MAP.WFIREY;
+  }
+  if (main === 'WRAIN' || text.includes('暴雨') || text.includes('rainstorm')) {
+    if (text.includes('黑') || text.includes('black')) return HKO_WARNING_ICON_MAP.WRAINB;
+    if (text.includes('紅') || text.includes('red')) return HKO_WARNING_ICON_MAP.WRAINR;
+    return HKO_WARNING_ICON_MAP.WRAINA;
+  }
+  if (main === 'WTCSGNL' || text.includes('號') || text.includes('signal')) {
+    if (text.includes('十') || text.includes('10')) return HKO_WARNING_ICON_MAP.TC10;
+    if (text.includes('九') || text.includes('9')) return HKO_WARNING_ICON_MAP.TC9;
+    if (text.includes('八') || text.includes('8')) {
+      if (text.includes('東北') || text.includes('northeast')) return HKO_WARNING_ICON_MAP.TC8NE;
+      if (text.includes('西北') || text.includes('northwest')) return HKO_WARNING_ICON_MAP.TC8NW;
+      if (text.includes('東南') || text.includes('southeast')) return HKO_WARNING_ICON_MAP.TC8SE;
+      if (text.includes('西南') || text.includes('southwest')) return HKO_WARNING_ICON_MAP.TC8SW;
+      return HKO_WARNING_ICON_MAP.TC8NE;
+    }
+    if (text.includes('三') || text.includes('3')) return HKO_WARNING_ICON_MAP.TC3;
+    if (text.includes('一') || text.includes('1')) return HKO_WARNING_ICON_MAP.TC1;
+  }
+  return null;
+}
