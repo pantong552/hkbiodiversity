@@ -6088,6 +6088,7 @@ export default function MapPageClient() {
             thunderstormData={weather.thunderstormData}
             showLightning={weather.showLightning}
             showThunderstormWarningArea={weather.showThunderstormWarningArea}
+            rainfallMap={weather.rainfallMap}
             tideData={weather.tideData}
             isTideLoading={weather.isTideLoading}
             tempHistory={weather.tempHistory}
@@ -6795,6 +6796,7 @@ export default function MapPageClient() {
               setActiveSidebarPanel(null);
             }
           }}
+          rainfallMap={weather.rainfallMap}
           selectedTideStation={weather.selectedTideStation}
           onSelectTideStation={weather.setSelectedTideStation}
           tideData={weather.tideData}

@@ -50,7 +50,6 @@ import {
   getUvLevelMeta,
   HKO_TIDE_STATIONS,
   NOWCAST_LEVEL_STOPS,
-  RAINFALL_COLOR_STOPS,
   TEMPERATURE_COLOR_STOPS,
   WIND_SPEED_COLOR_STOPS,
   type WeatherIconCategory,
@@ -66,6 +65,7 @@ import type {
   WeatherNowcastResponse,
   WeatherOverviewResponse,
   WeatherRadarResponse,
+  WeatherRainfallMapResponse,
   WeatherThunderstormResponse,
   WeatherTideResponse,
 } from '@/types/weather';
@@ -103,6 +103,7 @@ interface WeatherSidebarPanelProps {
   showThunderstormWarningArea: boolean;
   onToggleShowThunderstormWarningArea: () => void;
   onFocusLightningBounds?: (bounds: [number, number, number, number]) => void;
+  rainfallMap: WeatherRainfallMapResponse | null;
   selectedTideStation: string;
   onSelectTideStation: (code: string) => void;
   tideData: WeatherTideResponse | null;
@@ -643,6 +644,7 @@ export default function WeatherSidebarPanel({
   showThunderstormWarningArea,
   onToggleShowThunderstormWarningArea,
   onFocusLightningBounds,
+  rainfallMap,
   selectedTideStation,
   onSelectTideStation,
   tideData,
@@ -1878,14 +1880,9 @@ export default function WeatherSidebarPanel({
                       <Droplets className="h-4 w-4" />
                     </span>
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <p className="truncate text-xs font-black text-slate-900">
-                          {language === 'zh' ? '過去 1 小時雨量站' : 'Past 1h Rainfall Stations'}
-                        </p>
-                        <span className="rounded bg-amber-100 px-1 py-0.2 text-[9px] font-bold text-amber-800">
-                          {language === 'zh' ? '臨時數據' : 'Provisional'}
-                        </span>
-                      </div>
+                      <p className="truncate text-xs font-black text-slate-900">
+                        {language === 'zh' ? '過去 1 小時雨量站' : 'Past 1h Rainfall Stations'}
+                      </p>
                       <p className="text-[10px] font-medium text-slate-500">
                         {overview.geojson.rainfall.features.length}{' '}
                         {language === 'zh' ? '個雨量站' : 'gauges'} · {overview.hourlyRainfall.rainingCount}{' '}
@@ -1914,18 +1911,39 @@ export default function WeatherSidebarPanel({
                       className="overflow-hidden"
                     >
                       <div className="pt-2.5">
+                        <div className="mb-1 flex items-center justify-between text-[9.5px] font-semibold text-slate-500">
+                          <span>{language === 'zh' ? '過去一小時累計雨量分佈（mm）' : 'Past 1h Accumulated Rainfall (mm)'}</span>
+                          {rainfallMap?.obsLabel && (
+                            <span className="tabular-nums text-slate-400">{rainfallMap.obsLabel} HKT</span>
+                          )}
+                        </div>
                         <div className="flex items-center gap-0.5">
-                          {RAINFALL_COLOR_STOPS.map((stop) => (
+                          {[
+                            { label: '0', color: '#E2E8F0' },
+                            { label: '0.5', color: '#A5F3FC' },
+                            { label: '2', color: '#22D3EE' },
+                            { label: '5', color: '#22C55E' },
+                            { label: '10', color: '#84CC16' },
+                            { label: '20', color: '#FACC15' },
+                            { label: '30', color: '#F97316' },
+                            { label: '40', color: '#EF4444' },
+                            { label: '>40', color: '#9333EA' },
+                          ].map((stop) => (
                             <div key={stop.label} className="flex-1">
                               <div className="h-1.5 rounded-full" style={{ backgroundColor: stop.color }} />
                             </div>
                           ))}
                         </div>
                         <div className="mt-1 flex justify-between text-[9px] font-semibold tabular-nums text-slate-400">
-                          <span>0 mm</span>
-                          <span>5–15</span>
-                          <span>30–50</span>
-                          <span>≥70 mm</span>
+                          <span>0</span>
+                          <span>0.5</span>
+                          <span>2</span>
+                          <span>5</span>
+                          <span>10</span>
+                          <span>20</span>
+                          <span>30</span>
+                          <span>40</span>
+                          <span>&gt;40</span>
                         </div>
                       </div>
                     </motion.div>

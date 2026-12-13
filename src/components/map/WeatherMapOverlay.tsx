@@ -33,6 +33,7 @@ import type {
   WeatherNowcastResponse,
   WeatherOverviewResponse,
   WeatherRadarResponse,
+  WeatherRainfallMapResponse,
   WeatherTempHistoryResponse,
   WeatherThunderstormResponse,
   WeatherTideResponse,
@@ -61,6 +62,7 @@ interface WeatherMapLayersProps {
   thunderstormData: WeatherThunderstormResponse | null;
   showLightning: boolean;
   showThunderstormWarningArea: boolean;
+  rainfallMap: WeatherRainfallMapResponse | null;
   tideData: WeatherTideResponse | null;
   isTideLoading: boolean;
   tempHistory: WeatherTempHistoryResponse | null;
@@ -256,6 +258,7 @@ export function WeatherMapLayers({
   thunderstormData,
   showLightning,
   showThunderstormWarningArea,
+  rainfallMap,
   tideData,
   isTideLoading,
   tempHistory,
@@ -282,6 +285,12 @@ export function WeatherMapLayers({
   const [renderedFeature, setRenderedFeature] = useState<SelectedWeatherFeature | null>(popupSelectedFeature);
   const [isPopupVisible, setIsPopupVisible] = useState(false);
   const [popupAnchor, setPopupAnchor] = useState<SmartPopupAnchor>('bottom');
+  const [hoveredRainStation, setHoveredRainStation] = useState<{
+    stationKey: string;
+    nameTc: string;
+    nameEn: string;
+    coordinates: [number, number];
+  } | null>(null);
 
   const selectedFeatureKey = popupSelectedFeature
     ? (popupSelectedFeature.stationKey || `${popupSelectedFeature.layerType}-${popupSelectedFeature.code}`)
@@ -349,6 +358,55 @@ export function WeatherMapLayers({
   }, [mapInstance, popupFeature]);
 
   const anchorMeta = getAnchorVisualMeta(popupAnchor);
+
+  // 滑鼠 hover 在雨量站 marker 上時自動顯示站名標籤
+  useEffect(() => {
+    if (!mapInstance || !layers.rainfall || isMobileViewport) {
+      return;
+    }
+    const map = mapInstance.getMap();
+    const handleMouseMove = (event: { point: { x: number; y: number } }) => {
+      const existingLayers = (['weather-rain-circle', 'weather-rain-label'] as const).filter((id) =>
+        Boolean(map.getLayer(id)),
+      );
+      if (existingLayers.length === 0) {
+        setHoveredRainStation(null);
+        return;
+      }
+      const hits = map.queryRenderedFeatures([event.point.x, event.point.y], {
+        layers: [...existingLayers],
+      });
+      const hit = hits[0];
+      if (!hit || hit.geometry.type !== 'Point') {
+        setHoveredRainStation((prev) => (prev ? null : prev));
+        return;
+      }
+      const props = (hit.properties ?? {}) as Record<string, unknown>;
+      const coords = hit.geometry.coordinates as [number, number];
+      const stationKey = String(props.stationKey ?? props.code ?? `${coords[0]},${coords[1]}`);
+      const nameTc = String(props.nameTc ?? props.nameEn ?? '');
+      const nameEn = String(props.nameEn ?? props.nameTc ?? '');
+      if (!nameTc && !nameEn) {
+        setHoveredRainStation((prev) => (prev ? null : prev));
+        return;
+      }
+      setHoveredRainStation((prev) => {
+        if (prev && prev.stationKey === stationKey) return prev;
+        return { stationKey, nameTc, nameEn, coordinates: [coords[0], coords[1]] };
+      });
+    };
+    const handleMouseOut = () => {
+      setHoveredRainStation(null);
+    };
+
+    map.on('mousemove', handleMouseMove);
+    map.on('mouseout', handleMouseOut);
+    return () => {
+      map.off('mousemove', handleMouseMove);
+      map.off('mouseout', handleMouseOut);
+      setHoveredRainStation(null);
+    };
+  }, [mapInstance, layers.rainfall, isMobileViewport]);
 
   const nowcastFilter = useMemo(
     () => ['==', ['get', 'timeStep'], nowcastStepIndex] as ['==', ['get', string], number],
@@ -436,7 +494,24 @@ export function WeatherMapLayers({
         </Source>
       )}
 
-      {/* 2. 自動氣象站過去一小時雨量（臨時數據） */}
+      {/* 2. 自動氣象站過去一小時雨量：先疊加天文台 AWSGIS 過去 1 小時累計雨量分佈圖，再疊加各站點讀數 */}
+      {layers.rainfall && rainfallMap && (
+        <Source
+          id="hko-weather-rainfall-map"
+          type="image"
+          url={rainfallMap.imageUrl}
+          coordinates={rainfallMap.coordinates}
+        >
+          <Layer
+            id="weather-rainfall-map-raster"
+            type="raster"
+            paint={{
+              'raster-opacity': 0.72,
+              'raster-fade-duration': 0,
+            }}
+          />
+        </Source>
+      )}
       {layers.rainfall && overview && overview.geojson.rainfall.features.length > 0 && (
         <Source
           id="hko-weather-rainfall"
@@ -452,14 +527,8 @@ export function WeatherMapLayers({
                 ['==', ['get', 'value'], null],
                 6,
                 ['<=', ['get', 'value'], 0],
-                7,
-                ['<', ['get', 'value'], 5],
-                11,
-                ['<', ['get', 'value'], 15],
-                14,
-                ['<', ['get', 'value'], 30],
-                17,
-                20,
+                6.5,
+                13,
               ],
               'circle-color': ['get', 'color'],
               'circle-opacity': [
@@ -746,7 +815,7 @@ export function WeatherMapLayers({
                         </div>
                         {activeFeature.layerType === 'rainfall' && (
                           <p className="truncate text-[10px] font-medium text-slate-400">
-                            {language === 'zh' ? '過去 1 小時雨量（臨時）' : 'Past 1h Rainfall (Provisional)'}
+                            {language === 'zh' ? '過去 1 小時雨量' : 'Past 1h Rainfall'}
                           </p>
                         )}
                       </div>
@@ -1064,6 +1133,26 @@ export function WeatherMapLayers({
             })()}
         </Popup>
       )}
+
+      {/* 滑鼠 hover 在雨量站 marker 上時自動顯示站名標籤 */}
+      {layers.rainfall
+        && hoveredRainStation
+        && !(popupFeature?.layerType === 'rainfall' && popupFeature.stationKey === hoveredRainStation.stationKey) && (
+          <Popup
+            longitude={hoveredRainStation.coordinates[0]}
+            latitude={hoveredRainStation.coordinates[1]}
+            anchor="bottom"
+            offset={16}
+            maxWidth="none"
+            closeButton={false}
+            closeOnClick={false}
+            className="weather-station-popup pointer-events-none"
+          >
+            <div className="pointer-events-none whitespace-nowrap rounded-lg bg-slate-900/90 px-2 py-1 text-[11px] font-bold text-white shadow-md backdrop-blur-sm">
+              {language === 'zh' ? hoveredRainStation.nameTc : hoveredRainStation.nameEn}
+            </div>
+          </Popup>
+        )}
     </>
   );
 }

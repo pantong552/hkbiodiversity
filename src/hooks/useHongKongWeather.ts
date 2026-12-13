@@ -9,6 +9,7 @@ import type {
   WeatherNowcastResponse,
   WeatherOverviewResponse,
   WeatherRadarResponse,
+  WeatherRainfallMapResponse,
   WeatherTempHistoryResponse,
   WeatherThunderstormResponse,
   WeatherTideResponse,
@@ -59,6 +60,8 @@ export function useHongKongWeather({
   const [isThunderstormLoading, setIsThunderstormLoading] = useState(false);
   const [showLightning, setShowLightning] = useState(true);
   const [showThunderstormWarningArea, setShowThunderstormWarningArea] = useState(true);
+
+  const [rainfallMap, setRainfallMap] = useState<WeatherRainfallMapResponse | null>(null);
 
   const [layers, setLayers] = useState<WeatherLayerVisibility>({
     temperature: false,
@@ -265,6 +268,26 @@ export function useHongKongWeather({
     }
   }, [language]);
 
+  // 抓取天文台 AWSGIS 過去 1 小時累計雨量分佈圖（已套香港陸地遮罩）
+  const fetchRainfallMap = useCallback(async (forceRefresh = false) => {
+    try {
+      const params = new URLSearchParams();
+      if (forceRefresh) {
+        params.set('refresh', '1');
+        params.set('_t', String(Date.now()));
+      }
+      const url = params.toString() ? `/api/weather/rainfall-map?${params}` : '/api/weather/rainfall-map';
+      const response = await fetch(url, {
+        cache: forceRefresh ? 'no-store' : 'default',
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = (await response.json()) as WeatherRainfallMapResponse;
+      setRainfallMap(data);
+    } catch {
+      // 保留既有快取
+    }
+  }, []);
+
   // 初始載入總覽（用於 NavRail 警告狀態徽章）與語系切換時重抓
   useEffect(() => {
     void fetchOverview(false);
@@ -316,6 +339,17 @@ export function useHongKongWeather({
     }, THUNDERSTORM_POLL_MS);
     return () => window.clearInterval(timer);
   }, [fetchThunderstorm, isWeatherPanelOpen, layers.thunderstorm]);
+
+  // 啟用過去 1 小時雨量站圖層（或開啟面板）時載入過去一小時累計雨量分佈圖
+  useEffect(() => {
+    if (!isWeatherPanelOpen && !layers.rainfall) return;
+    void fetchRainfallMap(false);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      void fetchRainfallMap(false);
+    }, OVERVIEW_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [fetchRainfallMap, isWeatherPanelOpen, layers.rainfall]);
 
   // 預載目前雷達範圍的所有影格，確保動畫切換流暢無閃爍
   useEffect(() => {
@@ -455,11 +489,12 @@ export function useHongKongWeather({
       fetchNowcast(true),
       isWeatherPanelOpen || layers.radar ? fetchRadar(radarRange, true) : Promise.resolve(),
       isWeatherPanelOpen || layers.thunderstorm ? fetchThunderstorm(true) : Promise.resolve(),
+      isWeatherPanelOpen || layers.rainfall ? fetchRainfallMap(true) : Promise.resolve(),
       isWeatherPanelOpen || selectedFeature?.layerType === 'tide'
         ? fetchTide(selectedTideStation, true)
         : Promise.resolve(),
     ]);
-  }, [fetchNowcast, fetchOverview, fetchRadar, fetchThunderstorm, fetchTide, isWeatherPanelOpen, layers.radar, layers.thunderstorm, radarRange, selectedFeature?.layerType, selectedTideStation]);
+  }, [fetchNowcast, fetchOverview, fetchRadar, fetchRainfallMap, fetchThunderstorm, fetchTide, isWeatherPanelOpen, layers.radar, layers.rainfall, layers.thunderstorm, radarRange, selectedFeature?.layerType, selectedTideStation]);
 
   const activeWarningsCount = useMemo(() => {
     if (!overview) return 0;
@@ -505,6 +540,7 @@ export function useHongKongWeather({
     setShowLightning,
     showThunderstormWarningArea,
     setShowThunderstormWarningArea,
+    rainfallMap,
     layers,
     toggleLayer,
     setLayerVisible,

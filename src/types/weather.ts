@@ -471,6 +471,21 @@ export interface WeatherThunderstormResponse {
   };
 }
 
+export interface WeatherRainfallMapResponse {
+  obsTime: string | null;
+  obsLabel: string | null; // HH:MM
+  hasRain: boolean;
+  imageUrl: string;
+  coordinates: [
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+  ];
+  fetchedAt: string;
+  stale: boolean;
+}
+
 export interface SelectedWeatherFeature {
   layerType: 'temperature' | 'wind' | 'rainfall' | 'tide';
   stationKey: string;
