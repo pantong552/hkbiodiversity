@@ -26,7 +26,10 @@ import {
   Info,
   ImageIcon,
   GripVertical,
-  Upload
+  Upload,
+  Wand2,
+  AlertTriangle,
+  CheckCircle2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { getSpeciesImageVariantUrl, renderFormattedText } from '@/utils/formatters';
@@ -1707,6 +1710,7 @@ interface FieldGroup {
 interface SpeciesDetailEditorProps {
   table: string;
   data: object | null;
+  mode?: 'edit' | 'create';
   originalData?: object;
   publishedOriginal?: object;
   onSave: (updatedItem: object, affectedUpdates?: Record<string, string>) => void;
@@ -1727,6 +1731,33 @@ interface SpeciesDetailEditorProps {
     dirty?: boolean;
   };
 }
+
+interface SyncLookupMeta {
+  originalName: string;
+  resolvedName: string;
+  nameWasRevised: boolean;
+  inatFound: boolean;
+  colFound: boolean;
+  colRemark: string;
+  iucnCode: string;
+  iucnLabel: string;
+  iucnRemark: string;
+  existingSpecies: {
+    taxa_id: string;
+    scientific_name: string;
+    common_name_chi?: string | null;
+  } | null;
+}
+
+const VIRTUAL_TAXONOMY_CHI_KEYS = new Set([
+  'phylum_chi',
+  'class_chi',
+  'order_chi',
+  'family_chi',
+  'genus_chi',
+  'informal_group_chi',
+  'category_chi',
+]);
 
 // 1. 動物 (species) 欄位組配置
 const faunaFieldGroups = (): FieldGroup[] => [
@@ -1964,18 +1995,36 @@ const fungiFieldGroups = (): FieldGroup[] => [
   }
 ];
 
-export default function SpeciesDetailEditor({ table, data: inputData, originalData, publishedOriginal: propPublishedOriginal, onSave, onCancel, onDirtyChange, saveButtonLabel, hideHeader, onRegisterSave, disableDirectDatabaseUpdate, externalDirty = false, allowUnchangedSave = false, additionalTab }: SpeciesDetailEditorProps) {
+export default function SpeciesDetailEditor({ table, data: inputData, mode = 'edit', originalData, publishedOriginal: propPublishedOriginal, onSave, onCancel, onDirtyChange, saveButtonLabel, hideHeader, onRegisterSave, disableDirectDatabaseUpdate, externalDirty = false, allowUnchangedSave = false, additionalTab }: SpeciesDetailEditorProps) {
+  const isCreateMode = mode === 'create';
   const data = useMemo(() => (inputData ?? {}) as SpeciesEditorData, [inputData]);
   const { language } = useLanguage();
   const { profile } = useAuth();
   const { getTaxonomyChi } = useTaxonomy();
   const supabase = useMemo(() => createClient(), []);
-  const { photos: galleryPhotos, isLoading: isLoadingGalleryPhotos, hasMore: hasMoreGalleryPhotos, loadMore: loadMoreGalleryPhotos, dataScope: galleryPhotoScope, setScope: setGalleryPhotoScope, hasHkPhotos: hasHkGalleryPhotos } = useInaturalistSpeciesPhotos(data?.inat_id, data?.taxa_id == null ? undefined : String(data.taxa_id));
   
   const [formValues, setFormValues] = useState<SpeciesEditorData>({});
   const [originalValues, setOriginalValues] = useState<SpeciesEditorData>({});
   const [activeTab, setActiveTab] = useState<string>('basic');
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  // 自動查詢填寫狀態 (iNat + COL + IUCN)
+  const [lookupLoading, setLookupLoading] = useState(false);
+  const [lookupStatus, setLookupStatus] = useState<{
+    type: 'success' | 'warning' | 'error';
+    message: string;
+    meta?: SyncLookupMeta;
+    filledCount?: number;
+  } | null>(null);
+
+  const effectiveInatId = typeof formValues.inat_id === 'number'
+    ? formValues.inat_id
+    : (typeof data?.inat_id === 'number' ? data.inat_id : undefined);
+  const effectiveTaxaId = formValues.taxa_id != null
+    ? String(formValues.taxa_id)
+    : (data?.taxa_id == null ? undefined : String(data.taxa_id));
+  const { photos: galleryPhotos, isLoading: isLoadingGalleryPhotos, hasMore: hasMoreGalleryPhotos, loadMore: loadMoreGalleryPhotos, dataScope: galleryPhotoScope, setScope: setGalleryPhotoScope, hasHkPhotos: hasHkGalleryPhotos } = useInaturalistSpeciesPhotos(effectiveInatId, effectiveTaxaId);
 
   // 1. 初始化資料 (formValues 裝草稿/編輯中資料，publishedOriginal 裝純淨正本發布資料)
   useEffect(() => {
@@ -2120,27 +2169,250 @@ export default function SpeciesDetailEditor({ table, data: inputData, originalDa
   // 6. 恢復原狀
   const handleReset = () => {
     setFormValues({ ...originalValues });
+    setLookupStatus(null);
   };
 
-  // 7. 儲存變更
-  const handleSave = useCallback(async () => {
-    if ((!isDirty && !allowUnchangedSave) || saving) return;
-    setSaving(true);
+  // 6.5 透過 iNaturalist + COL + IUCN 自動查詢並填入欄位（對齊 scripts/sync_inat_col_iucn.py）
+  const handleAutoFillByScientificName = useCallback(async () => {
+    const targetName = String(formValues.scientific_name || '').trim();
+    if (!targetName) {
+      setLookupStatus({
+        type: 'error',
+        message: language === 'zh' ? '請先輸入學名（Scientific Name）。' : 'Please enter a scientific name first.',
+      });
+      return;
+    }
 
+    setLookupLoading(true);
+    setLookupStatus(null);
     try {
-      // 過濾出僅有修改的欄位以提升性能
-      const updatedFields: SpeciesEditorData = {};
-      Object.keys(formValues).forEach(key => {
-        if (formValues[key] !== originalValues[key]) {
-          updatedFields[key] = formValues[key];
+      const response = await fetch('/api/species/sync-lookup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          scientificName: targetName,
+          table,
+        }),
+      });
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || (language === 'zh' ? '自動查詢失敗' : 'Auto-fill lookup failed'));
+      }
+
+      if (!result.found) {
+        setLookupStatus({
+          type: 'warning',
+          message: result.remark || (language === 'zh' ? '在 iNaturalist 與 COL 找不到對應物種，請確認學名拼寫或手動填寫。' : 'No matching taxon found in iNaturalist or COL. Please verify spelling or fill manually.'),
+        });
+        return;
+      }
+
+      const fetchedFields = (result.fields || {}) as Record<string, string | number | null>;
+      const meta = result.meta as SyncLookupMeta | undefined;
+
+      // 合併填入表單欄位（備註欄位若有既有文字則附加，避免覆蓋手動筆記）
+      setFormValues(prev => {
+        const next: SpeciesEditorData = { ...prev };
+        Object.entries(fetchedFields).forEach(([key, value]) => {
+          if (value === null || value === undefined || value === '') return;
+          if (key === 'remarks_eng' || key === 'remarks_chi' || key === 'remark_eng' || key === 'remark_chi') {
+            const existingText = String(prev[key] || '').trim();
+            const incomingText = String(value).trim();
+            if (!existingText) {
+              next[key] = incomingText;
+            } else if (!existingText.includes(incomingText)) {
+              next[key] = `${existingText}\n${incomingText}`;
+            }
+          } else {
+            next[key] = value;
+          }
+        });
+        return next;
+      });
+
+      const filledCount = Object.values(fetchedFields).filter(v => v !== null && v !== undefined && v !== '').length;
+      setLookupStatus({
+        type: meta?.existingSpecies ? 'warning' : 'success',
+        message: language === 'zh'
+          ? `已自動填寫 ${filledCount} 個欄位，請檢核資料後再提交。`
+          : `Auto-filled ${filledCount} fields. Please verify all details before submitting.`,
+        meta,
+        filledCount,
+      });
+    } catch (err) {
+      setLookupStatus({
+        type: 'error',
+        message: err instanceof Error
+          ? err.message
+          : (language === 'zh' ? '查詢過程發生錯誤，請稍後再試。' : 'An error occurred during lookup. Please try again.'),
+      });
+    } finally {
+      setLookupLoading(false);
+    }
+  }, [formValues.scientific_name, language, table]);
+
+  // 計算下一個可用的 taxa_id（fauna_N / flora_N / fungi_N）
+  const generateNextTaxaId = useCallback(async (): Promise<string> => {
+    const prefix = table === 'plant_species' ? 'flora_' : table === 'fungi_species' ? 'fungi_' : 'fauna_';
+    let maxNum = 0;
+    let offset = 0;
+    const limit = 1000;
+
+    while (true) {
+      const { data: rows, error } = await supabase
+        .from(table)
+        .select('taxa_id')
+        .range(offset, offset + limit - 1);
+
+      if (error) throw error;
+      if (!rows || rows.length === 0) break;
+
+      rows.forEach((row: { taxa_id?: string | number | null }) => {
+        const raw = String(row.taxa_id ?? '');
+        const match = raw.match(new RegExp(`^${prefix}(\\d+)$`, 'i'));
+        if (match) {
+          const num = parseInt(match[1], 10);
+          if (num > maxNum) maxNum = num;
         }
       });
 
+      if (rows.length < limit) break;
+      offset += limit;
+    }
+
+    return `${prefix}${maxNum + 1}`;
+  }, [supabase, table]);
+
+  // 7. 儲存變更 / 提交新增
+  const handleSave = useCallback(async () => {
+    if (isCreateMode) {
+      const sciName = String(formValues.scientific_name || '').trim();
+      if (!sciName) {
+        setActiveTab('basic');
+        alert(language === 'zh' ? '請先填寫學名（Scientific Name）。' : 'Please enter the Scientific Name first.');
+        return;
+      }
+      if (saving) return;
+    } else if ((!isDirty && !allowUnchangedSave) || saving) {
+      return;
+    }
+    setSaving(true);
+    setSaveError(null);
+
+    const extractErrorMessage = (err: unknown): string => {
+      if (!err) return '';
+      if (err instanceof Error) return err.message;
+      if (typeof err === 'object') {
+        const pgErr = err as { code?: string; message?: string; details?: string; hint?: string };
+        const parts = [
+          pgErr.code ? `[${pgErr.code}]` : '',
+          pgErr.message || '',
+          pgErr.details || '',
+          pgErr.hint ? `(${pgErr.hint})` : '',
+        ].filter(Boolean);
+        if (parts.length > 0) return parts.join(' ');
+        try {
+          const serialized = JSON.stringify(err);
+          if (serialized && serialized !== '{}') return serialized;
+        } catch {
+          // ignore
+        }
+      }
+      return String(err);
+    };
+
+    try {
       const affectedUpdates: Record<string, string> = {};
 
       // 如果有傳入 originalData (即在 SpeciesEditModal 草稿審核模式)，
       // 絕對不可直接更新 Supabase 的正本 species / plant_species 表！
       const isDirectDbDisabled = disableDirectDatabaseUpdate || !!originalData;
+
+      if (isCreateMode) {
+        // 整理新增 payload：排除唯讀虛擬中文欄位與空值
+        const insertPayload: Record<string, unknown> = {};
+        Object.entries(formValues).forEach(([key, value]) => {
+          if (VIRTUAL_TAXONOMY_CHI_KEYS.has(key)) return;
+          if (key === 'id' || key === 'created_at' || key === 'updated_at') return;
+          if (key === 'oid' && (value === '' || value === null || value === undefined)) return;
+          if (value === undefined || value === '') return;
+          insertPayload[key] = value;
+        });
+
+        insertPayload.scientific_name = String(formValues.scientific_name || '').trim();
+        if (table === 'fungi_species' && !insertPayload.taxa_group) {
+          insertPayload.taxa_group = 'FUNGI';
+        }
+
+        let createdRow: SpeciesEditorData = { ...insertPayload };
+
+        if (!isDirectDbDisabled) {
+          // 產生最新可用的 taxa_id
+          const nextTaxaId = await generateNextTaxaId();
+          insertPayload.taxa_id = nextTaxaId;
+
+          let { data: insertedData, error } = await supabase
+            .from(table)
+            .insert(insertPayload)
+            .select()
+            .single();
+
+          // 若 taxa_id 為資料庫 GENERATED ALWAYS 欄位 (428C9)，移除 taxa_id 後自動重試
+          if (error && (error.code === '428C9' || String(error.message || '').toLowerCase().includes('generated'))) {
+            const retryPayload = { ...insertPayload };
+            delete retryPayload.taxa_id;
+            const retryRes = await supabase
+              .from(table)
+              .insert(retryPayload)
+              .select()
+              .single();
+            insertedData = retryRes.data;
+            error = retryRes.error;
+          }
+
+          if (error) throw error;
+          createdRow = (insertedData || insertPayload) as SpeciesEditorData;
+
+          // 若有填寫相似物種，同步雙向更新
+          const newList = String(insertPayload.similar_species || '').split(',').map(id => id.trim()).filter(Boolean);
+          const currentTaxaId = String(createdRow.taxa_id ?? nextTaxaId);
+          for (const targetId of newList) {
+            const targetTable = targetId.startsWith('flora_') ? 'plant_species' : targetId.startsWith('fungi_') ? 'fungi_species' : 'species';
+            const { data: targetData } = await supabase
+              .from(targetTable)
+              .select('similar_species')
+              .eq('taxa_id', targetId)
+              .maybeSingle();
+
+            const currentSim = (targetData?.similar_species || '').split(',').map((id: string) => id.trim()).filter(Boolean);
+            if (!currentSim.includes(currentTaxaId)) {
+              currentSim.push(currentTaxaId);
+              const nextSimVal = currentSim.join(', ');
+              await supabase
+                .from(targetTable)
+                .update({ similar_species: nextSimVal })
+                .eq('taxa_id', targetId);
+
+              affectedUpdates[targetId] = nextSimVal;
+            }
+          }
+        }
+
+        setOriginalValues({ ...createdRow });
+        setFormValues({ ...createdRow });
+        onSave(createdRow, affectedUpdates);
+        return;
+      }
+
+      // 過濾出僅有修改的欄位以提升性能
+      const updatedFields: SpeciesEditorData = {};
+      Object.keys(formValues).forEach(key => {
+        if (VIRTUAL_TAXONOMY_CHI_KEYS.has(key)) return;
+        if (formValues[key] !== originalValues[key]) {
+          updatedFields[key] = formValues[key];
+        }
+      });
 
       if (!isDirectDbDisabled) {
         const { error } = await supabase
@@ -2215,12 +2487,17 @@ export default function SpeciesDetailEditor({ table, data: inputData, originalDa
       }
       onSave(finalItem, affectedUpdates);
     } catch (err) {
-      console.error('Error saving species detail:', err);
-      alert(language === 'zh' ? '儲存失敗，請重試。' : 'Failed to save changes.');
+      const errMsg = extractErrorMessage(err);
+      console.error('Error saving species detail:', errMsg || err);
+      const displayMsg = language === 'zh'
+        ? `儲存失敗${errMsg ? `：${errMsg}` : '，請重試。'}`
+        : `Failed to save changes${errMsg ? `: ${errMsg}` : '.'}`;
+      setSaveError(displayMsg);
+      alert(displayMsg);
     } finally {
       setSaving(false);
     }
-  }, [isDirty, allowUnchangedSave, saving, formValues, originalValues, disableDirectDatabaseUpdate, originalData, supabase, table, data, onSave, language]);
+  }, [isCreateMode, isDirty, allowUnchangedSave, saving, formValues, originalValues, disableDirectDatabaseUpdate, originalData, supabase, table, data, onSave, language, generateNextTaxaId]);
 
   // 註冊保存觸發函式給外層元件
   useEffect(() => {
@@ -2229,7 +2506,7 @@ export default function SpeciesDetailEditor({ table, data: inputData, originalDa
     }
   }, [onRegisterSave, handleSave]);
 
-  if (!data) {
+  if (!isCreateMode && !inputData) {
     return (
       <div className="h-full flex items-center justify-center text-slate-400 text-sm font-bold">
         {language === 'zh' ? '請從左側選擇一個物種進行編輯' : 'Select a species from the list to edit'}
@@ -2238,7 +2515,12 @@ export default function SpeciesDetailEditor({ table, data: inputData, originalDa
   }
 
   const currentGroup = finalGroups.find(g => g.id === activeTab) || finalGroups[0];
-  const commonName = language === 'zh' ? data.common_name_chi : data.common_name_eng;
+  const commonName = language === 'zh'
+    ? (formValues.common_name_chi || data.common_name_chi)
+    : (formValues.common_name_eng || data.common_name_eng);
+  const canSubmit = isCreateMode
+    ? Boolean(String(formValues.scientific_name || '').trim()) && !saving
+    : isDirty && !saving;
   const selectedGalleryImages = Array.isArray(formValues.gallery_images)
     ? formValues.gallery_images.filter((image: unknown): image is string => typeof image === 'string' && image.trim() !== '').slice(0, 10)
     : (formValues.profile_picture ? [String(formValues.profile_picture)] : []);
@@ -2261,18 +2543,20 @@ export default function SpeciesDetailEditor({ table, data: inputData, originalDa
       
       {/* 1. Header Area (Optionally hidden when embedded in modals) */}
       {!hideHeader && (
-        <div className="px-6 py-5 border-b border-slate-50 flex items-center justify-between flex-shrink-0 bg-slate-50/50">
+        <div className="px-6 py-4 border-b border-slate-50 flex items-center justify-between flex-shrink-0 bg-slate-50/50">
           <div className="flex flex-col min-w-0">
             <div className="flex items-center gap-2">
-              <span className="text-[10px] font-black px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-md">
-                {data.taxa_id}
+              <span className="text-[10px] font-black px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-md whitespace-nowrap">
+                {isCreateMode
+                  ? (formValues.taxa_id ? String(formValues.taxa_id) : (language === 'zh' ? '自動分配 ID' : 'Auto ID'))
+                  : data.taxa_id}
               </span>
               <h3 className="text-md font-black text-slate-800 truncate">
-                {commonName || data.scientific_name}
+                {commonName || String(formValues.scientific_name || '') || (language === 'zh' ? '新增物種資料' : 'New Species Entry')}
               </h3>
             </div>
             <span className="text-[11px] text-slate-400 font-serif italic truncate mt-1">
-              {data.scientific_name}
+              {String(formValues.scientific_name || data.scientific_name || '') || (language === 'zh' ? '請輸入學名並點擊自動填寫，或手動填寫各欄位' : 'Enter scientific name to auto-fill, or fill fields manually')}
             </span>
           </div>
 
@@ -2290,12 +2574,12 @@ export default function SpeciesDetailEditor({ table, data: inputData, originalDa
               </button>
             )}
 
-            {/* Save Button */}
+            {/* Save / Submit Button */}
             <button
               onClick={handleSave}
-              disabled={!isDirty || saving}
+              disabled={!canSubmit}
               className={`flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
-                isDirty 
+                canSubmit 
                   ? 'bg-emerald-600 border-emerald-500 text-white shadow-md shadow-emerald-100 hover:bg-emerald-700 hover:shadow-lg hover:shadow-emerald-200 hover:scale-[1.02] active:scale-95' 
                   : 'bg-slate-100 border-slate-100 text-slate-400 cursor-not-allowed'
               }`}
@@ -2305,7 +2589,13 @@ export default function SpeciesDetailEditor({ table, data: inputData, originalDa
               ) : (
                 <Save className="w-3.5 h-3.5" />
               )}
-              <span>{saveButtonLabel || (language === 'zh' ? '儲存變更' : 'Save Changes')}</span>
+              <span>
+                {saveButtonLabel || (
+                  isCreateMode
+                    ? (language === 'zh' ? '提交新增物種' : 'Submit New Species')
+                    : (language === 'zh' ? '儲存變更' : 'Save Changes')
+                )}
+              </span>
             </button>
 
             {/* Close Button */}
@@ -2317,6 +2607,130 @@ export default function SpeciesDetailEditor({ table, data: inputData, originalDa
               <X className="w-5 h-5" />
             </button>
           </div>
+        </div>
+      )}
+
+      {/* 1.5 Auto-fill Bar for Create Mode (iNaturalist + COL + IUCN) */}
+      {isCreateMode && (
+        <div className="px-6 py-3.5 border-b border-emerald-100/70 bg-gradient-to-r from-emerald-50/70 via-teal-50/40 to-white flex-shrink-0 space-y-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="p-1.5 rounded-xl bg-emerald-600 text-white shadow-sm">
+                <Wand2 className="w-3.5 h-3.5" />
+              </div>
+              <div className="flex flex-col">
+                <span className="text-xs font-black text-emerald-900 leading-tight">
+                  {language === 'zh' ? '學名自動填寫' : 'Auto-fill by Scientific Name'}
+                </span>
+                <span className="text-[10px] font-semibold text-emerald-700/75 leading-tight">
+                  iNaturalist · COL · IUCN
+                </span>
+              </div>
+            </div>
+
+            <div className="flex-1 flex items-center gap-2">
+              <input
+                type="text"
+                value={String(formValues.scientific_name || '')}
+                onChange={(e) => handleFieldChange('scientific_name', e.target.value, 'text')}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    void handleAutoFillByScientificName();
+                  }
+                }}
+                placeholder={language === 'zh' ? '輸入學名，例如：Amolops hongkongensis' : 'Enter scientific name, e.g. Amolops hongkongensis'}
+                className="flex-1 min-w-0 bg-white border border-emerald-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 rounded-xl px-3.5 py-2 text-xs font-bold italic text-slate-800 placeholder:not-italic placeholder:font-medium placeholder:text-slate-400 outline-none shadow-2xs"
+              />
+              <button
+                type="button"
+                onClick={() => void handleAutoFillByScientificName()}
+                disabled={lookupLoading || !String(formValues.scientific_name || '').trim()}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-sm shadow-emerald-200 transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 shrink-0 cursor-pointer"
+              >
+                {lookupLoading ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>{language === 'zh' ? '查詢中...' : 'Syncing...'}</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>{language === 'zh' ? '自動填寫' : 'Auto-fill'}</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {lookupStatus && (
+            <div
+              className={`rounded-xl px-3.5 py-2.5 text-xs flex flex-col gap-1.5 border ${
+                lookupStatus.type === 'success'
+                  ? 'bg-emerald-50/90 border-emerald-200 text-emerald-900'
+                  : lookupStatus.type === 'warning'
+                    ? 'bg-amber-50/90 border-amber-200 text-amber-900'
+                    : 'bg-rose-50/90 border-rose-200 text-rose-800'
+              }`}
+            >
+              <div className="flex items-center gap-2 font-bold">
+                {lookupStatus.type === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                ) : (
+                  <AlertTriangle className={`w-4 h-4 shrink-0 ${lookupStatus.type === 'warning' ? 'text-amber-600' : 'text-rose-600'}`} />
+                )}
+                <span>{lookupStatus.message}</span>
+              </div>
+
+              {lookupStatus.meta && (
+                <div className="flex flex-wrap items-center gap-2 pl-6 text-[11px] font-semibold">
+                  <span className={`px-2 py-0.5 rounded-md border ${lookupStatus.meta.inatFound ? 'bg-white border-emerald-200 text-emerald-700' : 'bg-white/70 border-slate-200 text-slate-500'}`}>
+                    iNat: {lookupStatus.meta.inatFound ? `#${formValues.inat_id}` : (language === 'zh' ? '未找到' : 'Not found')}
+                  </span>
+                  <span className={`px-2 py-0.5 rounded-md border ${lookupStatus.meta.colFound ? 'bg-white border-emerald-200 text-emerald-700' : 'bg-white/70 border-slate-200 text-slate-500'}`}>
+                    COL: {lookupStatus.meta.colFound ? String(formValues.col_usage_id || '') : (lookupStatus.meta.colRemark || (language === 'zh' ? '未找到' : 'Not found'))}
+                  </span>
+                  <span className={`px-2 py-0.5 rounded-md border ${lookupStatus.meta.iucnLabel ? 'bg-white border-emerald-200 text-emerald-700' : 'bg-white/70 border-slate-200 text-slate-500'}`}>
+                    IUCN: {lookupStatus.meta.iucnLabel
+                      ? `${lookupStatus.meta.iucnCode ? `${lookupStatus.meta.iucnCode} - ` : ''}${lookupStatus.meta.iucnLabel}`
+                      : (lookupStatus.meta.iucnRemark || (language === 'zh' ? '無評估紀錄' : 'Not evaluated'))}
+                  </span>
+                  {lookupStatus.meta.nameWasRevised && (
+                    <span className="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700">
+                      {language === 'zh'
+                        ? `學名已修訂：${lookupStatus.meta.originalName} → ${lookupStatus.meta.resolvedName}`
+                        : `Revised: ${lookupStatus.meta.originalName} → ${lookupStatus.meta.resolvedName}`}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {lookupStatus.meta?.existingSpecies && (
+                <div className="pl-6 text-[11px] font-black text-amber-800">
+                  {language === 'zh'
+                    ? `⚠️ 注意：資料庫中已存在相同物種（${lookupStatus.meta.existingSpecies.taxa_id} - ${lookupStatus.meta.existingSpecies.scientific_name}${lookupStatus.meta.existingSpecies.common_name_chi ? ` / ${lookupStatus.meta.existingSpecies.common_name_chi}` : ''}），請確認是否重複新增！`
+                    : `⚠️ Warning: A matching species already exists (${lookupStatus.meta.existingSpecies.taxa_id} - ${lookupStatus.meta.existingSpecies.scientific_name}). Please check before submitting!`}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Save Error Banner */}
+      {saveError && (
+        <div className="mx-6 mt-3 px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center justify-between gap-2 flex-shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span className="break-all">{saveError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSaveError(null)}
+            className="p-1 text-rose-400 hover:text-rose-600 rounded-lg cursor-pointer shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
 
@@ -2372,18 +2786,19 @@ export default function SpeciesDetailEditor({ table, data: inputData, originalDa
             {currentGroup.fields.map(field => {
               let val = formValues[field.key] ?? '';
               
-              // 動態計算分類學中文翻譯 (僅限門、綱、目、科、屬、非正式群組)
-              const taxonomyChiKeys = ['phylum_chi', 'class_chi', 'order_chi', 'family_chi', 'genus_chi', 'informal_group_chi'];
+              // 動態計算分類學中文翻譯 (僅限門、綱、目、科、屬、非正式群組、植物類別)
+              const taxonomyChiKeys = ['phylum_chi', 'class_chi', 'order_chi', 'family_chi', 'genus_chi', 'informal_group_chi', 'category_chi'];
               if (taxonomyChiKeys.includes(field.key)) {
                 const rank = field.key.replace('_chi', '');
                 const engKey = rank === 'informal_group' ? 'informal_group_eng' : `${rank}_eng`;
                 const engVal = formValues[engKey];
                 if (engVal) {
-                  val = getTaxonomyChi(rank, table === 'plant_species' ? 'flora' : 'fauna', String(engVal)) || '';
+                  const taxaType = table === 'plant_species' ? 'flora' : table === 'fungi_species' ? 'fungi' : 'fauna';
+                  val = getTaxonomyChi(rank, taxaType, String(engVal)) || '';
                 }
               }
 
-              const currentTaxaGroup = String(data?.taxa_group || '').trim().toUpperCase();
+              const currentTaxaGroup = String(formValues.taxa_group || data?.taxa_group || '').trim().toUpperCase();
               const isBirdOnlyFieldDisabled = (field.key === 'ebird_species_code' || field.key === 'hkbws_cat') && currentTaxaGroup !== 'BIRD';
               const isReadOnly = field.readOnly || isBirdOnlyFieldDisabled;
               const isTextarea = field.type === 'textarea';
@@ -2473,13 +2888,13 @@ export default function SpeciesDetailEditor({ table, data: inputData, originalDa
                       credits={formValues.gallery_image_credits ?? {}}
                       metadata={formValues.gallery_image_metadata ?? {}}
                       photos={galleryPhotos}
-                      taxaId={String(data.taxa_id ?? '')}
+                      taxaId={effectiveTaxaId ?? ''}
                       supabase={supabase}
                       isLoading={isLoadingGalleryPhotos}
                       hasMore={hasMoreGalleryPhotos}
                       dataScope={galleryPhotoScope}
                       hasHkPhotos={hasHkGalleryPhotos}
-                      hasInatId={!!data?.inat_id}
+                      hasInatId={!!effectiveInatId}
                       onLoadMore={loadMoreGalleryPhotos}
                       onScopeChange={setGalleryPhotoScope}
                       onChange={handleGalleryImagesChange}
@@ -2541,8 +2956,8 @@ export default function SpeciesDetailEditor({ table, data: inputData, originalDa
                       )}
                     </div>
                   )}
-                  {/* 8. 當欄位被修改 (isFieldDirty) 時，下方顯示標準 Publish Data 參考卡片 */}
-                  {isFieldDirty && (() => {
+                  {/* 8. 當欄位被修改 (isFieldDirty) 時，下方顯示標準 Publish Data 參考卡片（新增模式不顯示） */}
+                  {!isCreateMode && isFieldDirty && (() => {
                     const pubVal = publishedOriginal ? publishedOriginal[field.key] : originalValues[field.key];
                     const pubDisplayVal = pubVal === null || pubVal === undefined || String(pubVal).trim() === ''
                       ? (language === 'zh' ? '（原本為空 / 未設定）' : '(Empty / Not set originally)')

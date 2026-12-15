@@ -14,7 +14,8 @@ import {
   ChevronDown,
   PanelLeftClose,
   PanelLeftOpen,
-  BookOpen
+  BookOpen,
+  Plus
 } from 'lucide-react';
 import Link from 'next/link';
 import UsersManager from '@/components/admin/UsersManager';
@@ -22,6 +23,7 @@ import TaxonomyMappingsManager from '@/components/admin/TaxonomyMappingsManager'
 import SpeciesManager from '@/components/admin/SpeciesManager';
 import PlantSpeciesManager from '@/components/admin/PlantSpeciesManager';
 import FungiSpeciesManager from '@/components/admin/FungiSpeciesManager';
+import AddSpeciesManager from '@/components/admin/AddSpeciesManager';
 import ReferenceManager from '@/components/admin/ReferenceManager';
 import DraftManager from '@/components/admin/DraftManager';
 import LanguageSwitcher from '@/components/admin/LanguageSwitcher';
@@ -29,7 +31,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import AlertModal from '@/components/ui/AlertModal';
 import { FileEdit } from 'lucide-react';
 
-type AdminTab = 'users' | 'drafts' | 'taxonomy-fauna' | 'taxonomy-flora' | 'taxonomy-fungi' | 'species-fauna' | 'species-flora' | 'species-fungi' | 'references';
+type AdminTab = 'users' | 'drafts' | 'taxonomy-fauna' | 'taxonomy-flora' | 'taxonomy-fungi' | 'species-fauna' | 'species-flora' | 'species-fungi' | 'species-add' | 'references';
 
 export default function MaintainPage() {
   const { profile, isLoading } = useAuth();
@@ -353,6 +355,24 @@ export default function MaintainPage() {
                       )}
                       {t('admin.species_fungi')}
                     </button>
+                    <button 
+                      onClick={() => setActiveTab('species-add')}
+                      className={`relative text-left pl-6 pr-4 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all duration-300 flex items-center gap-1.5 ${
+                        activeTab === 'species-add' 
+                          ? 'text-emerald-700 bg-gradient-to-r from-emerald-50 to-transparent' 
+                          : 'text-emerald-600/80 hover:text-emerald-700 hover:bg-emerald-50/40 hover:translate-x-1'
+                      }`}
+                    >
+                      {activeTab === 'species-add' && (
+                        <motion.div 
+                          layoutId="submenu-active-indicator-species"
+                          className="absolute left-[-1px] top-2 bottom-2 w-0.5 bg-emerald-500 rounded-full"
+                          transition={{ type: "spring", stiffness: 300, damping: 30 }}
+                        />
+                      )}
+                      <Plus className="w-3.5 h-3.5 shrink-0" />
+                      {t('admin.species_add')}
+                    </button>
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -391,8 +411,18 @@ export default function MaintainPage() {
                     : activeTab === 'species-fauna' ? t('admin.species_fauna') 
                     : activeTab === 'species-flora' ? t('admin.species_flora') 
                     : activeTab === 'species-fungi' ? t('admin.species_fungi')
+                    : activeTab === 'species-add' ? t('admin.species_add')
                     : t('admin.taxa_manager')}
                 </h2>
+                {(activeTab === 'species-fauna' || activeTab === 'species-flora' || activeTab === 'species-fungi') && (
+                  <button
+                    onClick={() => setActiveTab('species-add')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-md shadow-emerald-200 transition-all hover:scale-[1.02] active:scale-95 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>{t('admin.species_add')}</span>
+                  </button>
+                )}
               </div>
               <div className="flex-1 min-h-0">
                 {activeTab === 'users' ? (
@@ -442,6 +472,10 @@ export default function MaintainPage() {
                   <PlantSpeciesManager />
                 ) : activeTab === 'species-fungi' ? (
                   <FungiSpeciesManager />
+                ) : activeTab === 'species-add' ? (
+                  <AddSpeciesManager
+                    onNavigateToManager={(category) => setActiveTab(`species-${category}`)}
+                  />
                 ) : (
                   <ReferenceManager />
                 )}
