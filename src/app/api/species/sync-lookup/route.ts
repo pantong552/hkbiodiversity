@@ -3,7 +3,18 @@ import { createClient } from '@/utils/supabase/server';
 
 const INAT_BASE_URL = 'https://api.inaturalist.org/v2';
 const COL_BASE_URL = 'https://api.checklistbank.org';
-const COL_DATASET_KEY = '314965';
+// 與 /api/species/taxonomy 一致，透過 3LXR 別名自動偵測最新 COL Extended Release
+const COL_LATEST_RELEASE_ALIAS = '3LXR';
+const COL_DATASET_CACHE_TTL_MS = 60 * 60 * 1000; // 1 小時快取
+
+interface ColDatasetInfo {
+  key: string;
+  alias: string;
+  version: string;
+  issued: string;
+}
+
+let cachedColDataset: { info: ColDatasetInfo; expiresAt: number } | null = null;
 
 const IUCN_MAP: Record<string, string> = {
   EX: 'Extinct',
@@ -304,9 +315,49 @@ async function fetchInatTaxonomy(taxonId: number): Promise<{
   };
 }
 
-async function fetchColSynonyms(usageId: string): Promise<string> {
+/**
+ * 透過 ChecklistBank 的 3LXR 別名自動偵測最新 COL 資料集版本與 key（附 1 小時快取）
+ */
+async function resolveLatestColDataset(): Promise<ColDatasetInfo> {
+  if (cachedColDataset && Date.now() < cachedColDataset.expiresAt) {
+    return cachedColDataset.info;
+  }
+
+  try {
+    const { status, data } = await fetchJsonWithRetry(
+      `${COL_BASE_URL}/dataset/${COL_LATEST_RELEASE_ALIAS}`,
+      {},
+      2
+    );
+    if (status === 200 && data && typeof data === 'object') {
+      const meta = data as { key?: number | string; alias?: string; version?: string; issued?: string };
+      const info: ColDatasetInfo = {
+        key: meta.key !== undefined && meta.key !== null ? String(meta.key) : COL_LATEST_RELEASE_ALIAS,
+        alias: meta.alias || COL_LATEST_RELEASE_ALIAS,
+        version: meta.version || '',
+        issued: meta.issued || '',
+      };
+      cachedColDataset = {
+        info,
+        expiresAt: Date.now() + COL_DATASET_CACHE_TTL_MS,
+      };
+      return info;
+    }
+  } catch (err) {
+    console.warn('[SpeciesSyncLookup API] 無法取得最新 COL 資料集版本資訊，將直接使用 3LXR 別名:', err);
+  }
+
+  return {
+    key: COL_LATEST_RELEASE_ALIAS,
+    alias: COL_LATEST_RELEASE_ALIAS,
+    version: '',
+    issued: '',
+  };
+}
+
+async function fetchColSynonyms(usageId: string, datasetKey: string): Promise<string> {
   const { data } = await fetchJsonWithRetry(
-    `${COL_BASE_URL}/dataset/${COL_DATASET_KEY}/taxon/${encodeURIComponent(usageId)}/synonyms`
+    `${COL_BASE_URL}/dataset/${encodeURIComponent(datasetKey)}/taxon/${encodeURIComponent(usageId)}/synonyms`
   );
   const synData = (data ?? {}) as Record<string, unknown>;
   const names: string[] = [];
@@ -328,7 +379,7 @@ async function fetchColSynonyms(usageId: string): Promise<string> {
   return Array.from(new Set(names)).join(', ');
 }
 
-async function fetchColTaxonomy(scientificName: string): Promise<ColTaxonomyResult> {
+async function fetchColTaxonomy(scientificName: string, datasetKey: string): Promise<ColTaxonomyResult> {
   const result: ColTaxonomyResult = {
     scientific_name_col: '',
     usage_id: '',
@@ -347,8 +398,9 @@ async function fetchColTaxonomy(scientificName: string): Promise<ColTaxonomyResu
     type: 'exact',
   });
 
+  const encodedDatasetKey = encodeURIComponent(datasetKey);
   const { data } = await fetchJsonWithRetry(
-    `${COL_BASE_URL}/dataset/${COL_DATASET_KEY}/nameusage/search?${params.toString()}`
+    `${COL_BASE_URL}/dataset/${encodedDatasetKey}/nameusage/search?${params.toString()}`
   );
   const rawResults = (data as {
     result?: Array<{
@@ -386,9 +438,9 @@ async function fetchColTaxonomy(scientificName: string): Promise<ColTaxonomyResu
   }
 
   const [taxonRes, classRes, synonyms] = await Promise.all([
-    fetchJsonWithRetry(`${COL_BASE_URL}/dataset/${COL_DATASET_KEY}/taxon/${encodeURIComponent(finalId)}`),
-    fetchJsonWithRetry(`${COL_BASE_URL}/dataset/${COL_DATASET_KEY}/taxon/${encodeURIComponent(finalId)}/classification`),
-    fetchColSynonyms(finalId),
+    fetchJsonWithRetry(`${COL_BASE_URL}/dataset/${encodedDatasetKey}/taxon/${encodeURIComponent(finalId)}`),
+    fetchJsonWithRetry(`${COL_BASE_URL}/dataset/${encodedDatasetKey}/taxon/${encodeURIComponent(finalId)}/classification`),
+    fetchColSynonyms(finalId, datasetKey),
   ]);
 
   const taxonInfo = (taxonRes.data ?? {}) as {
@@ -567,6 +619,9 @@ export async function POST(req: NextRequest) {
     let iucnRemark = '';
     let usedColFallback = false;
 
+    // 預先解析最新 COL 資料集版本（3LXR）
+    const colDataset = await resolveLatestColDataset();
+
     // 1. 先查 iNaturalist
     try {
       const idRes = await fetchInatTaxonId(originalName);
@@ -586,7 +641,7 @@ export async function POST(req: NextRequest) {
     // 2. 若 iNaturalist 找不到，以 COL 作為 fallback，再用 COL 接受學名回查 iNaturalist
     if (!taxonId || !inatName) {
       try {
-        colTaxonomy = await fetchColTaxonomy(originalName);
+        colTaxonomy = await fetchColTaxonomy(originalName, colDataset.key);
         usedColFallback = true;
       } catch (err) {
         return NextResponse.json({
@@ -628,7 +683,7 @@ export async function POST(req: NextRequest) {
     // 3. 若尚未查過 COL，使用 iNat 學名查詢 COL
     if (!colTaxonomy && inatName) {
       try {
-        colTaxonomy = await fetchColTaxonomy(inatName);
+        colTaxonomy = await fetchColTaxonomy(inatName, colDataset.key);
       } catch (err) {
         remark = `COL request failed: ${err instanceof Error ? err.message : String(err)}`;
       }
@@ -719,6 +774,9 @@ export async function POST(req: NextRequest) {
         inatFound: Boolean(taxonId),
         colFound: Boolean(colTaxonomy?.usage_id),
         colRemark: colTaxonomy?.remark || remark || '',
+        colDatasetKey: colDataset.key,
+        colDatasetAlias: colDataset.alias,
+        colDatasetVersion: colDataset.version,
         iucnCode,
         iucnLabel,
         iucnRemark,

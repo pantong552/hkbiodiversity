@@ -28,7 +28,9 @@ load_dotenv(PROJECT_DIR / ".env.local")
 
 INAT_BASE_URL = "https://api.inaturalist.org/v2"
 COL_BASE_URL = "https://api.checklistbank.org"
-COL_DATASET_KEY = "314965"
+# 與 webapp (/api/species/taxonomy) 一致，透過 3LXR 別名自動偵測最新 COL Extended Release
+COL_LATEST_RELEASE_ALIAS = "3LXR"
+COL_DATASET_KEY = COL_LATEST_RELEASE_ALIAS
 IUCN_TOKEN = os.getenv("IUCN_API_TOKEN")
 
 IUCN_MAP = {
@@ -87,6 +89,38 @@ def create_col_session():
 
 
 COL_SESSION = create_col_session()
+
+
+def resolve_latest_col_dataset():
+    """透過 ChecklistBank 的 3LXR 別名自動偵測最新的 COL 資料集版本與 key。"""
+    global COL_DATASET_KEY
+    try:
+        response = COL_SESSION.get(
+            f"{COL_BASE_URL}/dataset/{COL_LATEST_RELEASE_ALIAS}",
+            timeout=20,
+        )
+        response.raise_for_status()
+        meta = response.json()
+        resolved_key = str(meta.get("key") or COL_LATEST_RELEASE_ALIAS)
+        COL_DATASET_KEY = resolved_key
+        return {
+            "key": resolved_key,
+            "alias": meta.get("alias") or COL_LATEST_RELEASE_ALIAS,
+            "version": meta.get("version") or "",
+            "issued": meta.get("issued") or "",
+        }
+    except (requests.RequestException, ValueError, TypeError) as error:
+        COL_DATASET_KEY = COL_LATEST_RELEASE_ALIAS
+        print(
+            f"警告：無法取得最新 COL 資料集版本資訊（{error}），"
+            f"將直接使用別名 {COL_LATEST_RELEASE_ALIAS}。"
+        )
+        return {
+            "key": COL_LATEST_RELEASE_ALIAS,
+            "alias": COL_LATEST_RELEASE_ALIAS,
+            "version": "",
+            "issued": "",
+        }
 
 
 def clean_scientific_name(name):
@@ -519,6 +553,13 @@ def main():
 
     if not IUCN_TOKEN:
         print("注意：未設定 IUCN_API_TOKEN，將略過 IUCN 查詢。")
+
+    col_meta = resolve_latest_col_dataset()
+    version_detail = f", version: {col_meta['version']}" if col_meta["version"] else ""
+    print(
+        f"已套用最新 COL 資料集：{col_meta['alias']} "
+        f"(key: {col_meta['key']}{version_detail})"
+    )
 
     print(f"找到 {len(csv_files)} 個檔案；處理完成後輸出至 {output_dir}")
     for csv_file in csv_files:

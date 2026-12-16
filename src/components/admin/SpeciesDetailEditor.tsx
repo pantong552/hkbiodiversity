@@ -1739,6 +1739,9 @@ interface SyncLookupMeta {
   inatFound: boolean;
   colFound: boolean;
   colRemark: string;
+  colDatasetKey?: string;
+  colDatasetAlias?: string;
+  colDatasetVersion?: string;
   iucnCode: string;
   iucnLabel: string;
   iucnRemark: string;
@@ -2687,8 +2690,13 @@ export default function SpeciesDetailEditor({ table, data: inputData, mode = 'ed
                   <span className={`px-2 py-0.5 rounded-md border ${lookupStatus.meta.inatFound ? 'bg-white border-emerald-200 text-emerald-700' : 'bg-white/70 border-slate-200 text-slate-500'}`}>
                     iNat: {lookupStatus.meta.inatFound ? `#${formValues.inat_id}` : (language === 'zh' ? '未找到' : 'Not found')}
                   </span>
-                  <span className={`px-2 py-0.5 rounded-md border ${lookupStatus.meta.colFound ? 'bg-white border-emerald-200 text-emerald-700' : 'bg-white/70 border-slate-200 text-slate-500'}`}>
-                    COL: {lookupStatus.meta.colFound ? String(formValues.col_usage_id || '') : (lookupStatus.meta.colRemark || (language === 'zh' ? '未找到' : 'Not found'))}
+                  <span
+                    className={`px-2 py-0.5 rounded-md border ${lookupStatus.meta.colFound ? 'bg-white border-emerald-200 text-emerald-700' : 'bg-white/70 border-slate-200 text-slate-500'}`}
+                    title={lookupStatus.meta.colDatasetVersion
+                      ? `Catalogue of Life ${lookupStatus.meta.colDatasetAlias || ''} (${lookupStatus.meta.colDatasetVersion}, key: ${lookupStatus.meta.colDatasetKey || ''})`.trim()
+                      : undefined}
+                  >
+                    COL{lookupStatus.meta.colDatasetAlias ? ` (${lookupStatus.meta.colDatasetAlias})` : ''}: {lookupStatus.meta.colFound ? String(formValues.col_usage_id || '') : (lookupStatus.meta.colRemark || (language === 'zh' ? '未找到' : 'Not found'))}
                   </span>
                   <span className={`px-2 py-0.5 rounded-md border ${lookupStatus.meta.iucnLabel ? 'bg-white border-emerald-200 text-emerald-700' : 'bg-white/70 border-slate-200 text-slate-500'}`}>
                     IUCN: {lookupStatus.meta.iucnLabel
