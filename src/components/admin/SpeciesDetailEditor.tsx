@@ -1745,6 +1745,11 @@ interface SyncLookupMeta {
   iucnCode: string;
   iucnLabel: string;
   iucnRemark: string;
+  isAves?: boolean;
+  ebirdFound?: boolean;
+  ebirdSpeciesCode?: string;
+  ebirdComName?: string;
+  ebirdRemark?: string;
   existingSpecies: {
     taxa_id: string;
     scientific_name: string;
@@ -2626,7 +2631,7 @@ export default function SpeciesDetailEditor({ table, data: inputData, mode = 'ed
                   {language === 'zh' ? '學名自動填寫' : 'Auto-fill by Scientific Name'}
                 </span>
                 <span className="text-[10px] font-semibold text-emerald-700/75 leading-tight">
-                  iNaturalist · COL · IUCN
+                  iNaturalist · COL · IUCN · eBird
                 </span>
               </div>
             </div>
@@ -2703,6 +2708,13 @@ export default function SpeciesDetailEditor({ table, data: inputData, mode = 'ed
                       ? `${lookupStatus.meta.iucnCode ? `${lookupStatus.meta.iucnCode} - ` : ''}${lookupStatus.meta.iucnLabel}`
                       : (lookupStatus.meta.iucnRemark || (language === 'zh' ? '無評估紀錄' : 'Not evaluated'))}
                   </span>
+                  {lookupStatus.meta.isAves && (
+                    <span className={`px-2 py-0.5 rounded-md border ${lookupStatus.meta.ebirdFound ? 'bg-white border-emerald-200 text-emerald-700' : 'bg-white/70 border-slate-200 text-slate-500'}`}>
+                      eBird: {lookupStatus.meta.ebirdFound
+                        ? lookupStatus.meta.ebirdSpeciesCode
+                        : (lookupStatus.meta.ebirdRemark || (language === 'zh' ? '未找到' : 'Not found'))}
+                    </span>
+                  )}
                   {lookupStatus.meta.nameWasRevised && (
                     <span className="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700">
                       {language === 'zh'
@@ -2807,7 +2819,11 @@ export default function SpeciesDetailEditor({ table, data: inputData, mode = 'ed
               }
 
               const currentTaxaGroup = String(formValues.taxa_group || data?.taxa_group || '').trim().toUpperCase();
-              const isBirdOnlyFieldDisabled = (field.key === 'ebird_species_code' || field.key === 'hkbws_cat') && currentTaxaGroup !== 'BIRD';
+              const currentClassEng = String(formValues.class_eng || data?.class_eng || '').trim().toUpperCase();
+              const isBirdOnlyFieldDisabled =
+                (field.key === 'ebird_species_code' || field.key === 'hkbws_cat') &&
+                currentTaxaGroup !== 'BIRD' &&
+                currentClassEng !== 'AVES';
               const isReadOnly = field.readOnly || isBirdOnlyFieldDisabled;
               const isTextarea = field.type === 'textarea';
               const isSelect = field.type === 'select';

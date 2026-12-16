@@ -6,6 +6,8 @@ const COL_BASE_URL = 'https://api.checklistbank.org';
 // 與 /api/species/taxonomy 一致，透過 3LXR 別名自動偵測最新 COL Extended Release
 const COL_LATEST_RELEASE_ALIAS = '3LXR';
 const COL_DATASET_CACHE_TTL_MS = 60 * 60 * 1000; // 1 小時快取
+const EBIRD_TAXONOMY_URL = 'https://api.ebird.org/v2/ref/taxonomy/ebird';
+const EBIRD_TAXONOMY_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 小時快取
 
 interface ColDatasetInfo {
   key: string;
@@ -14,7 +16,21 @@ interface ColDatasetInfo {
   issued: string;
 }
 
+interface EbirdTaxonEntry {
+  speciesCode: string;
+  sciName: string;
+  comName: string;
+  category: string;
+}
+
+interface EbirdTaxonomyIndex {
+  speciesBySciName: Map<string, EbirdTaxonEntry>;
+  issfBySciName: Map<string, EbirdTaxonEntry>;
+}
+
 let cachedColDataset: { info: ColDatasetInfo; expiresAt: number } | null = null;
+let cachedEbirdTaxonomy: { index: EbirdTaxonomyIndex; expiresAt: number } | null = null;
+let inFlightEbirdTaxonomy: Promise<EbirdTaxonomyIndex> | null = null;
 
 const IUCN_MAP: Record<string, string> = {
   EX: 'Extinct',
@@ -530,6 +546,143 @@ async function fetchIucnStatus(scientificName: string): Promise<{
 }
 
 /**
+ * 載入並快取 eBird Taxonomy v2（species + issf），建立學名 -> speciesCode 索引
+ */
+async function loadEbirdTaxonomyIndex(token: string): Promise<EbirdTaxonomyIndex> {
+  if (cachedEbirdTaxonomy && Date.now() < cachedEbirdTaxonomy.expiresAt) {
+    return cachedEbirdTaxonomy.index;
+  }
+
+  if (inFlightEbirdTaxonomy) {
+    return inFlightEbirdTaxonomy;
+  }
+
+  inFlightEbirdTaxonomy = (async () => {
+    const params = new URLSearchParams({
+      fmt: 'json',
+      cat: 'species,issf',
+    });
+    const { data } = await fetchJsonWithRetry(
+      `${EBIRD_TAXONOMY_URL}?${params.toString()}`,
+      {
+        headers: {
+          'X-eBirdApiToken': token,
+          Accept: 'application/json',
+        },
+      },
+      2
+    );
+
+    const speciesBySciName = new Map<string, EbirdTaxonEntry>();
+    const issfBySciName = new Map<string, EbirdTaxonEntry>();
+
+    if (Array.isArray(data)) {
+      for (const item of data as Array<{
+        speciesCode?: string;
+        sciName?: string;
+        comName?: string;
+        category?: string;
+      }>) {
+        if (!item?.speciesCode || !item?.sciName) continue;
+        const entry: EbirdTaxonEntry = {
+          speciesCode: item.speciesCode.trim(),
+          sciName: item.sciName.trim(),
+          comName: (item.comName || '').trim(),
+          category: (item.category || '').trim(),
+        };
+        const key = entry.sciName.toLowerCase();
+        if (entry.category === 'species') {
+          if (!speciesBySciName.has(key)) speciesBySciName.set(key, entry);
+        } else if (entry.category === 'issf') {
+          if (!issfBySciName.has(key)) issfBySciName.set(key, entry);
+        }
+      }
+    }
+
+    const index: EbirdTaxonomyIndex = { speciesBySciName, issfBySciName };
+    cachedEbirdTaxonomy = {
+      index,
+      expiresAt: Date.now() + EBIRD_TAXONOMY_CACHE_TTL_MS,
+    };
+    return index;
+  })().finally(() => {
+    inFlightEbirdTaxonomy = null;
+  });
+
+  return inFlightEbirdTaxonomy;
+}
+
+/**
+ * 依據候選學名查詢 eBird speciesCode（僅在 class_eng 為 Aves 時呼叫）
+ */
+async function fetchEbirdSpeciesCode(candidateNames: string[]): Promise<{
+  speciesCode: string;
+  comName: string;
+  matchedSciName: string;
+  remark: string;
+}> {
+  const token = process.env.EBIRD_API_TOKEN;
+  if (!token) {
+    return {
+      speciesCode: '',
+      comName: '',
+      matchedSciName: '',
+      remark: 'Skipped: EBIRD_API_TOKEN not configured',
+    };
+  }
+
+  const index = await loadEbirdTaxonomyIndex(token);
+
+  // 依序展開候選學名：完整學名、清理後學名、以及若為三名法則補上二名法 fallback
+  const normalizedCandidates: string[] = [];
+  const seen = new Set<string>();
+  const addCandidate = (raw: string) => {
+    const trimmed = raw.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!trimmed) return;
+    const key = trimmed.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      normalizedCandidates.push(trimmed);
+    }
+  };
+
+  for (const name of candidateNames) {
+    if (!name) continue;
+    addCandidate(name);
+    const cleaned = cleanScientificName(name);
+    addCandidate(cleaned);
+    const parts = cleaned.split(/\s+/).filter(Boolean);
+    if (parts.length > 2) {
+      addCandidate(`${parts[0]} ${parts[1]}`);
+    }
+  }
+
+  for (const candidate of normalizedCandidates) {
+    const key = candidate.toLowerCase();
+    const isTrinomial = candidate.split(/\s+/).length >= 3;
+    const hit = isTrinomial
+      ? (index.issfBySciName.get(key) || index.speciesBySciName.get(key))
+      : (index.speciesBySciName.get(key) || index.issfBySciName.get(key));
+
+    if (hit) {
+      return {
+        speciesCode: hit.speciesCode,
+        comName: hit.comName,
+        matchedSciName: hit.sciName,
+        remark: '',
+      };
+    }
+  }
+
+  return {
+    speciesCode: '',
+    comName: '',
+    matchedSciName: '',
+    remark: 'Not Found in eBird Taxonomy',
+  };
+}
+
+/**
  * 從完整學名拆出種小名與亞種小名（對齊資料庫 species_eng / sub_species_eng 格式）
  */
 function extractEpithets(scientificName: string, rankMap: Record<string, RankEntry> | null): {
@@ -617,6 +770,9 @@ export async function POST(req: NextRequest) {
     let iucnCode = '';
     let iucnLabel = '';
     let iucnRemark = '';
+    let ebirdSpeciesCode = '';
+    let ebirdComName = '';
+    let ebirdRemark = '';
     let usedColFallback = false;
 
     // 預先解析最新 COL 資料集版本（3LXR）
@@ -707,6 +863,29 @@ export async function POST(req: NextRequest) {
     const familyEng = inatRankMap?.family?.eng || colTaxonomy?.family || '';
     const genusEng = inatRankMap?.genus?.eng || colTaxonomy?.genus || '';
 
+    // 5.5 若為動物資料表且綱為 Aves（鳥類），自動查詢 eBird speciesCode
+    const isAves = table === 'species' && classEng.trim().toLowerCase() === 'aves';
+    if (isAves) {
+      try {
+        const synonymsList = (colTaxonomy?.synonyms || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const ebirdCandidates = [
+          resolvedScientificName,
+          originalName,
+          colTaxonomy?.scientific_name_col || '',
+          ...synonymsList,
+        ];
+        const ebirdRes = await fetchEbirdSpeciesCode(ebirdCandidates);
+        ebirdSpeciesCode = ebirdRes.speciesCode;
+        ebirdComName = ebirdRes.comName;
+        ebirdRemark = ebirdRes.remark;
+      } catch (err) {
+        ebirdRemark = `Request failed: ${err instanceof Error ? err.message : String(err)}`;
+      }
+    }
+
     // 學名修訂備註（對齊 scripts/sync_inat_col_iucn.py）
     let revisionNoteEng = '';
     let revisionNoteChi = '';
@@ -744,6 +923,10 @@ export async function POST(req: NextRequest) {
       if (speciesEpithet) fields.species_eng = speciesEpithet;
       if (subSpeciesEpithet) fields.sub_species_eng = subSpeciesEpithet;
       if (iucnCode) fields.iucn = iucnCode;
+      if (isAves) {
+        fields.taxa_group = 'Bird';
+        if (ebirdSpeciesCode) fields.ebird_species_code = ebirdSpeciesCode;
+      }
       if (revisionNoteEng) fields.remarks_eng = revisionNoteEng;
       if (revisionNoteChi) fields.remarks_chi = revisionNoteChi;
     }
@@ -780,6 +963,11 @@ export async function POST(req: NextRequest) {
         iucnCode,
         iucnLabel,
         iucnRemark,
+        isAves,
+        ebirdFound: Boolean(ebirdSpeciesCode),
+        ebirdSpeciesCode,
+        ebirdComName,
+        ebirdRemark,
         existingSpecies,
         taxonomyChiHints: {
           phylum: inatRankMap?.phylum?.chi || null,
