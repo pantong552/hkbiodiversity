@@ -18,7 +18,7 @@ interface HeaderProps {
 export default function Header({ isHomePage: propIsHomePage }: HeaderProps = {}) {
   const { language, setLanguage, t } = useLanguage();
   const { user, profile, signOut, requireAuth, isLoading: isAuthLoading } = useAuth();
-  const { openSpeciesIds, isExpanded, isGalleryOpen, isUploadModalOpen, isEditModalOpen, isLightboxOpen, toggleExpand, setIsAccountOpen, isAccountOpen, setAutoIdOpen } = useSpeciesPanel();
+  const { openSpeciesIds, activeSpeciesId, isExpanded, isGalleryOpen, isUploadModalOpen, isEditModalOpen, isLightboxOpen, toggleExpand, setIsAccountOpen, isAccountOpen, setAutoIdOpen } = useSpeciesPanel();
   const pathname = usePathname();
   const currentScrollY = useSyncExternalStore(
     (onChange) => {
@@ -41,6 +41,18 @@ export default function Header({ isHomePage: propIsHomePage }: HeaderProps = {})
   const isScrolled = currentScrollY > 20;
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isVisible, setIsVisible] = useState(currentScrollY <= 50);
+
+  // 切換頁面、展開/收合物種面板或切換物種時，若目標容器位於頂部則重設 Header 顯示狀態
+  const scrollContextKey = `${pathname}:${isExpanded}:${activeSpeciesId ?? ''}`;
+  const [prevScrollContextKey, setPrevScrollContextKey] = useState(scrollContextKey);
+  if (prevScrollContextKey !== scrollContextKey) {
+    setPrevScrollContextKey(scrollContextKey);
+    if (currentScrollY <= 50) {
+      setIsVisible(true);
+    }
+  }
+
+  const isHeaderVisible = currentScrollY <= 50 || isVisible;
 
   const openAutoId = (featureName: string) => {
     if (isAuthLoading) {
@@ -137,7 +149,7 @@ export default function Header({ isHomePage: propIsHomePage }: HeaderProps = {})
         panelContainer.removeEventListener('scroll', handleScroll);
       }
     };
-  }, [isExpanded]);
+  }, [isExpanded, activeSpeciesId, pathname]);
 
   // 處理點擊外部關閉選單
   useEffect(() => {
@@ -180,7 +192,7 @@ export default function Header({ isHomePage: propIsHomePage }: HeaderProps = {})
       transition-all duration-500 cubic-bezier(0.16, 1, 0.3, 1)
       ${isMapPage
         ? 'pointer-events-none opacity-100'
-        : (isVisible && !isGalleryOpen && !isUploadModalOpen && !isAccountOpen && !isEditModalOpen && !isLightboxOpen)
+        : (isHeaderVisible && !isGalleryOpen && !isUploadModalOpen && !isAccountOpen && !isEditModalOpen && !isLightboxOpen)
           ? 'translate-y-0 opacity-100'
           : '-translate-y-40 opacity-0 pointer-events-none'}
     `}
