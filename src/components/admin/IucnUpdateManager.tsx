@@ -1,0 +1,1281 @@
+'use client';
+
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { createClient } from '@/utils/supabase/client';
+import { useLanguage } from '@/context/LanguageContext';
+import { useTaxonomy } from '@/context/TaxonomyContext';
+import { getIUCNConfig } from '@/constants/statusStyles';
+import AlertModal from '@/components/ui/AlertModal';
+import {
+  ShieldAlert,
+  Search,
+  Loader2,
+  Check,
+  X,
+  ArrowRight,
+  RefreshCw,
+  CheckCircle2,
+  AlertTriangle,
+  Database,
+  Layers,
+  ListChecks,
+  StopCircle,
+  RotateCcw,
+} from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+
+type SpeciesTable = 'species' | 'fungi_species';
+
+interface SpeciesItem {
+  table: SpeciesTable;
+  taxa_id: string;
+  taxa_group: string;
+  scientific_name: string;
+  common_name_chi: string;
+  common_name_eng: string;
+  iucn: string;
+}
+
+interface ComparisonRow {
+  key: string; // `${table}:${taxa_id}`
+  table: SpeciesTable;
+  taxa_id: string;
+  taxa_group: string;
+  scientific_name: string;
+  common_name_chi: string;
+  common_name_eng: string;
+  old_iucn: string;
+  new_iucn: string;
+  new_iucn_label: string;
+  assessment_year: string | null;
+  status: 'changed' | 'unchanged' | 'not_found' | 'error';
+  error?: string;
+}
+
+type SelectionMode = 'groups' | 'species';
+type ResultFilter = 'changed' | 'all' | 'unchanged' | 'not_found' | 'error';
+
+const FETCH_BATCH_SIZE = 25;
+const UPDATE_CONCURRENCY = 10;
+
+function IucnBadge({ code, language }: { code: string; language: 'zh' | 'en' }) {
+  const trimmed = (code || '').trim();
+  if (!trimmed) {
+    return (
+      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-400 border border-slate-200">
+        {language === 'zh' ? '未設定' : 'Empty'}
+      </span>
+    );
+  }
+  const config = getIUCNConfig(trimmed);
+  return (
+    <span
+      className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-black border shadow-2xs ${config.styles}`}
+    >
+      {language === 'zh' ? config.label.zh : config.label.en}
+    </span>
+  );
+}
+
+export default function IucnUpdateManager() {
+  const { language } = useLanguage();
+  const { getTaxonomyChi } = useTaxonomy();
+  const supabase = useMemo(() => createClient(), []);
+
+  // 物種主資料
+  const [allSpecies, setAllSpecies] = useState<SpeciesItem[]>([]);
+  const [loadingData, setLoadingData] = useState(true);
+
+  // 步驟 1：選擇範圍
+  const [selectionMode, setSelectionMode] = useState<SelectionMode>('groups');
+  const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
+  const [onlyEmptyIucn, setOnlyEmptyIucn] = useState(false);
+
+  // 指定物種模式狀態
+  const [speciesSearch, setSpeciesSearch] = useState('');
+  const [speciesGroupFilter, setSpeciesGroupFilter] = useState<string>('ALL');
+  const [selectedSpeciesKeys, setSelectedSpeciesKeys] = useState<Set<string>>(new Set());
+
+  // 步驟 2：批次查詢進度
+  const [isFetching, setIsFetching] = useState(false);
+  const [fetchProgress, setFetchProgress] = useState({ completed: 0, total: 0 });
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const cancelFetchRef = useRef(false);
+
+  // 步驟 3：對比結果與確認更新
+  const [results, setResults] = useState<ComparisonRow[]>([]);
+  const [hasCompletedFetch, setHasCompletedFetch] = useState(false);
+  const [selectedUpdateKeys, setSelectedUpdateKeys] = useState<Set<string>>(new Set());
+  const [resultFilter, setResultFilter] = useState<ResultFilter>('changed');
+  const [resultSearch, setResultSearch] = useState('');
+
+  // Supabase 批次寫入狀態
+  const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [isUpdatingDb, setIsUpdatingDb] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState({ completed: 0, total: 0 });
+  const [updateSummary, setUpdateSummary] = useState<{
+    succeeded: number;
+    failed: number;
+    errors: string[];
+  } | null>(null);
+
+  // 載入 species 與 fungi_species
+  const fetchAllSpecies = useCallback(async () => {
+    setLoadingData(true);
+    try {
+      const loadTable = async (table: SpeciesTable): Promise<SpeciesItem[]> => {
+        const list: SpeciesItem[] = [];
+        let offset = 0;
+        const limit = 1000;
+        while (true) {
+          const { data, error } = await supabase
+            .from(table)
+            .select('taxa_id, taxa_group, scientific_name, common_name_chi, common_name_eng, iucn')
+            .range(offset, offset + limit - 1);
+
+          if (error) throw error;
+          if (!data || data.length === 0) break;
+
+          data.forEach((row: {
+            taxa_id?: string | number | null;
+            taxa_group?: string | null;
+            scientific_name?: string | null;
+            common_name_chi?: string | null;
+            common_name_eng?: string | null;
+            iucn?: string | null;
+          }) => {
+            list.push({
+              table,
+              taxa_id: String(row.taxa_id ?? ''),
+              taxa_group: row.taxa_group || (table === 'fungi_species' ? 'FUNGI' : 'Other'),
+              scientific_name: row.scientific_name || '',
+              common_name_chi: row.common_name_chi || '',
+              common_name_eng: row.common_name_eng || '',
+              iucn: row.iucn || '',
+            });
+          });
+
+          if (data.length < limit) break;
+          offset += limit;
+        }
+        return list;
+      };
+
+      const [faunaList, fungiList] = await Promise.all([
+        loadTable('species'),
+        loadTable('fungi_species'),
+      ]);
+
+      setAllSpecies([...faunaList, ...fungiList]);
+    } catch (err) {
+      console.error('Error loading species for IUCN update:', err);
+    } finally {
+      setLoadingData(false);
+    }
+  }, [supabase]);
+
+  useEffect(() => {
+    void fetchAllSpecies();
+  }, [fetchAllSpecies]);
+
+  // 統計各分類群資訊
+  const groupStats = useMemo(() => {
+    const map = new Map<string, { group: string; table: SpeciesTable; total: number; emptyCount: number }>();
+    allSpecies.forEach((sp) => {
+      const existing = map.get(sp.taxa_group);
+      const isEmpty = !sp.iucn.trim();
+      if (existing) {
+        existing.total += 1;
+        if (isEmpty) existing.emptyCount += 1;
+      } else {
+        map.set(sp.taxa_group, {
+          group: sp.taxa_group,
+          table: sp.table,
+          total: 1,
+          emptyCount: isEmpty ? 1 : 0,
+        });
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => a.group.localeCompare(b.group));
+  }, [allSpecies]);
+
+  const getGroupDisplayName = useCallback(
+    (group: string, table: SpeciesTable) => {
+      if (language !== 'zh') return group;
+      const taxaType = table === 'fungi_species' ? 'fungi' : 'fauna';
+      const chi = getTaxonomyChi('taxa_group', taxaType, group);
+      if (chi && chi !== group) return `${chi} (${group})`;
+      if (group.toUpperCase() === 'FUNGI') return '真菌 (FUNGI)';
+      return group;
+    },
+    [language, getTaxonomyChi]
+  );
+
+  // 指定物種模式的篩選結果（最多顯示前 200 筆避免 DOM 過重）
+  const filteredSpeciesPool = useMemo(() => {
+    const q = speciesSearch.trim().toLowerCase();
+    return allSpecies.filter((sp) => {
+      if (speciesGroupFilter !== 'ALL' && sp.taxa_group !== speciesGroupFilter) return false;
+      if (onlyEmptyIucn && sp.iucn.trim() !== '') return false;
+      if (!q) return true;
+      return (
+        sp.scientific_name.toLowerCase().includes(q) ||
+        sp.common_name_chi.toLowerCase().includes(q) ||
+        sp.common_name_eng.toLowerCase().includes(q) ||
+        sp.taxa_id.toLowerCase().includes(q)
+      );
+    });
+  }, [allSpecies, speciesSearch, speciesGroupFilter, onlyEmptyIucn]);
+
+  // 實際待查詢目標清單
+  const targetSpeciesList = useMemo(() => {
+    if (selectionMode === 'groups') {
+      if (selectedGroups.length === 0) return [];
+      const groupSet = new Set(selectedGroups);
+      return allSpecies.filter((sp) => {
+        if (!groupSet.has(sp.taxa_group)) return false;
+        if (onlyEmptyIucn && sp.iucn.trim() !== '') return false;
+        return Boolean(sp.scientific_name.trim());
+      });
+    }
+    return allSpecies.filter(
+      (sp) => selectedSpeciesKeys.has(`${sp.table}:${sp.taxa_id}`) && Boolean(sp.scientific_name.trim())
+    );
+  }, [selectionMode, selectedGroups, allSpecies, onlyEmptyIucn, selectedSpeciesKeys]);
+
+  // 統計查詢結果
+  const summaryStats = useMemo(() => {
+    let changed = 0;
+    let newlyFilled = 0;
+    let unchanged = 0;
+    let notFound = 0;
+    let errors = 0;
+
+    results.forEach((row) => {
+      if (row.status === 'changed') {
+        changed += 1;
+        if (!row.old_iucn.trim()) newlyFilled += 1;
+      } else if (row.status === 'unchanged') {
+        unchanged += 1;
+      } else if (row.status === 'not_found') {
+        notFound += 1;
+      } else {
+        errors += 1;
+      }
+    });
+
+    return {
+      total: results.length,
+      changed,
+      newlyFilled,
+      statusRevised: changed - newlyFilled,
+      unchanged,
+      notFound,
+      errors,
+    };
+  }, [results]);
+
+  // 篩選後的對比表格資料
+  const visibleResults = useMemo(() => {
+    const q = resultSearch.trim().toLowerCase();
+    return results.filter((row) => {
+      if (resultFilter !== 'all' && row.status !== resultFilter) return false;
+      if (!q) return true;
+      return (
+        row.scientific_name.toLowerCase().includes(q) ||
+        row.common_name_chi.toLowerCase().includes(q) ||
+        row.common_name_eng.toLowerCase().includes(q) ||
+        row.taxa_id.toLowerCase().includes(q) ||
+        row.taxa_group.toLowerCase().includes(q) ||
+        row.old_iucn.toLowerCase().includes(q) ||
+        row.new_iucn.toLowerCase().includes(q)
+      );
+    });
+  }, [results, resultFilter, resultSearch]);
+
+  // 開始分批查詢 IUCN API（支援 Retry-After 自動冷卻倒數與無縫續查）
+  const handleStartFetch = async () => {
+    if (targetSpeciesList.length === 0 || isFetching) return;
+
+    cancelFetchRef.current = false;
+    setIsFetching(true);
+    setHasCompletedFetch(false);
+    setCooldownSeconds(0);
+    setFetchError(null);
+    setUpdateSummary(null);
+    setResults([]);
+    setSelectedUpdateKeys(new Set());
+    setFetchProgress({ completed: 0, total: targetSpeciesList.length });
+
+    const speciesMap = new Map<string, SpeciesItem>();
+    targetSpeciesList.forEach((sp) => {
+      speciesMap.set(`${sp.table}:${sp.taxa_id}`, sp);
+    });
+
+    const accumulated: ComparisonRow[] = [];
+    const autoSelectedChanged = new Set<string>();
+    const queue: SpeciesItem[] = [...targetSpeciesList];
+
+    try {
+      while (queue.length > 0) {
+        if (cancelFetchRef.current) break;
+
+        const batch = queue.splice(0, FETCH_BATCH_SIZE);
+        const response = await fetch('/api/species/iucn-batch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            items: batch.map((sp) => ({
+              table: sp.table,
+              taxa_id: sp.taxa_id,
+              scientific_name: sp.scientific_name,
+              current_iucn: sp.iucn,
+            })),
+          }),
+        });
+
+        const payload = await response.json();
+        if (!response.ok) {
+          throw new Error(payload.error || `HTTP ${response.status}`);
+        }
+
+        const batchResults = Array.isArray(payload.results) ? payload.results : [];
+        batchResults.forEach(
+          (res: {
+            table: SpeciesTable;
+            taxa_id: string;
+            scientific_name: string;
+            old_iucn: string;
+            new_iucn: string;
+            new_iucn_label: string;
+            assessment_year: string | null;
+            status: 'changed' | 'unchanged' | 'not_found' | 'error';
+            error?: string;
+          }) => {
+            const key = `${res.table}:${res.taxa_id}`;
+            const origin = speciesMap.get(key);
+            accumulated.push({
+              key,
+              table: res.table,
+              taxa_id: res.taxa_id,
+              taxa_group: origin?.taxa_group || '',
+              scientific_name: res.scientific_name,
+              common_name_chi: origin?.common_name_chi || '',
+              common_name_eng: origin?.common_name_eng || '',
+              old_iucn: res.old_iucn,
+              new_iucn: res.new_iucn,
+              new_iucn_label: res.new_iucn_label,
+              assessment_year: res.assessment_year,
+              status: res.status,
+              error: res.error,
+            });
+            if (res.status === 'changed') {
+              autoSelectedChanged.add(key);
+            }
+          }
+        );
+
+        setResults([...accumulated]);
+        setSelectedUpdateKeys(new Set(autoSelectedChanged));
+        setFetchProgress({
+          completed: accumulated.length,
+          total: targetSpeciesList.length,
+        });
+
+        // 若觸發 IUCN 429 限流，將未完成項目放回佇列前端並依 Retry-After 倒數冷卻後自動續查
+        const deferredKeys: string[] = Array.isArray(payload.deferredKeys) ? payload.deferredKeys : [];
+        if (deferredKeys.length > 0) {
+          const deferredSet = new Set(deferredKeys);
+          const deferredItems = batch.filter((sp) => deferredSet.has(`${sp.table}:${sp.taxa_id}`));
+          if (deferredItems.length > 0) {
+            queue.unshift(...deferredItems);
+          }
+        }
+
+        if (payload.rateLimited && queue.length > 0 && !cancelFetchRef.current) {
+          const waitSec = Math.max(1, Number(payload.retryAfterSeconds || 15) + 1);
+          for (let sec = waitSec; sec > 0; sec--) {
+            if (cancelFetchRef.current) break;
+            setCooldownSeconds(sec);
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+          }
+          setCooldownSeconds(0);
+        }
+      }
+
+      setHasCompletedFetch(true);
+      // 若沒有任何變更，自動切到「全部」分頁方便檢視
+      setResultFilter(autoSelectedChanged.size > 0 ? 'changed' : 'all');
+    } catch (err) {
+      setFetchError(
+        err instanceof Error
+          ? err.message
+          : language === 'zh'
+            ? '查詢過程發生錯誤，請稍後再試。'
+            : 'An error occurred while fetching IUCN status.'
+      );
+      if (accumulated.length > 0) {
+        setHasCompletedFetch(true);
+      }
+    } finally {
+      setCooldownSeconds(0);
+      setIsFetching(false);
+    }
+  };
+
+  // 一次過寫入已勾選的變更至 Supabase
+  const handleConfirmUpdateSupabase = async () => {
+    setShowConfirmModal(false);
+    const itemsToUpdate = results.filter(
+      (row) => row.status === 'changed' && selectedUpdateKeys.has(row.key) && row.new_iucn
+    );
+    if (itemsToUpdate.length === 0) return;
+
+    setIsUpdatingDb(true);
+    setUpdateSummary(null);
+    setUpdateProgress({ completed: 0, total: itemsToUpdate.length });
+
+    let succeeded = 0;
+    let failed = 0;
+    const errors: string[] = [];
+    const updatedMap = new Map<string, string>();
+
+    let cursor = 0;
+    const workers = Array.from(
+      { length: Math.min(UPDATE_CONCURRENCY, itemsToUpdate.length) },
+      async () => {
+        while (cursor < itemsToUpdate.length) {
+          const item = itemsToUpdate[cursor++];
+          try {
+            const { error } = await supabase
+              .from(item.table)
+              .update({ iucn: item.new_iucn })
+              .eq('taxa_id', item.taxa_id);
+
+            if (error) {
+              failed += 1;
+              errors.push(`${item.taxa_id} (${item.scientific_name}): ${error.message}`);
+            } else {
+              succeeded += 1;
+              updatedMap.set(item.key, item.new_iucn);
+            }
+          } catch (err) {
+            failed += 1;
+            errors.push(
+              `${item.taxa_id} (${item.scientific_name}): ${err instanceof Error ? err.message : String(err)}`
+            );
+          }
+          setUpdateProgress((prev) => ({ ...prev, completed: prev.completed + 1 }));
+        }
+      }
+    );
+
+    await Promise.all(workers);
+
+    // 同步更新本地物種資料與對比表格狀態
+    if (updatedMap.size > 0) {
+      setAllSpecies((prev) =>
+        prev.map((sp) => {
+          const nextIucn = updatedMap.get(`${sp.table}:${sp.taxa_id}`);
+          return nextIucn !== undefined ? { ...sp, iucn: nextIucn } : sp;
+        })
+      );
+      setResults((prev) =>
+        prev.map((row) => {
+          const nextIucn = updatedMap.get(row.key);
+          if (nextIucn === undefined) return row;
+          return {
+            ...row,
+            old_iucn: nextIucn,
+            status: 'unchanged',
+          };
+        })
+      );
+      setSelectedUpdateKeys((prev) => {
+        const next = new Set(prev);
+        updatedMap.forEach((_, key) => next.delete(key));
+        return next;
+      });
+    }
+
+    setUpdateSummary({ succeeded, failed, errors });
+    setIsUpdatingDb(false);
+  };
+
+  const toggleGroup = (group: string) => {
+    setSelectedGroups((prev) =>
+      prev.includes(group) ? prev.filter((g) => g !== group) : [...prev, group]
+    );
+  };
+
+  const toggleSpeciesKey = (key: string) => {
+    setSelectedSpeciesKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const toggleUpdateKey = (key: string) => {
+    setSelectedUpdateKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const changedRows = useMemo(() => results.filter((r) => r.status === 'changed'), [results]);
+  const allChangedSelected =
+    changedRows.length > 0 && changedRows.every((r) => selectedUpdateKeys.has(r.key));
+
+  const toggleSelectAllChanged = () => {
+    if (allChangedSelected) {
+      setSelectedUpdateKeys(new Set());
+    } else {
+      setSelectedUpdateKeys(new Set(changedRows.map((r) => r.key)));
+    }
+  };
+
+  const handleResetToSelection = () => {
+    setResults([]);
+    setHasCompletedFetch(false);
+    setSelectedUpdateKeys(new Set());
+    setFetchError(null);
+    setUpdateSummary(null);
+    setResultSearch('');
+  };
+
+  if (loadingData) {
+    return (
+      <div className="h-full flex flex-col items-center justify-center py-20">
+        <Loader2 className="w-8 h-8 text-emerald-500 animate-spin mb-3" />
+        <p className="text-slate-400 text-xs font-bold">
+          {language === 'zh' ? '正在載入物種與分類群清單...' : 'Loading species and taxa groups...'}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-full flex flex-col gap-3 min-h-0">
+      {/* 頂部操作列 */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-white/70 backdrop-blur-xl border border-white rounded-2xl flex-shrink-0">
+        <div className="flex items-center gap-2.5">
+          <div className="p-2 rounded-xl bg-amber-50 text-amber-600 border border-amber-100">
+            <ShieldAlert className="w-4 h-4" />
+          </div>
+          <div>
+            <div className="text-xs font-black text-slate-800">
+              {language === 'zh'
+                ? 'IUCN Red List v4 自動批次同步'
+                : 'IUCN Red List v4 Auto Batch Sync'}
+            </div>
+            <div className="text-[10px] font-semibold text-slate-400">
+              {language === 'zh'
+                ? '支援動物 (species) 與真菌 (fungi_species)，查詢後檢視對比表並確認寫入'
+                : 'Supports Fauna (species) & Fungi (fungi_species). Review comparison table before updating Supabase.'}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {(hasCompletedFetch || isFetching) && (
+            <button
+              type="button"
+              disabled={isFetching || isUpdatingDb}
+              onClick={handleResetToSelection}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-xs font-bold transition-all disabled:opacity-50 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>{language === 'zh' ? '重新選擇範圍' : 'Change Selection'}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* 主內容區 */}
+      <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
+        <AnimatePresence mode="wait">
+          {/* 階段 1：選擇分類群或指定物種 */}
+          {!isFetching && !hasCompletedFetch && (
+            <motion.div
+              key="selection-phase"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              className="flex-1 min-h-0 flex flex-col gap-3"
+            >
+              {/* 模式切換 + 篩選選項 + 開始按鈕 */}
+              <div className="flex flex-wrap items-center justify-between gap-3 flex-shrink-0">
+                <div className="inline-flex p-1 rounded-2xl bg-white/70 border border-slate-200/80 shadow-2xs">
+                  <button
+                    type="button"
+                    onClick={() => setSelectionMode('groups')}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                      selectionMode === 'groups'
+                        ? 'bg-emerald-600 text-white shadow-sm'
+                        : 'text-slate-500 hover:text-slate-700'
+                    }`}
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>{language === 'zh' ? '依分類群多選 (Taxa Groups)' : 'By Taxa Groups'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectionMode('species')}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                      selectionMode === 'species'
+                        ? 'bg-emerald-600 text-white shadow-sm'
+                        : 'text-slate-500 hover:text-slate-700'
+                    }`}
+                  >
+                    <ListChecks className="w-3.5 h-3.5" />
+                    <span>
+                      {language === 'zh' ? '指定物種多選 (Species)' : 'By Specific Species'}
+                      {selectedSpeciesKeys.size > 0 && ` (${selectedSpeciesKeys.size})`}
+                    </span>
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-white/70 border border-slate-200/80 text-xs font-bold text-slate-600 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={onlyEmptyIucn}
+                      onChange={(e) => setOnlyEmptyIucn(e.target.checked)}
+                      className="accent-emerald-600 w-3.5 h-3.5 rounded cursor-pointer"
+                    />
+                    <span>
+                      {language === 'zh' ? '僅查詢目前 IUCN 為空白' : 'Only empty IUCN status'}
+                    </span>
+                  </label>
+
+                  <button
+                    type="button"
+                    disabled={targetSpeciesList.length === 0}
+                    onClick={() => void handleStartFetch()}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-md shadow-emerald-200 transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:scale-100 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>
+                      {language === 'zh'
+                        ? `開始查詢 IUCN (${targetSpeciesList.length} 種)`
+                        : `Fetch IUCN Status (${targetSpeciesList.length})`}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {/* 模式 A：多選分類群 */}
+              {selectionMode === 'groups' ? (
+                <div className="flex-1 min-h-0 flex flex-col rounded-3xl bg-white/60 backdrop-blur-xl border border-white p-4 overflow-hidden">
+                  <div className="flex items-center justify-between mb-3 flex-shrink-0">
+                    <span className="text-xs font-black text-slate-600">
+                      {language === 'zh'
+                        ? `已選擇 ${selectedGroups.length} / ${groupStats.length} 個分類群（共 ${targetSpeciesList.length} 種待查詢）`
+                        : `Selected ${selectedGroups.length} / ${groupStats.length} groups (${targetSpeciesList.length} species)`}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedGroups(groupStats.map((g) => g.group))}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold transition-colors cursor-pointer"
+                      >
+                        {language === 'zh' ? '全選' : 'Select All'}
+                      </button>
+                      {selectedGroups.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedGroups([])}
+                          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-bold transition-colors cursor-pointer"
+                        >
+                          {language === 'zh' ? '清除全部' : 'Clear All'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex-1 overflow-y-auto custom-scrollbar grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 content-start pr-1">
+                    {groupStats.map((item) => {
+                      const isSelected = selectedGroups.includes(item.group);
+                      const effectiveCount = onlyEmptyIucn ? item.emptyCount : item.total;
+                      return (
+                        <button
+                          key={item.group}
+                          type="button"
+                          onClick={() => toggleGroup(item.group)}
+                          className={`text-left p-3.5 rounded-2xl border transition-all flex items-start justify-between gap-2 cursor-pointer ${
+                            isSelected
+                              ? 'bg-emerald-50/90 border-emerald-400 shadow-sm ring-1 ring-emerald-500/20'
+                              : 'bg-white/80 border-slate-200/80 hover:border-emerald-200 hover:bg-white'
+                          }`}
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="text-xs font-black text-slate-800 truncate">
+                              {getGroupDisplayName(item.group, item.table)}
+                            </div>
+                            <div className="flex items-center gap-2 text-[10px] font-semibold text-slate-500">
+                              <span className="inline-flex items-center gap-1">
+                                <Database className="w-3 h-3 text-emerald-500" />
+                                {language === 'zh'
+                                  ? `${effectiveCount} 種`
+                                  : `${effectiveCount} spp.`}
+                              </span>
+                              <span className="text-slate-300">·</span>
+                              <span className="text-amber-600">
+                                {language === 'zh'
+                                  ? `未設 ${item.emptyCount}`
+                                  : `${item.emptyCount} empty`}
+                              </span>
+                            </div>
+                          </div>
+                          <div
+                            className={`w-5 h-5 rounded-lg flex items-center justify-center shrink-0 border transition-colors ${
+                              isSelected
+                                ? 'bg-emerald-600 border-emerald-600 text-white'
+                                : 'bg-white border-slate-300 text-transparent'
+                            }`}
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                /* 模式 B：多選指定物種 */
+                <div className="flex-1 min-h-0 flex flex-col rounded-3xl bg-white/60 backdrop-blur-xl border border-white p-4 gap-3 overflow-hidden">
+                  <div className="flex flex-wrap items-center gap-2.5 flex-shrink-0">
+                    <div className="relative flex-1 min-w-[220px]">
+                      <div className="flex items-center bg-white border border-slate-200 focus-within:border-emerald-400 rounded-xl px-3 py-2">
+                        <Search className="w-4 h-4 text-slate-400 mr-2 shrink-0" />
+                        <input
+                          type="text"
+                          value={speciesSearch}
+                          onChange={(e) => setSpeciesSearch(e.target.value)}
+                          placeholder={
+                            language === 'zh'
+                              ? '搜尋學名、中英文俗名或 Taxa ID...'
+                              : 'Search scientific name, common name, or Taxa ID...'
+                          }
+                          className="w-full bg-transparent border-none outline-none text-xs font-semibold text-slate-700 placeholder:text-slate-400"
+                        />
+                        {speciesSearch && (
+                          <button
+                            type="button"
+                            onClick={() => setSpeciesSearch('')}
+                            className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <select
+                      value={speciesGroupFilter}
+                      onChange={(e) => setSpeciesGroupFilter(e.target.value)}
+                      className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 outline-none focus:border-emerald-400 cursor-pointer"
+                    >
+                      <option value="ALL">
+                        {language === 'zh' ? '全部分類群' : 'All Taxa Groups'}
+                      </option>
+                      {groupStats.map((g) => (
+                        <option key={g.group} value={g.group}>
+                          {getGroupDisplayName(g.group, g.table)} ({g.total})
+                        </option>
+                      ))}
+                    </select>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = new Set(selectedSpeciesKeys);
+                        filteredSpeciesPool.slice(0, 200).forEach((sp) => {
+                          next.add(`${sp.table}:${sp.taxa_id}`);
+                        });
+                        setSelectedSpeciesKeys(next);
+                      }}
+                      className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold transition-colors cursor-pointer"
+                    >
+                      {language === 'zh' ? '全選目前顯示' : 'Select Visible'}
+                    </button>
+
+                    {selectedSpeciesKeys.size > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSpeciesKeys(new Set())}
+                        className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-[11px] font-bold transition-colors cursor-pointer"
+                      >
+                        {language === 'zh'
+                          ? `清除已選 (${selectedSpeciesKeys.size})`
+                          : `Clear (${selectedSpeciesKeys.size})`}
+                      </button>
+                    )}
+                  </div>
+
+                  {/* 物種選擇清單 */}
+                  <div className="flex-1 min-h-0 overflow-auto rounded-2xl border border-slate-200/70 bg-white custom-scrollbar">
+                    <table className="w-full text-left border-collapse">
+                      <thead className="sticky top-0 bg-slate-50 border-b border-slate-100 z-10">
+                        <tr>
+                          <th className="w-10 px-3 py-2.5 text-[10px] font-black text-slate-400 uppercase" />
+                          <th className="px-3 py-2.5 text-[10px] font-black text-slate-400 uppercase">
+                            Taxa ID
+                          </th>
+                          <th className="px-3 py-2.5 text-[10px] font-black text-slate-400 uppercase">
+                            {language === 'zh' ? '分類群' : 'Group'}
+                          </th>
+                          <th className="px-3 py-2.5 text-[10px] font-black text-slate-400 uppercase">
+                            {language === 'zh' ? '學名' : 'Scientific Name'}
+                          </th>
+                          <th className="px-3 py-2.5 text-[10px] font-black text-slate-400 uppercase">
+                            {language === 'zh' ? '俗名' : 'Common Name'}
+                          </th>
+                          <th className="px-3 py-2.5 text-[10px] font-black text-slate-400 uppercase">
+                            {language === 'zh' ? '目前 IUCN' : 'Current IUCN'}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredSpeciesPool.slice(0, 200).map((sp) => {
+                          const key = `${sp.table}:${sp.taxa_id}`;
+                          const isSelected = selectedSpeciesKeys.has(key);
+                          return (
+                            <tr
+                              key={key}
+                              onClick={() => toggleSpeciesKey(key)}
+                              className={`border-b border-slate-50 transition-colors cursor-pointer ${
+                                isSelected ? 'bg-emerald-50/70' : 'hover:bg-slate-50'
+                              }`}
+                            >
+                              <td className="px-3 py-2 text-center">
+                                <div
+                                  className={`w-4 h-4 rounded flex items-center justify-center border mx-auto ${
+                                    isSelected
+                                      ? 'bg-emerald-600 border-emerald-600 text-white'
+                                      : 'bg-white border-slate-300 text-transparent'
+                                  }`}
+                                >
+                                  <Check className="w-3 h-3" />
+                                </div>
+                              </td>
+                              <td className="px-3 py-2 text-[11px] font-mono font-bold text-slate-500">
+                                {sp.taxa_id}
+                              </td>
+                              <td className="px-3 py-2 text-[11px] font-bold text-slate-600">
+                                {sp.taxa_group}
+                              </td>
+                              <td className="px-3 py-2 text-xs font-black italic text-emerald-700">
+                                {sp.scientific_name}
+                              </td>
+                              <td className="px-3 py-2 text-xs font-semibold text-slate-700">
+                                {[sp.common_name_chi, sp.common_name_eng].filter(Boolean).join(' / ') || '—'}
+                              </td>
+                              <td className="px-3 py-2">
+                                <IucnBadge code={sp.iucn} language={language} />
+                              </td>
+                            </tr>
+                          );
+                        })}
+                        {filteredSpeciesPool.length === 0 && (
+                          <tr>
+                            <td
+                              colSpan={6}
+                              className="py-10 text-center text-xs font-bold text-slate-400"
+                            >
+                              {language === 'zh' ? '找不到符合條件的物種' : 'No matching species found'}
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                    {filteredSpeciesPool.length > 200 && (
+                      <div className="px-4 py-2 text-[11px] font-semibold text-slate-400 bg-slate-50 border-t border-slate-100 text-center">
+                        {language === 'zh'
+                          ? `僅顯示前 200 筆（共 ${filteredSpeciesPool.length} 筆），請輸入關鍵字進一步篩選`
+                          : `Showing first 200 of ${filteredSpeciesPool.length} species. Refine your search to see others.`}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </motion.div>
+          )}
+
+          {/* 階段 2 & 3：查詢進度 + Summary + 前後對比表 */}
+          {(isFetching || hasCompletedFetch) && (
+            <motion.div
+              key="results-phase"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              className="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden"
+            >
+              {/* 進度列（查詢中或寫入中） */}
+              {(isFetching || isUpdatingDb) && (
+                <div className="px-4 py-3 rounded-2xl bg-white border border-emerald-200 shadow-sm flex flex-col gap-2 flex-shrink-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-black text-emerald-800">
+                      <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
+                      <span>
+                        {isFetching
+                          ? cooldownSeconds > 0
+                            ? language === 'zh'
+                              ? `IUCN API 限流冷卻中，將於 ${cooldownSeconds} 秒後自動繼續... (${fetchProgress.completed} / ${fetchProgress.total})`
+                              : `IUCN API rate limit cooldown, resuming in ${cooldownSeconds}s... (${fetchProgress.completed} / ${fetchProgress.total})`
+                            : language === 'zh'
+                              ? `正在查詢 IUCN Red List... (${fetchProgress.completed} / ${fetchProgress.total})`
+                              : `Fetching IUCN Red List... (${fetchProgress.completed} / ${fetchProgress.total})`
+                          : language === 'zh'
+                            ? `正在寫入 Supabase... (${updateProgress.completed} / ${updateProgress.total})`
+                            : `Updating Supabase... (${updateProgress.completed} / ${updateProgress.total})`}
+                      </span>
+                    </div>
+                    {isFetching && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          cancelFetchRef.current = true;
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[11px] font-bold transition-colors cursor-pointer"
+                      >
+                        <StopCircle className="w-3.5 h-3.5" />
+                        <span>{language === 'zh' ? '停止查詢' : 'Stop'}</span>
+                      </button>
+                    )}
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-500 transition-all duration-300 rounded-full"
+                      style={{
+                        width: `${
+                          isFetching
+                            ? fetchProgress.total > 0
+                              ? Math.round((fetchProgress.completed / fetchProgress.total) * 100)
+                              : 0
+                            : updateProgress.total > 0
+                              ? Math.round((updateProgress.completed / updateProgress.total) * 100)
+                              : 0
+                        }%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* 錯誤訊息 */}
+              {fetchError && (
+                <div className="px-4 py-2.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-2 flex-shrink-0">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{fetchError}</span>
+                </div>
+              )}
+
+              {/* 更新結果通知 */}
+              {updateSummary && (
+                <div
+                  className={`px-4 py-3 rounded-2xl border text-xs font-bold flex flex-col gap-1 flex-shrink-0 ${
+                    updateSummary.failed === 0
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-amber-50 border-amber-200 text-amber-900'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>
+                      {language === 'zh'
+                        ? `資料庫更新完成：成功 ${updateSummary.succeeded} 筆${updateSummary.failed > 0 ? `，失敗 ${updateSummary.failed} 筆` : ''}。`
+                        : `Supabase update complete: ${updateSummary.succeeded} updated${updateSummary.failed > 0 ? `, ${updateSummary.failed} failed` : ''}.`}
+                    </span>
+                  </div>
+                  {updateSummary.errors.length > 0 && (
+                    <div className="pl-6 text-[11px] font-mono text-rose-700 max-h-20 overflow-y-auto">
+                      {updateSummary.errors.map((e, idx) => (
+                        <div key={idx}>{e}</div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Summary 摘要卡片 */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 flex-shrink-0">
+                <div className="px-3.5 py-2.5 rounded-2xl bg-white/80 border border-slate-200/80">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                    {language === 'zh' ? '總查詢數' : 'Total Checked'}
+                  </div>
+                  <div className="text-lg font-black text-slate-800 mt-0.5">{summaryStats.total}</div>
+                </div>
+                <div className="px-3.5 py-2.5 rounded-2xl bg-emerald-50/90 border border-emerald-200">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-emerald-600">
+                    {language === 'zh' ? '有變更 (待更新)' : 'Changed'}
+                  </div>
+                  <div className="flex items-baseline gap-1.5 mt-0.5">
+                    <span className="text-lg font-black text-emerald-700">{summaryStats.changed}</span>
+                    {summaryStats.changed > 0 && (
+                      <span className="text-[10px] font-bold text-emerald-600/80">
+                        ({language === 'zh' ? `補齊 ${summaryStats.newlyFilled} / 修訂 ${summaryStats.statusRevised}` : `${summaryStats.newlyFilled} new / ${summaryStats.statusRevised} revised`})
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="px-3.5 py-2.5 rounded-2xl bg-white/80 border border-slate-200/80">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                    {language === 'zh' ? '無變化' : 'Unchanged'}
+                  </div>
+                  <div className="text-lg font-black text-slate-600 mt-0.5">{summaryStats.unchanged}</div>
+                </div>
+                <div className="px-3.5 py-2.5 rounded-2xl bg-amber-50/60 border border-amber-200/70">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-amber-600">
+                    {language === 'zh' ? 'IUCN 查無資料' : 'Not Found'}
+                  </div>
+                  <div className="text-lg font-black text-amber-700 mt-0.5">{summaryStats.notFound}</div>
+                </div>
+                <div className="px-3.5 py-2.5 rounded-2xl bg-rose-50/60 border border-rose-200/70">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-rose-500">
+                    {language === 'zh' ? '查詢錯誤' : 'Errors'}
+                  </div>
+                  <div className="text-lg font-black text-rose-600 mt-0.5">{summaryStats.errors}</div>
+                </div>
+              </div>
+
+              {/* 對比表格工具列 + 確認更新按鈕 */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5 flex-shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { id: 'changed', labelZh: `有變更 (${summaryStats.changed})`, labelEn: `Changed (${summaryStats.changed})` },
+                      { id: 'all', labelZh: `全部 (${summaryStats.total})`, labelEn: `All (${summaryStats.total})` },
+                      { id: 'unchanged', labelZh: `無變化 (${summaryStats.unchanged})`, labelEn: `Unchanged (${summaryStats.unchanged})` },
+                      { id: 'not_found', labelZh: `查無資料 (${summaryStats.notFound})`, labelEn: `Not Found (${summaryStats.notFound})` },
+                      { id: 'error', labelZh: `錯誤 (${summaryStats.errors})`, labelEn: `Errors (${summaryStats.errors})` },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setResultFilter(tab.id)}
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-black transition-all cursor-pointer ${
+                        resultFilter === tab.id
+                          ? 'bg-slate-800 text-white shadow-sm'
+                          : 'bg-white/70 text-slate-500 hover:bg-white border border-slate-200/70'
+                      }`}
+                    >
+                      {language === 'zh' ? tab.labelZh : tab.labelEn}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <div className="flex items-center bg-white border border-slate-200 rounded-xl px-2.5 py-1.5">
+                    <Search className="w-3.5 h-3.5 text-slate-400 mr-1.5" />
+                    <input
+                      type="text"
+                      value={resultSearch}
+                      onChange={(e) => setResultSearch(e.target.value)}
+                      placeholder={language === 'zh' ? '過濾結果...' : 'Filter results...'}
+                      className="w-36 sm:w-44 bg-transparent border-none outline-none text-xs font-semibold text-slate-700 placeholder:text-slate-400"
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={isFetching || isUpdatingDb || selectedUpdateKeys.size === 0}
+                    onClick={() => setShowConfirmModal(true)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-md shadow-emerald-200 transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:scale-100 cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>
+                      {language === 'zh'
+                        ? `確認並更新至 Supabase (${selectedUpdateKeys.size} 筆)`
+                        : `Confirm & Update Supabase (${selectedUpdateKeys.size})`}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {/* 前後對比 Table */}
+              <div className="flex-1 min-h-0 overflow-auto rounded-2xl border border-white bg-white/80 backdrop-blur-xl shadow-sm custom-scrollbar">
+                <table className="w-full text-left border-collapse">
+                  <thead className="sticky top-0 bg-slate-50 border-b border-slate-100 z-10">
+                    <tr>
+                      <th className="w-10 px-3 py-3 text-center">
+                        {changedRows.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={toggleSelectAllChanged}
+                            title={language === 'zh' ? '全選 / 取消全選所有變更' : 'Toggle select all changed'}
+                            className={`w-4 h-4 rounded flex items-center justify-center border mx-auto cursor-pointer ${
+                              allChangedSelected
+                                ? 'bg-emerald-600 border-emerald-600 text-white'
+                                : 'bg-white border-slate-300 text-transparent'
+                            }`}
+                          >
+                            <Check className="w-3 h-3" />
+                          </button>
+                        )}
+                      </th>
+                      <th className="px-3 py-3 text-[10px] font-black text-slate-400 uppercase">
+                        Taxa ID / Group
+                      </th>
+                      <th className="px-3 py-3 text-[10px] font-black text-slate-400 uppercase">
+                        {language === 'zh' ? '物種學名 / 俗名' : 'Species'}
+                      </th>
+                      <th className="px-3 py-3 text-[10px] font-black text-slate-400 uppercase">
+                        {language === 'zh' ? '更新前 (Before)' : 'Before'}
+                      </th>
+                      <th className="w-8 px-1 py-3" />
+                      <th className="px-3 py-3 text-[10px] font-black text-slate-400 uppercase">
+                        {language === 'zh' ? '更新後 (After)' : 'After'}
+                      </th>
+                      <th className="px-3 py-3 text-[10px] font-black text-slate-400 uppercase">
+                        {language === 'zh' ? '狀態' : 'Status'}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleResults.map((row) => {
+                      const isChanged = row.status === 'changed';
+                      const isChecked = isChanged && selectedUpdateKeys.has(row.key);
+                      return (
+                        <tr
+                          key={row.key}
+                          onClick={() => isChanged && toggleUpdateKey(row.key)}
+                          className={`border-b border-slate-100/80 transition-colors ${
+                            isChanged
+                              ? isChecked
+                                ? 'bg-emerald-50/40 hover:bg-emerald-50/70 cursor-pointer'
+                                : 'hover:bg-slate-50 cursor-pointer'
+                              : 'hover:bg-slate-50/60'
+                          }`}
+                        >
+                          <td className="px-3 py-2.5 text-center">
+                            {isChanged ? (
+                              <div
+                                className={`w-4 h-4 rounded flex items-center justify-center border mx-auto ${
+                                  isChecked
+                                    ? 'bg-emerald-600 border-emerald-600 text-white'
+                                    : 'bg-white border-slate-300 text-transparent'
+                                }`}
+                              >
+                                <Check className="w-3 h-3" />
+                              </div>
+                            ) : (
+                              <span className="text-slate-200">—</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <div className="text-[11px] font-mono font-bold text-slate-600">
+                              {row.taxa_id}
+                            </div>
+                            <div className="text-[10px] font-semibold text-slate-400">
+                              {row.taxa_group}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <div className="text-xs font-black italic text-emerald-700">
+                              {row.scientific_name}
+                            </div>
+                            <div className="text-[11px] font-semibold text-slate-500">
+                              {[row.common_name_chi, row.common_name_eng].filter(Boolean).join(' / ') || '—'}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <IucnBadge code={row.old_iucn} language={language} />
+                          </td>
+                          <td className="px-1 py-2.5 text-center">
+                            <ArrowRight
+                              className={`w-3.5 h-3.5 mx-auto ${
+                                isChanged ? 'text-emerald-600' : 'text-slate-300'
+                              }`}
+                            />
+                          </td>
+                          <td className="px-3 py-2.5">
+                            {row.new_iucn ? (
+                              <div className="flex flex-col items-start gap-0.5">
+                                <IucnBadge code={row.new_iucn} language={language} />
+                                {row.assessment_year && (
+                                  <span className="text-[9px] font-mono text-slate-400">
+                                    ({row.assessment_year})
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-[11px] font-semibold text-slate-400">
+                                {row.status === 'error'
+                                  ? row.error || 'Error'
+                                  : language === 'zh'
+                                    ? '無評估紀錄（保留原值）'
+                                    : 'No assessment (keep existing)'}
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5">
+                            {row.status === 'changed' ? (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                {!row.old_iucn.trim()
+                                  ? language === 'zh'
+                                    ? '新增評級'
+                                    : 'New'
+                                  : language === 'zh'
+                                    ? '評級變更'
+                                    : 'Changed'}
+                              </span>
+                            ) : row.status === 'unchanged' ? (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-500">
+                                {language === 'zh' ? '無變化' : 'Unchanged'}
+                              </span>
+                            ) : row.status === 'not_found' ? (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                {language === 'zh' ? '查無資料' : 'Not Found'}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                {language === 'zh' ? '錯誤' : 'Error'}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {visibleResults.length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={7}
+                          className="py-12 text-center text-xs font-bold text-slate-400"
+                        >
+                          {language === 'zh' ? '此分類下無資料' : 'No records in this view'}
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* 確認寫入 Supabase Modal */}
+      <AlertModal
+        isOpen={showConfirmModal}
+        onClose={() => setShowConfirmModal(false)}
+        onConfirm={() => void handleConfirmUpdateSupabase()}
+        title={language === 'zh' ? '確認批次更新 IUCN 狀態' : 'Confirm Batch IUCN Update'}
+        description={
+          language === 'zh'
+            ? `確定要將已勾選的 ${selectedUpdateKeys.size} 筆物種的 IUCN 狀態一次更新至 Supabase 資料庫嗎？`
+            : `Are you sure you want to update the IUCN status of ${selectedUpdateKeys.size} selected species in Supabase?`
+        }
+        confirmLabel={language === 'zh' ? '確認更新' : 'Confirm Update'}
+        cancelLabel={language === 'zh' ? '取消' : 'Cancel'}
+        type="warning"
+      />
+    </div>
+  );
+}

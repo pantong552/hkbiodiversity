@@ -15,7 +15,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   BookOpen,
-  Plus
+  Plus,
+  ShieldAlert
 } from 'lucide-react';
 import Link from 'next/link';
 import UsersManager from '@/components/admin/UsersManager';
@@ -24,6 +25,7 @@ import SpeciesManager from '@/components/admin/SpeciesManager';
 import PlantSpeciesManager from '@/components/admin/PlantSpeciesManager';
 import FungiSpeciesManager from '@/components/admin/FungiSpeciesManager';
 import AddSpeciesManager from '@/components/admin/AddSpeciesManager';
+import IucnUpdateManager from '@/components/admin/IucnUpdateManager';
 import ReferenceManager from '@/components/admin/ReferenceManager';
 import DraftManager from '@/components/admin/DraftManager';
 import LanguageSwitcher from '@/components/admin/LanguageSwitcher';
@@ -31,7 +33,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import AlertModal from '@/components/ui/AlertModal';
 import { FileEdit } from 'lucide-react';
 
-type AdminTab = 'users' | 'drafts' | 'taxonomy-fauna' | 'taxonomy-flora' | 'taxonomy-fungi' | 'species-fauna' | 'species-flora' | 'species-fungi' | 'species-add' | 'references';
+type AdminTab = 'users' | 'drafts' | 'taxonomy-fauna' | 'taxonomy-flora' | 'taxonomy-fungi' | 'species-fauna' | 'species-flora' | 'species-fungi' | 'species-add' | 'species-iucn' | 'references';
 
 export default function MaintainPage() {
   const { profile, isLoading } = useAuth();
@@ -373,6 +375,24 @@ export default function MaintainPage() {
                       <Plus className="w-3.5 h-3.5 shrink-0" />
                       {t('admin.species_add')}
                     </button>
+                    <button 
+                      onClick={() => setActiveTab('species-iucn')}
+                      className={`relative text-left pl-6 pr-4 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all duration-300 flex items-center gap-1.5 ${
+                        activeTab === 'species-iucn' 
+                          ? 'text-amber-700 bg-gradient-to-r from-amber-50 to-transparent' 
+                          : 'text-amber-600/80 hover:text-amber-700 hover:bg-amber-50/40 hover:translate-x-1'
+                      }`}
+                    >
+                      {activeTab === 'species-iucn' && (
+                        <motion.div 
+                          layoutId="submenu-active-indicator-species"
+                          className="absolute left-[-1px] top-2 bottom-2 w-0.5 bg-amber-500 rounded-full"
+                          transition={{ type: "spring", stiffness: 300, damping: 30 }}
+                        />
+                      )}
+                      <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                      {t('admin.species_iucn')}
+                    </button>
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -412,16 +432,28 @@ export default function MaintainPage() {
                     : activeTab === 'species-flora' ? t('admin.species_flora') 
                     : activeTab === 'species-fungi' ? t('admin.species_fungi')
                     : activeTab === 'species-add' ? t('admin.species_add')
+                    : activeTab === 'species-iucn' ? t('admin.species_iucn')
                     : t('admin.taxa_manager')}
                 </h2>
                 {(activeTab === 'species-fauna' || activeTab === 'species-flora' || activeTab === 'species-fungi') && (
-                  <button
-                    onClick={() => setActiveTab('species-add')}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-md shadow-emerald-200 transition-all hover:scale-[1.02] active:scale-95 cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>{t('admin.species_add')}</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {(activeTab === 'species-fauna' || activeTab === 'species-fungi') && (
+                      <button
+                        onClick={() => setActiveTab('species-iucn')}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-700 text-xs font-black transition-all hover:scale-[1.02] active:scale-95 cursor-pointer"
+                      >
+                        <ShieldAlert className="w-4 h-4" />
+                        <span>{t('admin.species_iucn')}</span>
+                      </button>
+                    )}
+                    <button
+                      onClick={() => setActiveTab('species-add')}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-md shadow-emerald-200 transition-all hover:scale-[1.02] active:scale-95 cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>{t('admin.species_add')}</span>
+                    </button>
+                  </div>
                 )}
               </div>
               <div className="flex-1 min-h-0">
@@ -476,6 +508,8 @@ export default function MaintainPage() {
                   <AddSpeciesManager
                     onNavigateToManager={(category) => setActiveTab(`species-${category}`)}
                   />
+                ) : activeTab === 'species-iucn' ? (
+                  <IucnUpdateManager />
                 ) : (
                   <ReferenceManager />
                 )}
