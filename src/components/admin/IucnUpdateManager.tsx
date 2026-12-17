@@ -6,13 +6,14 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useTaxonomy } from '@/context/TaxonomyContext';
 import { getIUCNConfig } from '@/constants/statusStyles';
 import AlertModal from '@/components/ui/AlertModal';
+import CustomDropdown from '@/components/ui/CustomDropdown';
 import MultiSelectDropdown from '@/components/ui/MultiSelectDropdown';
 import {
-  ShieldAlert,
   Search,
   Loader2,
   Check,
   X,
+  ArrowLeft,
   ArrowRight,
   RefreshCw,
   CheckCircle2,
@@ -21,7 +22,6 @@ import {
   Layers,
   ListChecks,
   StopCircle,
-  RotateCcw,
   ChevronUp,
   ChevronDown,
   ArrowUpDown,
@@ -270,6 +270,17 @@ export default function IucnUpdateManager() {
       return group;
     },
     [language, getTaxonomyChi]
+  );
+
+  const speciesGroupDropdownOptions = useMemo(
+    () => [
+      { value: 'ALL', label: language === 'zh' ? '全部分類群' : 'All Taxa Groups' },
+      ...groupStats.map((g) => ({
+        value: g.group,
+        label: `${getGroupDisplayName(g.group, g.table)} (${g.total})`,
+      })),
+    ],
+    [groupStats, language, getGroupDisplayName]
   );
 
   // 指定物種模式的篩選結果（最多顯示前 200 筆避免 DOM 過重）
@@ -838,41 +849,6 @@ export default function IucnUpdateManager() {
 
   return (
     <div className="h-full flex flex-col gap-3 min-h-0">
-      {/* 頂部操作列 */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-white/70 backdrop-blur-xl border border-white rounded-2xl flex-shrink-0">
-        <div className="flex items-center gap-2.5">
-          <div className="p-2 rounded-xl bg-amber-50 text-amber-600 border border-amber-100">
-            <ShieldAlert className="w-4 h-4" />
-          </div>
-          <div>
-            <div className="text-xs font-black text-slate-800">
-              {language === 'zh'
-                ? 'IUCN Red List v4 自動批次同步'
-                : 'IUCN Red List v4 Auto Batch Sync'}
-            </div>
-            <div className="text-[10px] font-semibold text-slate-400">
-              {language === 'zh'
-                ? '支援動物 (species) 與真菌 (fungi_species)，查詢後檢視對比表並確認寫入'
-                : 'Supports Fauna (species) & Fungi (fungi_species). Review comparison table before updating Supabase.'}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {(hasCompletedFetch || isFetching) && (
-            <button
-              type="button"
-              disabled={isFetching || isUpdatingDb}
-              onClick={handleResetToSelection}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-xs font-bold transition-all disabled:opacity-50 cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>{language === 'zh' ? '重新選擇範圍' : 'Change Selection'}</span>
-            </button>
-          )}
-        </div>
-      </div>
-
       {/* 主內容區 */}
       <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
         <AnimatePresence mode="wait">
@@ -1053,20 +1029,15 @@ export default function IucnUpdateManager() {
                       </div>
                     </div>
 
-                    <select
+                    <CustomDropdown
                       value={speciesGroupFilter}
-                      onChange={(e) => setSpeciesGroupFilter(e.target.value)}
-                      className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 outline-none focus:border-emerald-400 cursor-pointer"
-                    >
-                      <option value="ALL">
-                        {language === 'zh' ? '全部分類群' : 'All Taxa Groups'}
-                      </option>
-                      {groupStats.map((g) => (
-                        <option key={g.group} value={g.group}>
-                          {getGroupDisplayName(g.group, g.table)} ({g.total})
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setSpeciesGroupFilter}
+                      options={speciesGroupDropdownOptions}
+                      size="sm"
+                      placeholder={language === 'zh' ? '全部分類群' : 'All Taxa Groups'}
+                      className="min-w-[190px]"
+                      ariaLabel={language === 'zh' ? '分類群篩選' : 'Filter by taxa group'}
+                    />
 
                     <button
                       type="button"
@@ -1331,6 +1302,15 @@ export default function IucnUpdateManager() {
               {/* 對比表格工具列 + 確認更新按鈕 */}
               <div className="flex flex-wrap items-center justify-between gap-2.5 flex-shrink-0">
                 <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={isFetching || isUpdatingDb}
+                    onClick={handleResetToSelection}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-[11px] font-black transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer mr-1"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>{language === 'zh' ? '返回' : 'Back'}</span>
+                  </button>
                   {(
                     [
                       { id: 'changed', labelZh: `有變更 (${summaryStats.changed})`, labelEn: `Changed (${summaryStats.changed})` },

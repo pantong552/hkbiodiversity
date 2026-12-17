@@ -322,8 +322,8 @@ export default function UsersManager({ onRequestConfirm }: UsersManagerProps) {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-1 rounded-2xl border border-white bg-white/50 p-1.5 shadow-sm" role="tablist" aria-label="Users manager sections">
+    <div className="h-full flex flex-col gap-4 min-h-0">
+      <div className="flex items-center gap-1 rounded-2xl border border-white bg-white/50 p-1.5 shadow-sm shrink-0" role="tablist" aria-label="Users manager sections">
         <button type="button" role="tab" aria-selected={managerTab === 'users'} onClick={() => setManagerTab('users')} className={`flex-1 rounded-xl px-4 py-2.5 text-xs font-black transition-colors cursor-pointer ${managerTab === 'users' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}>
           {language === 'zh' ? '所有使用者' : 'All Users'}
         </button>
@@ -333,18 +333,20 @@ export default function UsersManager({ onRequestConfirm }: UsersManagerProps) {
       </div>
 
       {managerTab === 'applications' ? (
-        <CuratorApplicationsManager
-          onRequestConfirm={onRequestConfirm}
-          onApplicationReviewed={(updatedProfile) => {
-            setProfiles((current) => current.map((profile) => (
-              profile.id === updatedProfile.id ? { ...profile, ...updatedProfile } : profile
-            )));
-          }}
-        />
+        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar pr-1">
+          <CuratorApplicationsManager
+            onRequestConfirm={onRequestConfirm}
+            onApplicationReviewed={(updatedProfile) => {
+              setProfiles((current) => current.map((profile) => (
+                profile.id === updatedProfile.id ? { ...profile, ...updatedProfile } : profile
+              )));
+            }}
+          />
+        </div>
       ) : (
       <>
       {/* Search Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 shrink-0">
         <div className="relative group w-full max-w-md">
           <div className="absolute inset-0 bg-emerald-500/5 blur-xl rounded-2xl transition-all group-focus-within:bg-emerald-500/10" />
           <div className="relative flex items-center bg-white/60 backdrop-blur-xl border border-white/80 rounded-2xl px-4 py-2 transition-all focus-within:border-emerald-400">
@@ -387,9 +389,9 @@ export default function UsersManager({ onRequestConfirm }: UsersManagerProps) {
       ) : (
         <>
           {/* Desktop Table View with Sorting & Filtering Headers */}
-          <div className="hidden lg:block overflow-visible rounded-[1.5rem] border border-white bg-white/30 backdrop-blur-xl shadow-sm">
+          <div className="hidden lg:block flex-1 min-h-0 overflow-auto custom-scrollbar rounded-[1.5rem] border border-white bg-white/30 backdrop-blur-xl shadow-sm">
             <table className="w-full text-left border-collapse">
-              <thead>
+              <thead className="sticky top-0 z-10 bg-slate-50">
                 <tr className="bg-slate-50 border-b border-slate-100">
                   <th 
                     className="px-4 py-2.5 text-[9px] font-black text-slate-400 uppercase tracking-widest cursor-pointer group"
@@ -497,7 +499,7 @@ export default function UsersManager({ onRequestConfirm }: UsersManagerProps) {
                 </tr>
               </thead>
               <tbody className="bg-white/20">
-                {filteredAndSortedProfiles.map((profile) => (
+                {filteredAndSortedProfiles.map((profile, idx) => (
                   <tr 
                     key={profile.id} 
                     className={`hover:bg-emerald-50/60 hover:shadow-lg hover:shadow-slate-200/40 transition-all duration-300 group cursor-pointer ${profile.status === 'blocked' ? 'opacity-50 grayscale' : ''}`}
@@ -522,6 +524,7 @@ export default function UsersManager({ onRequestConfirm }: UsersManagerProps) {
                         currentRole={profile.role}
                         onRoleChange={(newRole) => handleRoleChange(profile.id, newRole)}
                         disabled={actionLoading === profile.id}
+                        openUpward={filteredAndSortedProfiles.length > 2 && idx >= filteredAndSortedProfiles.length - 2}
                       />
                     </td>
                     <td className="px-4 py-2 text-center border-b border-white/10 scale-105">{getStatusBadge(profile.status)}</td>
@@ -537,7 +540,7 @@ export default function UsersManager({ onRequestConfirm }: UsersManagerProps) {
           </div>
 
           {/* Optimized Mobile Accordion View - Tight Version */}
-          <div className="lg:hidden space-y-2.5">
+          <div className="lg:hidden flex-1 min-h-0 overflow-y-auto custom-scrollbar space-y-2.5 pr-1">
             {filteredAndSortedProfiles.map((profile) => (
               <motion.div 
                 key={profile.id}
