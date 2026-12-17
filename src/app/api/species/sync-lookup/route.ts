@@ -1,5 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
+import {
+  acquireIucnToken,
+  getIucnApiTokens,
+  recordIucnRateLimitHit,
+  recordIucnRequestSuccess,
+  waitForIucnRequestSlot,
+} from '@/utils/iucnTokens';
 
 const INAT_BASE_URL = 'https://api.inaturalist.org/v2';
 const COL_BASE_URL = 'https://api.checklistbank.org';
@@ -489,8 +496,8 @@ async function fetchIucnStatus(scientificName: string): Promise<{
   year: number | null;
   remark: string;
 }> {
-  const token = process.env.IUCN_API_TOKEN;
-  if (!token) {
+  const tokens = getIucnApiTokens();
+  if (tokens.length === 0) {
     return { code: '', label: '', year: null, remark: 'Skipped: IUCN_API_TOKEN not configured' };
   }
 
@@ -510,15 +517,56 @@ async function fetchIucnStatus(scientificName: string): Promise<{
     params.set('infra_name', parts[2]);
   }
 
-  const { status, data } = await fetchJsonWithRetry(
-    `https://api.iucnredlist.org/api/v4/taxa/scientific_name?${params.toString()}`,
-    {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/json',
-      },
+  const url = `https://api.iucnredlist.org/api/v4/taxa/scientific_name?${params.toString()}`;
+  let status = 0;
+  let data: unknown = null;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const acquired = acquireIucnToken();
+    const activeToken = acquired.token || tokens[attempt % tokens.length];
+    await waitForIucnRequestSlot();
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
+    try {
+      const res = await fetch(url, {
+        headers: {
+          Authorization: `Bearer ${activeToken}`,
+          Accept: 'application/json',
+        },
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+      clearTimeout(timeoutId);
+      status = res.status;
+
+      if (res.status === 404) {
+        recordIucnRequestSuccess();
+        data = null;
+        break;
+      }
+
+      if (res.status === 429) {
+        const retryHeader = res.headers.get('retry-after');
+        const parsedRetry = retryHeader ? parseInt(retryHeader, 10) : NaN;
+        const waitSeconds = Number.isFinite(parsedRetry) && parsedRetry > 0 ? parsedRetry : 15;
+        recordIucnRateLimitHit(waitSeconds);
+        throw new Error(`HTTP 429 Rate Limited (Retry-After: ${waitSeconds}s)`);
+      }
+
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status} ${res.statusText}`);
+      }
+
+      recordIucnRequestSuccess();
+      data = await res.json();
+      break;
+    } catch (err) {
+      clearTimeout(timeoutId);
+      if (attempt >= 1) {
+        throw err;
+      }
     }
-  );
+  }
 
   if (status === 404 || !data) {
     return { code: '', label: '', year: null, remark: '' };

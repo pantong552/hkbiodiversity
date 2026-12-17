@@ -64,7 +64,7 @@ type ResultSortKey = 'taxa_id' | 'species' | 'before' | 'after' | 'status';
 type ResultSortOrder = 'asc' | 'desc';
 type DetailStatusKey = 'new' | 'revised' | 'year_updated' | 'unchanged' | 'not_found' | 'error';
 
-const FETCH_BATCH_SIZE = 25;
+const FETCH_BATCH_SIZE = 15;
 const UPDATE_CONCURRENCY = 10;
 
 const IUCN_SORT_RANK: Record<string, number> = {
@@ -97,6 +97,14 @@ function getRowDetailStatus(row: ComparisonRow): DetailStatusKey {
     return 'revised';
   }
   return row.status;
+}
+
+function isRowClearableNotFound(row: ComparisonRow): boolean {
+  return row.status === 'not_found' && (Boolean(row.old_iucn.trim()) || row.old_iucn_year !== null);
+}
+
+function isRowSelectableForUpdate(row: ComparisonRow): boolean {
+  return row.status === 'changed' || isRowClearableNotFound(row);
 }
 
 function IucnBadge({ code, language }: { code: string; language: 'zh' | 'en' }) {
@@ -657,11 +665,13 @@ export default function IucnUpdateManager() {
     }
   };
 
-  // 一次過寫入已勾選的變更至 Supabase
+  // 一次過寫入已勾選的變更至 Supabase（支援新評級／年份更新，及無評估紀錄之清除）
   const handleConfirmUpdateSupabase = async () => {
     setShowConfirmModal(false);
     const itemsToUpdate = results.filter(
-      (row) => row.status === 'changed' && selectedUpdateKeys.has(row.key) && row.new_iucn
+      (row) =>
+        selectedUpdateKeys.has(row.key) &&
+        ((row.status === 'changed' && Boolean(row.new_iucn)) || isRowClearableNotFound(row))
     );
     if (itemsToUpdate.length === 0) return;
 
@@ -672,7 +682,7 @@ export default function IucnUpdateManager() {
     let succeeded = 0;
     let failed = 0;
     const errors: string[] = [];
-    const updatedMap = new Map<string, { iucn: string; iucn_year: number | null }>();
+    const updatedMap = new Map<string, { iucn: string; iucn_year: number | null; cleared: boolean }>();
 
     let cursor = 0;
     const workers = Array.from(
@@ -680,13 +690,14 @@ export default function IucnUpdateManager() {
       async () => {
         while (cursor < itemsToUpdate.length) {
           const item = itemsToUpdate[cursor++];
+          const shouldClear = isRowClearableNotFound(item);
           try {
-            const updatePayload: { iucn: string; iucn_year?: number | null } = {
-              iucn: item.new_iucn,
-            };
-            if (item.assessment_year !== null) {
-              updatePayload.iucn_year = item.assessment_year;
-            }
+            const updatePayload: { iucn: string | null; iucn_year?: number | null } = shouldClear
+              ? { iucn: null, iucn_year: null }
+              : {
+                  iucn: item.new_iucn,
+                  ...(item.assessment_year !== null ? { iucn_year: item.assessment_year } : {}),
+                };
 
             const { error } = await supabase
               .from(item.table)
@@ -699,8 +710,13 @@ export default function IucnUpdateManager() {
             } else {
               succeeded += 1;
               updatedMap.set(item.key, {
-                iucn: item.new_iucn,
-                iucn_year: item.assessment_year !== null ? item.assessment_year : item.old_iucn_year,
+                iucn: shouldClear ? '' : item.new_iucn,
+                iucn_year: shouldClear
+                  ? null
+                  : item.assessment_year !== null
+                    ? item.assessment_year
+                    : item.old_iucn_year,
+                cleared: shouldClear,
               });
             }
           } catch (err) {
@@ -732,7 +748,7 @@ export default function IucnUpdateManager() {
             ...row,
             old_iucn: next.iucn,
             old_iucn_year: next.iucn_year,
-            status: 'unchanged',
+            status: next.cleared ? 'not_found' : 'unchanged',
           };
         })
       );
@@ -771,20 +787,27 @@ export default function IucnUpdateManager() {
     });
   };
 
-  const visibleChangedRows = useMemo(
-    () => visibleResults.filter((r) => r.status === 'changed'),
+  const visibleSelectableRows = useMemo(
+    () => visibleResults.filter(isRowSelectableForUpdate),
     [visibleResults]
   );
-  const allVisibleChangedSelected =
-    visibleChangedRows.length > 0 && visibleChangedRows.every((r) => selectedUpdateKeys.has(r.key));
+  const allVisibleSelectableSelected =
+    visibleSelectableRows.length > 0 &&
+    visibleSelectableRows.every((r) => selectedUpdateKeys.has(r.key));
 
-  const toggleSelectAllChanged = () => {
+  const selectedClearCount = useMemo(
+    () =>
+      results.filter((r) => selectedUpdateKeys.has(r.key) && isRowClearableNotFound(r)).length,
+    [results, selectedUpdateKeys]
+  );
+
+  const toggleSelectAllVisible = () => {
     setSelectedUpdateKeys((prev) => {
       const next = new Set(prev);
-      if (allVisibleChangedSelected) {
-        visibleChangedRows.forEach((r) => next.delete(r.key));
+      if (allVisibleSelectableSelected) {
+        visibleSelectableRows.forEach((r) => next.delete(r.key));
       } else {
-        visibleChangedRows.forEach((r) => next.add(r.key));
+        visibleSelectableRows.forEach((r) => next.add(r.key));
       }
       return next;
     });
@@ -1378,13 +1401,13 @@ export default function IucnUpdateManager() {
                     {/* Column Header Labels & Sorting */}
                     <tr className="bg-slate-50 border-b border-slate-100">
                       <th className="w-10 px-3 py-2.5 text-center">
-                        {visibleChangedRows.length > 0 && (
+                        {visibleSelectableRows.length > 0 && (
                           <button
                             type="button"
-                            onClick={toggleSelectAllChanged}
-                            title={language === 'zh' ? '全選 / 取消全選目前顯示的變更' : 'Toggle select all visible changed'}
+                            onClick={toggleSelectAllVisible}
+                            title={language === 'zh' ? '全選 / 取消全選目前顯示的可更新項目' : 'Toggle select all visible updatable rows'}
                             className={`w-4 h-4 rounded flex items-center justify-center border mx-auto cursor-pointer ${
-                              allVisibleChangedSelected
+                              allVisibleSelectableSelected
                                 ? 'bg-emerald-600 border-emerald-600 text-white'
                                 : 'bg-white border-slate-300 text-transparent'
                             }`}
@@ -1528,25 +1551,31 @@ export default function IucnUpdateManager() {
                   <tbody>
                     {visibleResults.map((row) => {
                       const isChanged = row.status === 'changed';
-                      const isChecked = isChanged && selectedUpdateKeys.has(row.key);
+                      const isClearable = isRowClearableNotFound(row);
+                      const isSelectable = isChanged || isClearable;
+                      const isChecked = isSelectable && selectedUpdateKeys.has(row.key);
                       return (
                         <tr
                           key={row.key}
-                          onClick={() => isChanged && toggleUpdateKey(row.key)}
+                          onClick={() => isSelectable && toggleUpdateKey(row.key)}
                           className={`border-b border-slate-100/80 transition-colors ${
-                            isChanged
+                            isSelectable
                               ? isChecked
-                                ? 'bg-emerald-50/40 hover:bg-emerald-50/70 cursor-pointer'
+                                ? isClearable
+                                  ? 'bg-amber-50/50 hover:bg-amber-50/80 cursor-pointer'
+                                  : 'bg-emerald-50/40 hover:bg-emerald-50/70 cursor-pointer'
                                 : 'hover:bg-slate-50 cursor-pointer'
                               : 'hover:bg-slate-50/60'
                           }`}
                         >
                           <td className="px-3 py-2.5 text-center">
-                            {isChanged ? (
+                            {isSelectable ? (
                               <div
                                 className={`w-4 h-4 rounded flex items-center justify-center border mx-auto ${
                                   isChecked
-                                    ? 'bg-emerald-600 border-emerald-600 text-white'
+                                    ? isClearable
+                                      ? 'bg-amber-600 border-amber-600 text-white'
+                                      : 'bg-emerald-600 border-emerald-600 text-white'
                                     : 'bg-white border-slate-300 text-transparent'
                                 }`}
                               >
@@ -1585,7 +1614,11 @@ export default function IucnUpdateManager() {
                           <td className="px-1 py-2.5 text-center">
                             <ArrowRight
                               className={`w-3.5 h-3.5 mx-auto ${
-                                isChanged ? 'text-emerald-600' : 'text-slate-300'
+                                isChanged
+                                  ? 'text-emerald-600'
+                                  : isClearable && isChecked
+                                    ? 'text-amber-500'
+                                    : 'text-slate-300'
                               }`}
                             />
                           </td>
@@ -1599,13 +1632,21 @@ export default function IucnUpdateManager() {
                                   </span>
                                 )}
                               </div>
+                            ) : isClearable && isChecked ? (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-200">
+                                {language === 'zh' ? '將清除為空值' : 'Will clear to empty'}
+                              </span>
                             ) : (
                               <span className="text-[11px] font-semibold text-slate-400">
                                 {row.status === 'error'
                                   ? row.error || 'Error'
-                                  : language === 'zh'
-                                    ? '無評估紀錄（保留原值）'
-                                    : 'No assessment (keep existing)'}
+                                  : isClearable
+                                    ? language === 'zh'
+                                      ? '無評估紀錄（可勾選清除）'
+                                      : 'No assessment (select to clear)'
+                                    : language === 'zh'
+                                      ? '無評估紀錄'
+                                      : 'No assessment'}
                               </span>
                             )}
                           </td>
@@ -1667,8 +1708,8 @@ export default function IucnUpdateManager() {
         title={language === 'zh' ? '確認批次更新 IUCN 狀態' : 'Confirm Batch IUCN Update'}
         description={
           language === 'zh'
-            ? `確定要將已勾選的 ${selectedUpdateKeys.size} 筆物種的 IUCN 狀態與評估年份一次更新至 Supabase 資料庫嗎？`
-            : `Are you sure you want to update the IUCN status and assessment year of ${selectedUpdateKeys.size} selected species in Supabase?`
+            ? `確定要將已勾選的 ${selectedUpdateKeys.size} 筆物種的 IUCN 狀態與評估年份一次更新至 Supabase 資料庫嗎？${selectedClearCount > 0 ? `（其中 ${selectedClearCount} 筆查無評估紀錄將清除為空白）` : ''}`
+            : `Are you sure you want to update the IUCN status and assessment year of ${selectedUpdateKeys.size} selected species in Supabase?${selectedClearCount > 0 ? ` (${selectedClearCount} with no assessment will be cleared to empty)` : ''}`
         }
         confirmLabel={language === 'zh' ? '確認更新' : 'Confirm Update'}
         cancelLabel={language === 'zh' ? '取消' : 'Cancel'}

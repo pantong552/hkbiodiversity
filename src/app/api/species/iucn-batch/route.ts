@@ -1,9 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
+import {
+  acquireIucnToken,
+  getIucnApiTokens,
+  recordIucnRateLimitHit,
+  recordIucnRequestSuccess,
+  waitForIucnRequestSlot,
+} from '@/utils/iucnTokens';
 
 const IUCN_API_URL = 'https://api.iucnredlist.org/api/v4/taxa/scientific_name';
 const MAX_BATCH_SIZE = 50;
-const CONCURRENCY = 4;
+const CONCURRENCY = 3;
 const INLINE_RETRY_MAX_SECONDS = 5;
 const IUCN_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 小時快取
 
@@ -116,7 +123,6 @@ function normalizeIucnCode(raw: string | null | undefined): string {
 
 async function fetchIucnSingle(
   scientificName: string,
-  token: string,
   sharedRateLimitState: { retryAfterSeconds: number }
 ): Promise<{
   code: string;
@@ -151,13 +157,30 @@ async function fetchIucnSingle(
     };
   }
 
-  // 若同批已有其他 worker 觸發較長限流，直接跳出交給前端倒數續查
+  // 若同批已觸發限流，直接跳出交給前端倒數續查（避免在 IP 限流期間繼續重試）
   if (sharedRateLimitState.retryAfterSeconds > 0) {
     throw new RateLimitError(sharedRateLimitState.retryAfterSeconds);
   }
 
   let lastError: unknown = null;
   for (let attempt = 0; attempt <= 2; attempt++) {
+    // 再次檢查同批其他 worker 是否剛觸發 429
+    if (sharedRateLimitState.retryAfterSeconds > 0) {
+      throw new RateLimitError(sharedRateLimitState.retryAfterSeconds);
+    }
+
+    const { token } = acquireIucnToken();
+    if (!token) {
+      throw new Error('IUCN_API_TOKEN is not configured on the server');
+    }
+
+    // 依全局限速器排程平穩發送請求，避免爆發打爆 Cloudflare 每分鐘限額
+    await waitForIucnRequestSlot();
+
+    if (sharedRateLimitState.retryAfterSeconds > 0) {
+      throw new RateLimitError(sharedRateLimitState.retryAfterSeconds);
+    }
+
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 15000);
     try {
@@ -172,6 +195,7 @@ async function fetchIucnSingle(
       clearTimeout(timeoutId);
 
       if (res.status === 404) {
+        recordIucnRequestSuccess();
         const result = { code: '', label: '', year: null, notFound: true };
         iucnResultCache.set(cacheKey, { ...result, expiresAt: Date.now() + IUCN_CACHE_TTL_MS });
         return result;
@@ -181,6 +205,9 @@ async function fetchIucnSingle(
         const retryHeader = res.headers.get('retry-after');
         const parsedRetry = retryHeader ? parseInt(retryHeader, 10) : NaN;
         const waitSeconds = Number.isFinite(parsedRetry) && parsedRetry > 0 ? parsedRetry : 15;
+
+        // IUCN API v4（Cloudflare）為 IP 層級限流，收到 429 時立即記錄並停止本批重試
+        recordIucnRateLimitHit(waitSeconds);
 
         if (waitSeconds <= INLINE_RETRY_MAX_SECONDS && attempt < 2) {
           await new Promise((resolve) => setTimeout(resolve, waitSeconds * 1000));
@@ -202,6 +229,8 @@ async function fetchIucnSingle(
       if (!res.ok) {
         throw new Error(`HTTP ${res.status} ${res.statusText}`);
       }
+
+      recordIucnRequestSuccess();
 
       const data = (await res.json()) as {
         assessments?: Array<{
@@ -289,8 +318,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 });
     }
 
-    const token = process.env.IUCN_API_TOKEN;
-    if (!token) {
+    const tokens = getIucnApiTokens();
+    if (tokens.length === 0) {
       return NextResponse.json(
         { error: 'IUCN_API_TOKEN is not configured on the server' },
         { status: 503 }
@@ -341,7 +370,7 @@ export async function POST(req: NextRequest) {
         }
 
         try {
-          const fetched = await fetchIucnSingle(scientificName, token, sharedRateLimitState);
+          const fetched = await fetchIucnSingle(scientificName, sharedRateLimitState);
           if (fetched.notFound || !fetched.code) {
             return {
               table,
