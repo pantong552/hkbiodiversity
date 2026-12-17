@@ -61,6 +61,7 @@ interface ComparisonRow {
 type SelectionMode = 'groups' | 'species';
 type ResultFilter = 'changed' | 'all' | 'unchanged' | 'not_found' | 'error';
 type ResultSortKey = 'taxa_id' | 'species' | 'before' | 'after' | 'status';
+type SpeciesPoolSortKey = 'taxa_id' | 'taxa_group' | 'scientific_name' | 'common_name' | 'iucn';
 type ResultSortOrder = 'asc' | 'desc';
 type DetailStatusKey = 'new' | 'revised' | 'year_updated' | 'unchanged' | 'not_found' | 'error';
 
@@ -144,6 +145,15 @@ export default function IucnUpdateManager() {
   const [speciesSearch, setSpeciesSearch] = useState('');
   const [speciesGroupFilter, setSpeciesGroupFilter] = useState<string>('ALL');
   const [selectedSpeciesKeys, setSelectedSpeciesKeys] = useState<Set<string>>(new Set());
+
+  // 指定物種表格欄位排序與篩選
+  const [speciesSortBy, setSpeciesSortBy] = useState<SpeciesPoolSortKey | null>(null);
+  const [speciesSortOrder, setSpeciesSortOrder] = useState<ResultSortOrder>('asc');
+  const [spColTaxaIdFilter, setSpColTaxaIdFilter] = useState('');
+  const [spColGroupFilter, setSpColGroupFilter] = useState<string[]>([]);
+  const [spColSciNameFilter, setSpColSciNameFilter] = useState('');
+  const [spColCommonNameFilter, setSpColCommonNameFilter] = useState('');
+  const [spColIucnFilter, setSpColIucnFilter] = useState<string[]>([]);
 
   // 步驟 2：批次查詢進度
   const [isFetching, setIsFetching] = useState(false);
@@ -283,12 +293,110 @@ export default function IucnUpdateManager() {
     [groupStats, language, getGroupDisplayName]
   );
 
-  // 指定物種模式的篩選結果（最多顯示前 200 筆避免 DOM 過重）
+  // 指定物種表格欄位篩選選項
+  const speciesColumnFilterOptions = useMemo(() => {
+    const groupCounts = new Map<string, { table: SpeciesTable; count: number }>();
+    const iucnCounts = new Map<string, number>();
+
+    allSpecies.forEach((sp) => {
+      if (onlyEmptyIucn && sp.iucn.trim() !== '') return;
+      const existingGrp = groupCounts.get(sp.taxa_group);
+      if (existingGrp) {
+        existingGrp.count += 1;
+      } else {
+        groupCounts.set(sp.taxa_group, { table: sp.table, count: 1 });
+      }
+
+      const iucnKey = sp.iucn.trim() ? sp.iucn.trim().toUpperCase() : '__EMPTY__';
+      iucnCounts.set(iucnKey, (iucnCounts.get(iucnKey) || 0) + 1);
+    });
+
+    const groups = Array.from(groupCounts.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([name, info]) => ({
+        name,
+        display: getGroupDisplayName(name, info.table),
+        count: info.count,
+      }));
+
+    const iucn = Array.from(iucnCounts.entries())
+      .sort((a, b) => {
+        const ra = IUCN_SORT_RANK[a[0]] ?? 99;
+        const rb = IUCN_SORT_RANK[b[0]] ?? 99;
+        if (ra !== rb) return ra - rb;
+        return a[0].localeCompare(b[0]);
+      })
+      .map(([name, count]) => {
+        if (name === '__EMPTY__') {
+          return {
+            name,
+            display: language === 'zh' ? '未設定' : 'Empty',
+            count,
+          };
+        }
+        const cfg = getIUCNConfig(name);
+        return {
+          name,
+          display: language === 'zh' ? `${name} · ${cfg.label.zh}` : `${name} · ${cfg.label.en}`,
+          count,
+        };
+      });
+
+    return { groups, iucn };
+  }, [allSpecies, onlyEmptyIucn, language, getGroupDisplayName]);
+
+  const hasActiveSpeciesColumnFilters =
+    spColTaxaIdFilter.trim() !== '' ||
+    spColGroupFilter.length > 0 ||
+    spColSciNameFilter.trim() !== '' ||
+    spColCommonNameFilter.trim() !== '' ||
+    spColIucnFilter.length > 0;
+
+  const clearSpeciesColumnFilters = () => {
+    setSpColTaxaIdFilter('');
+    setSpColGroupFilter([]);
+    setSpColSciNameFilter('');
+    setSpColCommonNameFilter('');
+    setSpColIucnFilter([]);
+  };
+
+  const handleSortSpeciesPool = (key: SpeciesPoolSortKey) => {
+    if (speciesSortBy === key) {
+      if (speciesSortOrder === 'asc') {
+        setSpeciesSortOrder('desc');
+      } else {
+        setSpeciesSortBy(null);
+        setSpeciesSortOrder('asc');
+      }
+    } else {
+      setSpeciesSortBy(key);
+      setSpeciesSortOrder('asc');
+    }
+  };
+
+  // 指定物種模式的篩選與排序結果（最多顯示前 200 筆避免 DOM 過重）
   const filteredSpeciesPool = useMemo(() => {
     const q = speciesSearch.trim().toLowerCase();
-    return allSpecies.filter((sp) => {
+    const taxaIdQ = spColTaxaIdFilter.trim().toLowerCase();
+    const sciQ = spColSciNameFilter.trim().toLowerCase();
+    const commonQ = spColCommonNameFilter.trim().toLowerCase();
+
+    const filtered = allSpecies.filter((sp) => {
       if (speciesGroupFilter !== 'ALL' && sp.taxa_group !== speciesGroupFilter) return false;
       if (onlyEmptyIucn && sp.iucn.trim() !== '') return false;
+      if (taxaIdQ && !sp.taxa_id.toLowerCase().includes(taxaIdQ)) return false;
+      if (spColGroupFilter.length > 0 && !spColGroupFilter.includes(sp.taxa_group)) return false;
+      if (sciQ && !sp.scientific_name.toLowerCase().includes(sciQ)) return false;
+      if (commonQ) {
+        const matchesCommon =
+          sp.common_name_chi.toLowerCase().includes(commonQ) ||
+          sp.common_name_eng.toLowerCase().includes(commonQ);
+        if (!matchesCommon) return false;
+      }
+      if (spColIucnFilter.length > 0) {
+        const iucnKey = sp.iucn.trim() ? sp.iucn.trim().toUpperCase() : '__EMPTY__';
+        if (!spColIucnFilter.includes(iucnKey)) return false;
+      }
       if (!q) return true;
       return (
         sp.scientific_name.toLowerCase().includes(q) ||
@@ -297,7 +405,69 @@ export default function IucnUpdateManager() {
         sp.taxa_id.toLowerCase().includes(q)
       );
     });
-  }, [allSpecies, speciesSearch, speciesGroupFilter, onlyEmptyIucn]);
+
+    if (!speciesSortBy) return filtered;
+
+    const dir = speciesSortOrder === 'asc' ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      switch (speciesSortBy) {
+        case 'taxa_id':
+          cmp = a.taxa_id.localeCompare(b.taxa_id, undefined, { numeric: true, sensitivity: 'base' });
+          break;
+        case 'taxa_group':
+          cmp = a.taxa_group.localeCompare(b.taxa_group, undefined, { sensitivity: 'base' });
+          break;
+        case 'scientific_name':
+          cmp = a.scientific_name.localeCompare(b.scientific_name, undefined, { sensitivity: 'base' });
+          break;
+        case 'common_name': {
+          const aName = (language === 'zh' ? a.common_name_chi || a.common_name_eng : a.common_name_eng || a.common_name_chi) || '';
+          const bName = (language === 'zh' ? b.common_name_chi || b.common_name_eng : b.common_name_eng || b.common_name_chi) || '';
+          cmp = aName.localeCompare(bName, language === 'zh' ? 'zh-Hant' : 'en', { sensitivity: 'base' });
+          break;
+        }
+        case 'iucn': {
+          const ra = IUCN_SORT_RANK[a.iucn.trim().toUpperCase()] ?? 99;
+          const rb = IUCN_SORT_RANK[b.iucn.trim().toUpperCase()] ?? 99;
+          cmp = ra - rb;
+          if (cmp === 0) cmp = (a.iucn_year ?? 0) - (b.iucn_year ?? 0);
+          break;
+        }
+      }
+      return cmp * dir;
+    });
+  }, [
+    allSpecies,
+    speciesSearch,
+    speciesGroupFilter,
+    onlyEmptyIucn,
+    spColTaxaIdFilter,
+    spColGroupFilter,
+    spColSciNameFilter,
+    spColCommonNameFilter,
+    spColIucnFilter,
+    speciesSortBy,
+    speciesSortOrder,
+    language,
+  ]);
+
+  const visibleSpeciesSlice = useMemo(() => filteredSpeciesPool.slice(0, 200), [filteredSpeciesPool]);
+  const allVisibleSpeciesSelected =
+    visibleSpeciesSlice.length > 0 &&
+    visibleSpeciesSlice.every((sp) => selectedSpeciesKeys.has(`${sp.table}:${sp.taxa_id}`));
+
+  const toggleSelectAllVisibleSpecies = () => {
+    setSelectedSpeciesKeys((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSpeciesSelected) {
+        visibleSpeciesSlice.forEach((sp) => next.delete(`${sp.table}:${sp.taxa_id}`));
+      } else {
+        visibleSpeciesSlice.forEach((sp) => next.add(`${sp.table}:${sp.taxa_id}`));
+      }
+      return next;
+    });
+  };
 
   // 實際待查詢目標清單
   const targetSpeciesList = useMemo(() => {
@@ -1039,11 +1209,22 @@ export default function IucnUpdateManager() {
                       ariaLabel={language === 'zh' ? '分類群篩選' : 'Filter by taxa group'}
                     />
 
+                    {hasActiveSpeciesColumnFilters && (
+                      <button
+                        type="button"
+                        onClick={clearSpeciesColumnFilters}
+                        className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-700 text-[11px] font-bold transition-colors cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                        <span>{language === 'zh' ? '清除篩選' : 'Clear Filters'}</span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => {
                         const next = new Set(selectedSpeciesKeys);
-                        filteredSpeciesPool.slice(0, 200).forEach((sp) => {
+                        visibleSpeciesSlice.forEach((sp) => {
                           next.add(`${sp.table}:${sp.taxa_id}`);
                         });
                         setSelectedSpeciesKeys(next);
@@ -1069,28 +1250,151 @@ export default function IucnUpdateManager() {
                   {/* 物種選擇清單 */}
                   <div className="flex-1 min-h-0 overflow-auto rounded-2xl border border-slate-200/70 bg-white custom-scrollbar">
                     <table className="w-full text-left border-collapse">
-                      <thead className="sticky top-0 bg-slate-50 border-b border-slate-100 z-10">
-                        <tr>
-                          <th className="w-10 px-3 py-2.5 text-[10px] font-black text-slate-400 uppercase" />
-                          <th className="px-3 py-2.5 text-[10px] font-black text-slate-400 uppercase">
-                            Taxa ID
+                      <thead className="sticky top-0 z-10">
+                        {/* Column Header Labels & Sorting */}
+                        <tr className="bg-slate-50 border-b border-slate-100">
+                          <th className="w-10 px-3 py-2.5 text-center">
+                            {visibleSpeciesSlice.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={toggleSelectAllVisibleSpecies}
+                                title={language === 'zh' ? '全選 / 取消全選目前顯示物種' : 'Toggle select all visible species'}
+                                className={`w-4 h-4 rounded flex items-center justify-center border mx-auto cursor-pointer ${
+                                  allVisibleSpeciesSelected
+                                    ? 'bg-emerald-600 border-emerald-600 text-white'
+                                    : 'bg-white border-slate-300 text-transparent'
+                                }`}
+                              >
+                                <Check className="w-3 h-3" />
+                              </button>
+                            )}
                           </th>
-                          <th className="px-3 py-2.5 text-[10px] font-black text-slate-400 uppercase">
-                            {language === 'zh' ? '分類群' : 'Group'}
+                          {(
+                            [
+                              { key: 'taxa_id', label: 'Taxa ID' },
+                              { key: 'taxa_group', label: language === 'zh' ? '分類群' : 'Group' },
+                              { key: 'scientific_name', label: language === 'zh' ? '學名' : 'Scientific Name' },
+                              { key: 'common_name', label: language === 'zh' ? '俗名' : 'Common Name' },
+                              { key: 'iucn', label: language === 'zh' ? '目前 IUCN' : 'Current IUCN' },
+                            ] as const
+                          ).map((col) => (
+                            <th
+                              key={col.key}
+                              className="px-3 py-2.5 text-[10px] font-black text-slate-400 uppercase whitespace-nowrap"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handleSortSpeciesPool(col.key)}
+                                className="inline-flex items-center gap-1.5 hover:text-emerald-600 transition-colors cursor-pointer uppercase"
+                              >
+                                <span>{col.label}</span>
+                                {speciesSortBy === col.key ? (
+                                  speciesSortOrder === 'asc' ? (
+                                    <ChevronUp className="w-3 h-3 text-emerald-500" />
+                                  ) : (
+                                    <ChevronDown className="w-3 h-3 text-emerald-500" />
+                                  )
+                                ) : (
+                                  <ArrowUpDown className="w-3 h-3 opacity-30" />
+                                )}
+                              </button>
+                            </th>
+                          ))}
+                        </tr>
+
+                        {/* Column Header Filters Row */}
+                        <tr className="bg-white/95 backdrop-blur-md border-b border-slate-100">
+                          <th className="px-2 py-1.5" />
+                          <th className="px-2 py-1.5 font-normal">
+                            <div className="flex items-center bg-slate-50/80 border border-slate-200/80 focus-within:border-emerald-400 focus-within:bg-white rounded-lg px-2 py-1 transition-colors">
+                              <Search className="w-3 h-3 text-slate-400 mr-1.5 shrink-0" />
+                              <input
+                                type="text"
+                                value={spColTaxaIdFilter}
+                                onChange={(e) => setSpColTaxaIdFilter(e.target.value)}
+                                placeholder="Taxa ID..."
+                                className="w-full min-w-[75px] bg-transparent border-none outline-none text-[11px] font-semibold text-slate-700 placeholder:text-slate-400"
+                              />
+                              {spColTaxaIdFilter && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSpColTaxaIdFilter('')}
+                                  className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
                           </th>
-                          <th className="px-3 py-2.5 text-[10px] font-black text-slate-400 uppercase">
-                            {language === 'zh' ? '學名' : 'Scientific Name'}
+                          <th className="px-2 py-1.5 font-normal">
+                            <MultiSelectDropdown
+                              label={language === 'zh' ? '分類群' : 'Group'}
+                              options={speciesColumnFilterOptions.groups}
+                              selectedValues={spColGroupFilter}
+                              onChange={setSpColGroupFilter}
+                              placeholder={language === 'zh' ? '全部' : 'All'}
+                              minWidth="120px"
+                              italicizeEnglish={false}
+                            />
                           </th>
-                          <th className="px-3 py-2.5 text-[10px] font-black text-slate-400 uppercase">
-                            {language === 'zh' ? '俗名' : 'Common Name'}
+                          <th className="px-2 py-1.5 font-normal">
+                            <div className="flex items-center bg-slate-50/80 border border-slate-200/80 focus-within:border-emerald-400 focus-within:bg-white rounded-lg px-2 py-1 transition-colors">
+                              <Search className="w-3 h-3 text-slate-400 mr-1.5 shrink-0" />
+                              <input
+                                type="text"
+                                value={spColSciNameFilter}
+                                onChange={(e) => setSpColSciNameFilter(e.target.value)}
+                                placeholder={language === 'zh' ? '篩選學名...' : 'Filter sci. name...'}
+                                className="w-full min-w-[110px] bg-transparent border-none outline-none text-[11px] font-semibold text-slate-700 placeholder:text-slate-400"
+                              />
+                              {spColSciNameFilter && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSpColSciNameFilter('')}
+                                  className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
                           </th>
-                          <th className="px-3 py-2.5 text-[10px] font-black text-slate-400 uppercase">
-                            {language === 'zh' ? '目前 IUCN' : 'Current IUCN'}
+                          <th className="px-2 py-1.5 font-normal">
+                            <div className="flex items-center bg-slate-50/80 border border-slate-200/80 focus-within:border-emerald-400 focus-within:bg-white rounded-lg px-2 py-1 transition-colors">
+                              <Search className="w-3 h-3 text-slate-400 mr-1.5 shrink-0" />
+                              <input
+                                type="text"
+                                value={spColCommonNameFilter}
+                                onChange={(e) => setSpColCommonNameFilter(e.target.value)}
+                                placeholder={language === 'zh' ? '篩選俗名...' : 'Filter common name...'}
+                                className="w-full min-w-[100px] bg-transparent border-none outline-none text-[11px] font-semibold text-slate-700 placeholder:text-slate-400"
+                              />
+                              {spColCommonNameFilter && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSpColCommonNameFilter('')}
+                                  className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
+                          </th>
+                          <th className="px-2 py-1.5 font-normal">
+                            <MultiSelectDropdown
+                              label={language === 'zh' ? '目前 IUCN' : 'Current IUCN'}
+                              options={speciesColumnFilterOptions.iucn}
+                              selectedValues={spColIucnFilter}
+                              onChange={setSpColIucnFilter}
+                              placeholder={language === 'zh' ? '全部' : 'All'}
+                              align="right"
+                              minWidth="115px"
+                              italicizeEnglish={false}
+                            />
                           </th>
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredSpeciesPool.slice(0, 200).map((sp) => {
+                        {visibleSpeciesSlice.map((sp) => {
                           const key = `${sp.table}:${sp.taxa_id}`;
                           const isSelected = selectedSpeciesKeys.has(key);
                           return (

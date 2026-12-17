@@ -16,7 +16,7 @@ import {
   PanelLeftOpen,
   BookOpen,
   Plus,
-  ShieldAlert
+  RefreshCw
 } from 'lucide-react';
 import Link from 'next/link';
 import UsersManager from '@/components/admin/UsersManager';
@@ -390,7 +390,7 @@ export default function MaintainPage() {
                           transition={{ type: "spring", stiffness: 300, damping: 30 }}
                         />
                       )}
-                      <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                      <RefreshCw className="w-3.5 h-3.5 shrink-0" />
                       {t('admin.species_iucn')}
                     </button>
                   </motion.div>
@@ -440,9 +440,9 @@ export default function MaintainPage() {
                     {(activeTab === 'species-fauna' || activeTab === 'species-fungi') && (
                       <button
                         onClick={() => setActiveTab('species-iucn')}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-700 text-xs font-black transition-all hover:scale-[1.02] active:scale-95 cursor-pointer"
+                        className="group inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-black shadow-md shadow-emerald-100/80 transition-all hover:scale-[1.02] active:scale-95 cursor-pointer"
                       >
-                        <ShieldAlert className="w-4 h-4" />
+                        <RefreshCw className="w-4 h-4 transition-transform duration-300 group-hover:rotate-180" />
                         <span>{t('admin.species_iucn')}</span>
                       </button>
                     )}
