@@ -1744,6 +1744,7 @@ interface SyncLookupMeta {
   colDatasetVersion?: string;
   iucnCode: string;
   iucnLabel: string;
+  iucnYear?: number | null;
   iucnRemark: string;
   isAves?: boolean;
   ebirdFound?: boolean;
@@ -1818,6 +1819,7 @@ const faunaFieldGroups = (): FieldGroup[] => [
     icon: <ShieldAlert className="w-4 h-4" />,
     fields: [
       {key: 'iucn', labelChi: 'IUCN 評級', labelEng: 'IUCN Status', type: 'select', options: ['LC', 'NT', 'VU', 'EN', 'CR', 'EW', 'EX','DD']},
+      {key: 'iucn_year', labelChi: 'IUCN 評估年份', labelEng: 'IUCN Assessment Year', type: 'number'},
       {key: 'cites', labelChi: 'CITES 評級', labelEng: 'CITES Status', type: 'text'},
       {key: 'afcd', labelChi: 'AFCD 評級', labelEng: 'AFCD Rating', type: 'text'},
       {key: 'hkbws_cat', labelChi: 'HKBWS 鳥種類別', labelEng: 'HKBWS Category', type: 'select', options: ['I', 'IIA', 'IIB', 'IIC', 'III']},
@@ -1975,6 +1977,7 @@ const fungiFieldGroups = (): FieldGroup[] => [
     icon: <ShieldAlert className="w-4 h-4" />,
     fields: [
       { key: 'iucn', labelChi: 'IUCN 評級', labelEng: 'IUCN Status', type: 'select', options: ['LC', 'NT', 'VU', 'EN', 'CR', 'EW', 'EX', 'DD', 'NE'] },
+      { key: 'iucn_year', labelChi: 'IUCN 評估年份', labelEng: 'IUCN Assessment Year', type: 'number' },
       { key: 'endemic', labelChi: '特有種', labelEng: 'Endemicity', type: 'text' },
       { key: 'native_status', labelChi: '原生概況', labelEng: 'Native Status', type: 'select', options: ['Native', 'Exotic', 'Reintroduced', 'Uncertain'] },
     ]
@@ -2705,7 +2708,7 @@ export default function SpeciesDetailEditor({ table, data: inputData, mode = 'ed
                   </span>
                   <span className={`px-2 py-0.5 rounded-md border ${lookupStatus.meta.iucnLabel ? 'bg-white border-emerald-200 text-emerald-700' : 'bg-white/70 border-slate-200 text-slate-500'}`}>
                     IUCN: {lookupStatus.meta.iucnLabel
-                      ? `${lookupStatus.meta.iucnCode ? `${lookupStatus.meta.iucnCode} - ` : ''}${lookupStatus.meta.iucnLabel}`
+                      ? `${lookupStatus.meta.iucnCode ? `${lookupStatus.meta.iucnCode} - ` : ''}${lookupStatus.meta.iucnLabel}${lookupStatus.meta.iucnYear ? ` (${lookupStatus.meta.iucnYear})` : ''}`
                       : (lookupStatus.meta.iucnRemark || (language === 'zh' ? '無評估紀錄' : 'Not evaluated'))}
                   </span>
                   {lookupStatus.meta.isAves && (

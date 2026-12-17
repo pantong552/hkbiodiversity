@@ -50,8 +50,9 @@ export default function SpeciesDetailClient({
   // 全面重新整理物種數據與草稿狀態 (用於 Admin Approve / Reject 及 Curator 提交草稿後自動更新)
   const reloadSpeciesAndDrafts = async () => {
     if (!species) return;
+    const isFungi = species.taxa_group === 'FUNGI' || String(species.taxa_id || '').startsWith('fungi_');
     const isPlant = species.taxa_group === 'FLORA' || (species as Species & { category_chi?: string }).category_chi || String(species.taxa_id || '').startsWith('flora_');
-    const targetTable = isPlant ? 'plant_species' : 'species';
+    const targetTable = isFungi ? 'fungi_species' : (isPlant ? 'plant_species' : 'species');
     
     let query = supabase.from(targetTable).select('*');
     if (species.id) {

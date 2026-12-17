@@ -486,17 +486,18 @@ async function fetchColTaxonomy(scientificName: string, datasetKey: string): Pro
 async function fetchIucnStatus(scientificName: string): Promise<{
   code: string;
   label: string;
+  year: number | null;
   remark: string;
 }> {
   const token = process.env.IUCN_API_TOKEN;
   if (!token) {
-    return { code: '', label: '', remark: 'Skipped: IUCN_API_TOKEN not configured' };
+    return { code: '', label: '', year: null, remark: 'Skipped: IUCN_API_TOKEN not configured' };
   }
 
   const cleanedName = cleanScientificName(scientificName);
   const parts = cleanedName.split(/\s+/).filter(Boolean);
   if (parts.length < 2) {
-    return { code: '', label: '', remark: '' };
+    return { code: '', label: '', year: null, remark: '' };
   }
 
   const params = new URLSearchParams({
@@ -520,15 +521,15 @@ async function fetchIucnStatus(scientificName: string): Promise<{
   );
 
   if (status === 404 || !data) {
-    return { code: '', label: '', remark: '' };
+    return { code: '', label: '', year: null, remark: '' };
   }
 
   const assessments = (data as {
-    assessments?: Array<{ latest?: boolean; red_list_category_code?: string }>;
+    assessments?: Array<{ latest?: boolean; red_list_category_code?: string; year_published?: string | number }>;
   })?.assessments ?? [];
   const latest = assessments.find((a) => a.latest);
   if (!latest?.red_list_category_code) {
-    return { code: '', label: '', remark: '' };
+    return { code: '', label: '', year: null, remark: '' };
   }
 
   const rawCode = latest.red_list_category_code;
@@ -542,7 +543,13 @@ async function fetchIucnStatus(scientificName: string): Promise<{
         ? 'NT'
         : '';
 
-  return { code: normalizedCode, label, remark: '' };
+  const parsedYear =
+    latest.year_published !== undefined && latest.year_published !== null && latest.year_published !== ''
+      ? parseInt(String(latest.year_published).trim(), 10)
+      : NaN;
+  const year = Number.isInteger(parsedYear) && parsedYear >= 1900 && parsedYear <= 2100 ? parsedYear : null;
+
+  return { code: normalizedCode, label, year, remark: '' };
 }
 
 /**
@@ -769,6 +776,7 @@ export async function POST(req: NextRequest) {
     let remark = '';
     let iucnCode = '';
     let iucnLabel = '';
+    let iucnYear: number | null = null;
     let iucnRemark = '';
     let ebirdSpeciesCode = '';
     let ebirdComName = '';
@@ -850,6 +858,7 @@ export async function POST(req: NextRequest) {
       const iucnRes = await fetchIucnStatus(resolvedScientificName);
       iucnCode = iucnRes.code;
       iucnLabel = iucnRes.label;
+      iucnYear = iucnRes.year;
       iucnRemark = iucnRes.remark;
     } catch (err) {
       iucnRemark = `Request failed: ${err instanceof Error ? err.message : String(err)}`;
@@ -923,6 +932,7 @@ export async function POST(req: NextRequest) {
       if (speciesEpithet) fields.species_eng = speciesEpithet;
       if (subSpeciesEpithet) fields.sub_species_eng = subSpeciesEpithet;
       if (iucnCode) fields.iucn = iucnCode;
+      if (iucnYear) fields.iucn_year = iucnYear;
       if (isAves) {
         fields.taxa_group = 'Bird';
         if (ebirdSpeciesCode) fields.ebird_species_code = ebirdSpeciesCode;
@@ -962,6 +972,7 @@ export async function POST(req: NextRequest) {
         colDatasetVersion: colDataset.version,
         iucnCode,
         iucnLabel,
+        iucnYear,
         iucnRemark,
         isAves,
         ebirdFound: Boolean(ebirdSpeciesCode),

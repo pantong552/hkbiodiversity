@@ -56,6 +56,7 @@ export interface Species {
   cap170?: string;
   cap586?: string;
   iucn: string;
+  iucn_year?: number | null;
   native_status?: string;
   china_vertebrates_red_list?: string;
   

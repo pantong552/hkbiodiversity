@@ -10,7 +10,7 @@ const IUCN_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 小時快取
 interface CachedIucnValue {
   code: string;
   label: string;
-  year: string | null;
+  year: number | null;
   notFound: boolean;
   expiresAt: number;
 }
@@ -64,6 +64,7 @@ interface BatchRequestItem {
   taxa_id: string;
   scientific_name: string;
   current_iucn?: string | null;
+  current_iucn_year?: number | string | null;
 }
 
 export interface IucnBatchResultItem {
@@ -71,11 +72,19 @@ export interface IucnBatchResultItem {
   taxa_id: string;
   scientific_name: string;
   old_iucn: string;
+  old_iucn_year: number | null;
   new_iucn: string;
   new_iucn_label: string;
-  assessment_year: string | null;
+  assessment_year: number | null;
   status: 'changed' | 'unchanged' | 'not_found' | 'error';
   error?: string;
+}
+
+function parseIucnYear(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const parsed = typeof raw === 'number' ? raw : parseInt(String(raw).trim(), 10);
+  if (!Number.isInteger(parsed) || parsed < 1900 || parsed > 2100) return null;
+  return parsed;
 }
 
 function cleanScientificName(name: string): string {
@@ -112,7 +121,7 @@ async function fetchIucnSingle(
 ): Promise<{
   code: string;
   label: string;
-  year: string | null;
+  year: number | null;
   notFound: boolean;
 }> {
   const cleanedName = cleanScientificName(scientificName);
@@ -213,7 +222,7 @@ async function fetchIucnSingle(
       const rawCode = latest.red_list_category_code;
       const code = normalizeIucnCode(rawCode);
       const label = IUCN_MAP[rawCode] || IUCN_MAP[code] || rawCode;
-      const year = latest.year_published != null ? String(latest.year_published) : null;
+      const year = parseIucnYear(latest.year_published);
       const result = { code, label, year, notFound: false };
       iucnResultCache.set(cacheKey, { ...result, expiresAt: Date.now() + IUCN_CACHE_TTL_MS });
       return result;
@@ -314,6 +323,7 @@ export async function POST(req: NextRequest) {
         const scientificName = String(item.scientific_name ?? '').trim();
         const oldRaw = String(item.current_iucn ?? '').trim();
         const oldNormalized = normalizeIucnCode(oldRaw);
+        const oldYear = parseIucnYear(item.current_iucn_year);
 
         if (!scientificName) {
           return {
@@ -321,6 +331,7 @@ export async function POST(req: NextRequest) {
             taxa_id: taxaId,
             scientific_name: scientificName,
             old_iucn: oldRaw,
+            old_iucn_year: oldYear,
             new_iucn: '',
             new_iucn_label: '',
             assessment_year: null,
@@ -337,6 +348,7 @@ export async function POST(req: NextRequest) {
               taxa_id: taxaId,
               scientific_name: scientificName,
               old_iucn: oldRaw,
+              old_iucn_year: oldYear,
               new_iucn: '',
               new_iucn_label: '',
               assessment_year: null,
@@ -344,12 +356,15 @@ export async function POST(req: NextRequest) {
             };
           }
 
-          const hasChanged = oldNormalized !== fetched.code || oldRaw !== fetched.code;
+          const iucnChanged = oldNormalized !== fetched.code || oldRaw !== fetched.code;
+          const yearChanged = fetched.year !== null && oldYear !== fetched.year;
+          const hasChanged = iucnChanged || yearChanged;
           return {
             table,
             taxa_id: taxaId,
             scientific_name: scientificName,
             old_iucn: oldRaw,
+            old_iucn_year: oldYear,
             new_iucn: fetched.code,
             new_iucn_label: fetched.label,
             assessment_year: fetched.year,
@@ -365,6 +380,7 @@ export async function POST(req: NextRequest) {
             taxa_id: taxaId,
             scientific_name: scientificName,
             old_iucn: oldRaw,
+            old_iucn_year: oldYear,
             new_iucn: '',
             new_iucn_label: '',
             assessment_year: null,

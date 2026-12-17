@@ -6,6 +6,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useTaxonomy } from '@/context/TaxonomyContext';
 import { getIUCNConfig } from '@/constants/statusStyles';
 import AlertModal from '@/components/ui/AlertModal';
+import MultiSelectDropdown from '@/components/ui/MultiSelectDropdown';
 import {
   ShieldAlert,
   Search,
@@ -21,6 +22,9 @@ import {
   ListChecks,
   StopCircle,
   RotateCcw,
+  ChevronUp,
+  ChevronDown,
+  ArrowUpDown,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -34,6 +38,7 @@ interface SpeciesItem {
   common_name_chi: string;
   common_name_eng: string;
   iucn: string;
+  iucn_year: number | null;
 }
 
 interface ComparisonRow {
@@ -45,18 +50,54 @@ interface ComparisonRow {
   common_name_chi: string;
   common_name_eng: string;
   old_iucn: string;
+  old_iucn_year: number | null;
   new_iucn: string;
   new_iucn_label: string;
-  assessment_year: string | null;
+  assessment_year: number | null;
   status: 'changed' | 'unchanged' | 'not_found' | 'error';
   error?: string;
 }
 
 type SelectionMode = 'groups' | 'species';
 type ResultFilter = 'changed' | 'all' | 'unchanged' | 'not_found' | 'error';
+type ResultSortKey = 'taxa_id' | 'species' | 'before' | 'after' | 'status';
+type ResultSortOrder = 'asc' | 'desc';
+type DetailStatusKey = 'new' | 'revised' | 'year_updated' | 'unchanged' | 'not_found' | 'error';
 
 const FETCH_BATCH_SIZE = 25;
 const UPDATE_CONCURRENCY = 10;
+
+const IUCN_SORT_RANK: Record<string, number> = {
+  EX: 1,
+  EW: 2,
+  CR: 3,
+  EN: 4,
+  VU: 5,
+  NT: 6,
+  LC: 7,
+  DD: 8,
+  NE: 9,
+  RE: 10,
+  NA: 11,
+};
+
+const DETAIL_STATUS_SORT_RANK: Record<DetailStatusKey, number> = {
+  new: 1,
+  revised: 2,
+  year_updated: 3,
+  unchanged: 4,
+  not_found: 5,
+  error: 6,
+};
+
+function getRowDetailStatus(row: ComparisonRow): DetailStatusKey {
+  if (row.status === 'changed') {
+    if (!row.old_iucn.trim()) return 'new';
+    if (row.old_iucn.trim().toUpperCase() === row.new_iucn.trim().toUpperCase()) return 'year_updated';
+    return 'revised';
+  }
+  return row.status;
+}
 
 function IucnBadge({ code, language }: { code: string; language: 'zh' | 'en' }) {
   const trimmed = (code || '').trim();
@@ -110,6 +151,15 @@ export default function IucnUpdateManager() {
   const [resultFilter, setResultFilter] = useState<ResultFilter>('changed');
   const [resultSearch, setResultSearch] = useState('');
 
+  // 對比表格欄位排序與篩選
+  const [sortBy, setSortBy] = useState<ResultSortKey | null>(null);
+  const [sortOrder, setSortOrder] = useState<ResultSortOrder>('asc');
+  const [colGroupFilter, setColGroupFilter] = useState<string[]>([]);
+  const [colSpeciesFilter, setColSpeciesFilter] = useState('');
+  const [colBeforeFilter, setColBeforeFilter] = useState<string[]>([]);
+  const [colAfterFilter, setColAfterFilter] = useState<string[]>([]);
+  const [colStatusFilter, setColStatusFilter] = useState<string[]>([]);
+
   // Supabase 批次寫入狀態
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [isUpdatingDb, setIsUpdatingDb] = useState(false);
@@ -131,7 +181,7 @@ export default function IucnUpdateManager() {
         while (true) {
           const { data, error } = await supabase
             .from(table)
-            .select('taxa_id, taxa_group, scientific_name, common_name_chi, common_name_eng, iucn')
+            .select('taxa_id, taxa_group, scientific_name, common_name_chi, common_name_eng, iucn, iucn_year')
             .range(offset, offset + limit - 1);
 
           if (error) throw error;
@@ -144,6 +194,7 @@ export default function IucnUpdateManager() {
             common_name_chi?: string | null;
             common_name_eng?: string | null;
             iucn?: string | null;
+            iucn_year?: number | null;
           }) => {
             list.push({
               table,
@@ -153,6 +204,7 @@ export default function IucnUpdateManager() {
               common_name_chi: row.common_name_chi || '',
               common_name_eng: row.common_name_eng || '',
               iucn: row.iucn || '',
+              iucn_year: typeof row.iucn_year === 'number' ? row.iucn_year : null,
             });
           });
 
@@ -276,11 +328,139 @@ export default function IucnUpdateManager() {
     };
   }, [results]);
 
-  // 篩選後的對比表格資料
+  // 依目前分頁計算各欄位的篩選選項
+  const tabScopedResults = useMemo(() => {
+    if (resultFilter === 'all') return results;
+    return results.filter((row) => row.status === resultFilter);
+  }, [results, resultFilter]);
+
+  const columnFilterOptions = useMemo(() => {
+    const groupCounts = new Map<string, number>();
+    const beforeCounts = new Map<string, number>();
+    const afterCounts = new Map<string, number>();
+    const statusCounts = new Map<DetailStatusKey, number>();
+
+    tabScopedResults.forEach((row) => {
+      const grp = row.taxa_group || 'Other';
+      groupCounts.set(grp, (groupCounts.get(grp) || 0) + 1);
+
+      const beforeKey = row.old_iucn.trim() ? row.old_iucn.trim().toUpperCase() : '__EMPTY__';
+      beforeCounts.set(beforeKey, (beforeCounts.get(beforeKey) || 0) + 1);
+
+      const afterKey = row.new_iucn.trim() ? row.new_iucn.trim().toUpperCase() : '__NONE__';
+      afterCounts.set(afterKey, (afterCounts.get(afterKey) || 0) + 1);
+
+      const detailStatus = getRowDetailStatus(row);
+      statusCounts.set(detailStatus, (statusCounts.get(detailStatus) || 0) + 1);
+    });
+
+    const formatIucnOptionLabel = (code: string) => {
+      if (code === '__EMPTY__') return language === 'zh' ? '未設定' : 'Empty';
+      if (code === '__NONE__') return language === 'zh' ? '無評估紀錄' : 'No assessment';
+      const cfg = getIUCNConfig(code);
+      return language === 'zh' ? `${code} · ${cfg.label.zh}` : `${code} · ${cfg.label.en}`;
+    };
+
+    const statusLabelMap: Record<DetailStatusKey, { zh: string; en: string }> = {
+      new: { zh: '新增評級', en: 'New' },
+      revised: { zh: '評級變更', en: 'Changed' },
+      year_updated: { zh: '年份更新', en: 'Year Updated' },
+      unchanged: { zh: '無變化', en: 'Unchanged' },
+      not_found: { zh: '查無資料', en: 'Not Found' },
+      error: { zh: '錯誤', en: 'Error' },
+    };
+
+    const groups = Array.from(groupCounts.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([name, count]) => ({ name, display: name, count }));
+
+    const sortIucnEntries = (entries: [string, number][]) =>
+      entries.sort((a, b) => {
+        const ra = IUCN_SORT_RANK[a[0]] ?? 99;
+        const rb = IUCN_SORT_RANK[b[0]] ?? 99;
+        if (ra !== rb) return ra - rb;
+        return a[0].localeCompare(b[0]);
+      });
+
+    const before = sortIucnEntries(Array.from(beforeCounts.entries())).map(([name, count]) => ({
+      name,
+      display: formatIucnOptionLabel(name),
+      count,
+    }));
+
+    const after = sortIucnEntries(Array.from(afterCounts.entries())).map(([name, count]) => ({
+      name,
+      display: formatIucnOptionLabel(name),
+      count,
+    }));
+
+    const statuses = (Array.from(statusCounts.entries()) as [DetailStatusKey, number][])
+      .sort((a, b) => DETAIL_STATUS_SORT_RANK[a[0]] - DETAIL_STATUS_SORT_RANK[b[0]])
+      .map(([name, count]) => ({
+        name,
+        display: language === 'zh' ? statusLabelMap[name].zh : statusLabelMap[name].en,
+        count,
+      }));
+
+    return { groups, before, after, statuses };
+  }, [tabScopedResults, language]);
+
+  const hasActiveColumnFilters =
+    colGroupFilter.length > 0 ||
+    colSpeciesFilter.trim() !== '' ||
+    colBeforeFilter.length > 0 ||
+    colAfterFilter.length > 0 ||
+    colStatusFilter.length > 0;
+
+  const clearColumnFilters = () => {
+    setColGroupFilter([]);
+    setColSpeciesFilter('');
+    setColBeforeFilter([]);
+    setColAfterFilter([]);
+    setColStatusFilter([]);
+  };
+
+  const handleSortColumn = (key: ResultSortKey) => {
+    if (sortBy === key) {
+      if (sortOrder === 'asc') {
+        setSortOrder('desc');
+      } else {
+        setSortBy(null);
+        setSortOrder('asc');
+      }
+    } else {
+      setSortBy(key);
+      setSortOrder('asc');
+    }
+  };
+
+  // 篩選並排序後的對比表格資料
   const visibleResults = useMemo(() => {
     const q = resultSearch.trim().toLowerCase();
-    return results.filter((row) => {
-      if (resultFilter !== 'all' && row.status !== resultFilter) return false;
+    const speciesQ = colSpeciesFilter.trim().toLowerCase();
+
+    const filtered = tabScopedResults.filter((row) => {
+      if (colGroupFilter.length > 0 && !colGroupFilter.includes(row.taxa_group || 'Other')) {
+        return false;
+      }
+      if (speciesQ) {
+        const matchesSpecies =
+          row.scientific_name.toLowerCase().includes(speciesQ) ||
+          row.common_name_chi.toLowerCase().includes(speciesQ) ||
+          row.common_name_eng.toLowerCase().includes(speciesQ);
+        if (!matchesSpecies) return false;
+      }
+      if (colBeforeFilter.length > 0) {
+        const beforeKey = row.old_iucn.trim() ? row.old_iucn.trim().toUpperCase() : '__EMPTY__';
+        if (!colBeforeFilter.includes(beforeKey)) return false;
+      }
+      if (colAfterFilter.length > 0) {
+        const afterKey = row.new_iucn.trim() ? row.new_iucn.trim().toUpperCase() : '__NONE__';
+        if (!colAfterFilter.includes(afterKey)) return false;
+      }
+      if (colStatusFilter.length > 0) {
+        if (!colStatusFilter.includes(getRowDetailStatus(row))) return false;
+      }
       if (!q) return true;
       return (
         row.scientific_name.toLowerCase().includes(q) ||
@@ -289,10 +469,57 @@ export default function IucnUpdateManager() {
         row.taxa_id.toLowerCase().includes(q) ||
         row.taxa_group.toLowerCase().includes(q) ||
         row.old_iucn.toLowerCase().includes(q) ||
-        row.new_iucn.toLowerCase().includes(q)
+        row.new_iucn.toLowerCase().includes(q) ||
+        (row.old_iucn_year !== null && String(row.old_iucn_year).includes(q)) ||
+        (row.assessment_year !== null && String(row.assessment_year).includes(q))
       );
     });
-  }, [results, resultFilter, resultSearch]);
+
+    if (!sortBy) return filtered;
+
+    const dir = sortOrder === 'asc' ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      let cmp = 0;
+      switch (sortBy) {
+        case 'taxa_id':
+          cmp = a.taxa_id.localeCompare(b.taxa_id, undefined, { numeric: true, sensitivity: 'base' });
+          if (cmp === 0) cmp = a.taxa_group.localeCompare(b.taxa_group);
+          break;
+        case 'species':
+          cmp = a.scientific_name.localeCompare(b.scientific_name, undefined, { sensitivity: 'base' });
+          break;
+        case 'before': {
+          const ra = IUCN_SORT_RANK[a.old_iucn.trim().toUpperCase()] ?? 99;
+          const rb = IUCN_SORT_RANK[b.old_iucn.trim().toUpperCase()] ?? 99;
+          cmp = ra - rb;
+          if (cmp === 0) cmp = (a.old_iucn_year ?? 0) - (b.old_iucn_year ?? 0);
+          break;
+        }
+        case 'after': {
+          const ra = IUCN_SORT_RANK[a.new_iucn.trim().toUpperCase()] ?? 99;
+          const rb = IUCN_SORT_RANK[b.new_iucn.trim().toUpperCase()] ?? 99;
+          cmp = ra - rb;
+          if (cmp === 0) cmp = (a.assessment_year ?? 0) - (b.assessment_year ?? 0);
+          break;
+        }
+        case 'status': {
+          cmp = DETAIL_STATUS_SORT_RANK[getRowDetailStatus(a)] - DETAIL_STATUS_SORT_RANK[getRowDetailStatus(b)];
+          break;
+        }
+      }
+      return cmp * dir;
+    });
+  }, [
+    tabScopedResults,
+    resultSearch,
+    colGroupFilter,
+    colSpeciesFilter,
+    colBeforeFilter,
+    colAfterFilter,
+    colStatusFilter,
+    sortBy,
+    sortOrder,
+  ]);
 
   // 開始分批查詢 IUCN API（支援 Retry-After 自動冷卻倒數與無縫續查）
   const handleStartFetch = async () => {
@@ -306,6 +533,9 @@ export default function IucnUpdateManager() {
     setUpdateSummary(null);
     setResults([]);
     setSelectedUpdateKeys(new Set());
+    setSortBy(null);
+    setSortOrder('asc');
+    clearColumnFilters();
     setFetchProgress({ completed: 0, total: targetSpeciesList.length });
 
     const speciesMap = new Map<string, SpeciesItem>();
@@ -331,6 +561,7 @@ export default function IucnUpdateManager() {
               taxa_id: sp.taxa_id,
               scientific_name: sp.scientific_name,
               current_iucn: sp.iucn,
+              current_iucn_year: sp.iucn_year,
             })),
           }),
         });
@@ -347,9 +578,10 @@ export default function IucnUpdateManager() {
             taxa_id: string;
             scientific_name: string;
             old_iucn: string;
+            old_iucn_year: number | null;
             new_iucn: string;
             new_iucn_label: string;
-            assessment_year: string | null;
+            assessment_year: number | null;
             status: 'changed' | 'unchanged' | 'not_found' | 'error';
             error?: string;
           }) => {
@@ -364,6 +596,7 @@ export default function IucnUpdateManager() {
               common_name_chi: origin?.common_name_chi || '',
               common_name_eng: origin?.common_name_eng || '',
               old_iucn: res.old_iucn,
+              old_iucn_year: res.old_iucn_year ?? origin?.iucn_year ?? null,
               new_iucn: res.new_iucn,
               new_iucn_label: res.new_iucn_label,
               assessment_year: res.assessment_year,
@@ -439,7 +672,7 @@ export default function IucnUpdateManager() {
     let succeeded = 0;
     let failed = 0;
     const errors: string[] = [];
-    const updatedMap = new Map<string, string>();
+    const updatedMap = new Map<string, { iucn: string; iucn_year: number | null }>();
 
     let cursor = 0;
     const workers = Array.from(
@@ -448,9 +681,16 @@ export default function IucnUpdateManager() {
         while (cursor < itemsToUpdate.length) {
           const item = itemsToUpdate[cursor++];
           try {
+            const updatePayload: { iucn: string; iucn_year?: number | null } = {
+              iucn: item.new_iucn,
+            };
+            if (item.assessment_year !== null) {
+              updatePayload.iucn_year = item.assessment_year;
+            }
+
             const { error } = await supabase
               .from(item.table)
-              .update({ iucn: item.new_iucn })
+              .update(updatePayload)
               .eq('taxa_id', item.taxa_id);
 
             if (error) {
@@ -458,7 +698,10 @@ export default function IucnUpdateManager() {
               errors.push(`${item.taxa_id} (${item.scientific_name}): ${error.message}`);
             } else {
               succeeded += 1;
-              updatedMap.set(item.key, item.new_iucn);
+              updatedMap.set(item.key, {
+                iucn: item.new_iucn,
+                iucn_year: item.assessment_year !== null ? item.assessment_year : item.old_iucn_year,
+              });
             }
           } catch (err) {
             failed += 1;
@@ -477,17 +720,18 @@ export default function IucnUpdateManager() {
     if (updatedMap.size > 0) {
       setAllSpecies((prev) =>
         prev.map((sp) => {
-          const nextIucn = updatedMap.get(`${sp.table}:${sp.taxa_id}`);
-          return nextIucn !== undefined ? { ...sp, iucn: nextIucn } : sp;
+          const next = updatedMap.get(`${sp.table}:${sp.taxa_id}`);
+          return next !== undefined ? { ...sp, iucn: next.iucn, iucn_year: next.iucn_year } : sp;
         })
       );
       setResults((prev) =>
         prev.map((row) => {
-          const nextIucn = updatedMap.get(row.key);
-          if (nextIucn === undefined) return row;
+          const next = updatedMap.get(row.key);
+          if (next === undefined) return row;
           return {
             ...row,
-            old_iucn: nextIucn,
+            old_iucn: next.iucn,
+            old_iucn_year: next.iucn_year,
             status: 'unchanged',
           };
         })
@@ -527,16 +771,23 @@ export default function IucnUpdateManager() {
     });
   };
 
-  const changedRows = useMemo(() => results.filter((r) => r.status === 'changed'), [results]);
-  const allChangedSelected =
-    changedRows.length > 0 && changedRows.every((r) => selectedUpdateKeys.has(r.key));
+  const visibleChangedRows = useMemo(
+    () => visibleResults.filter((r) => r.status === 'changed'),
+    [visibleResults]
+  );
+  const allVisibleChangedSelected =
+    visibleChangedRows.length > 0 && visibleChangedRows.every((r) => selectedUpdateKeys.has(r.key));
 
   const toggleSelectAllChanged = () => {
-    if (allChangedSelected) {
-      setSelectedUpdateKeys(new Set());
-    } else {
-      setSelectedUpdateKeys(new Set(changedRows.map((r) => r.key)));
-    }
+    setSelectedUpdateKeys((prev) => {
+      const next = new Set(prev);
+      if (allVisibleChangedSelected) {
+        visibleChangedRows.forEach((r) => next.delete(r.key));
+      } else {
+        visibleChangedRows.forEach((r) => next.add(r.key));
+      }
+      return next;
+    });
   };
 
   const handleResetToSelection = () => {
@@ -546,6 +797,9 @@ export default function IucnUpdateManager() {
     setFetchError(null);
     setUpdateSummary(null);
     setResultSearch('');
+    setSortBy(null);
+    setSortOrder('asc');
+    clearColumnFilters();
   };
 
   if (loadingData) {
@@ -877,7 +1131,14 @@ export default function IucnUpdateManager() {
                                 {[sp.common_name_chi, sp.common_name_eng].filter(Boolean).join(' / ') || '—'}
                               </td>
                               <td className="px-3 py-2">
-                                <IucnBadge code={sp.iucn} language={language} />
+                                <div className="flex items-center gap-1.5">
+                                  <IucnBadge code={sp.iucn} language={language} />
+                                  {sp.iucn_year && (
+                                    <span className="text-[10px] font-mono text-slate-400">
+                                      ({sp.iucn_year})
+                                    </span>
+                                  )}
+                                </div>
                               </td>
                             </tr>
                           );
@@ -1072,6 +1333,17 @@ export default function IucnUpdateManager() {
                 </div>
 
                 <div className="flex items-center gap-2.5">
+                  {hasActiveColumnFilters && (
+                    <button
+                      type="button"
+                      onClick={clearColumnFilters}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-700 text-[11px] font-bold transition-colors cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                      <span>{language === 'zh' ? '清除篩選' : 'Clear Filters'}</span>
+                    </button>
+                  )}
+
                   <div className="flex items-center bg-white border border-slate-200 rounded-xl px-2.5 py-1.5">
                     <Search className="w-3.5 h-3.5 text-slate-400 mr-1.5" />
                     <input
@@ -1102,16 +1374,17 @@ export default function IucnUpdateManager() {
               {/* 前後對比 Table */}
               <div className="flex-1 min-h-0 overflow-auto rounded-2xl border border-white bg-white/80 backdrop-blur-xl shadow-sm custom-scrollbar">
                 <table className="w-full text-left border-collapse">
-                  <thead className="sticky top-0 bg-slate-50 border-b border-slate-100 z-10">
-                    <tr>
-                      <th className="w-10 px-3 py-3 text-center">
-                        {changedRows.length > 0 && (
+                  <thead className="sticky top-0 z-10">
+                    {/* Column Header Labels & Sorting */}
+                    <tr className="bg-slate-50 border-b border-slate-100">
+                      <th className="w-10 px-3 py-2.5 text-center">
+                        {visibleChangedRows.length > 0 && (
                           <button
                             type="button"
                             onClick={toggleSelectAllChanged}
-                            title={language === 'zh' ? '全選 / 取消全選所有變更' : 'Toggle select all changed'}
+                            title={language === 'zh' ? '全選 / 取消全選目前顯示的變更' : 'Toggle select all visible changed'}
                             className={`w-4 h-4 rounded flex items-center justify-center border mx-auto cursor-pointer ${
-                              allChangedSelected
+                              allVisibleChangedSelected
                                 ? 'bg-emerald-600 border-emerald-600 text-white'
                                 : 'bg-white border-slate-300 text-transparent'
                             }`}
@@ -1120,21 +1393,135 @@ export default function IucnUpdateManager() {
                           </button>
                         )}
                       </th>
-                      <th className="px-3 py-3 text-[10px] font-black text-slate-400 uppercase">
-                        Taxa ID / Group
+                      {(
+                        [
+                          { key: 'taxa_id', label: 'Taxa ID / Group' },
+                          { key: 'species', label: language === 'zh' ? '物種學名 / 俗名' : 'Species' },
+                          { key: 'before', label: language === 'zh' ? '更新前 (Before)' : 'Before' },
+                        ] as const
+                      ).map((col) => (
+                        <th
+                          key={col.key}
+                          className="px-3 py-2.5 text-[10px] font-black text-slate-400 uppercase whitespace-nowrap"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleSortColumn(col.key)}
+                            className="inline-flex items-center gap-1.5 hover:text-emerald-600 transition-colors cursor-pointer uppercase"
+                          >
+                            <span>{col.label}</span>
+                            {sortBy === col.key ? (
+                              sortOrder === 'asc' ? (
+                                <ChevronUp className="w-3 h-3 text-emerald-500" />
+                              ) : (
+                                <ChevronDown className="w-3 h-3 text-emerald-500" />
+                              )
+                            ) : (
+                              <ArrowUpDown className="w-3 h-3 opacity-30" />
+                            )}
+                          </button>
+                        </th>
+                      ))}
+                      <th className="w-8 px-1 py-2.5" />
+                      {(
+                        [
+                          { key: 'after', label: language === 'zh' ? '更新後 (After)' : 'After' },
+                          { key: 'status', label: language === 'zh' ? '狀態' : 'Status' },
+                        ] as const
+                      ).map((col) => (
+                        <th
+                          key={col.key}
+                          className="px-3 py-2.5 text-[10px] font-black text-slate-400 uppercase whitespace-nowrap"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleSortColumn(col.key)}
+                            className="inline-flex items-center gap-1.5 hover:text-emerald-600 transition-colors cursor-pointer uppercase"
+                          >
+                            <span>{col.label}</span>
+                            {sortBy === col.key ? (
+                              sortOrder === 'asc' ? (
+                                <ChevronUp className="w-3 h-3 text-emerald-500" />
+                              ) : (
+                                <ChevronDown className="w-3 h-3 text-emerald-500" />
+                              )
+                            ) : (
+                              <ArrowUpDown className="w-3 h-3 opacity-30" />
+                            )}
+                          </button>
+                        </th>
+                      ))}
+                    </tr>
+
+                    {/* Column Header Filters Row */}
+                    <tr className="bg-white/95 backdrop-blur-md border-b border-slate-100">
+                      <th className="px-2 py-1.5" />
+                      <th className="px-2 py-1.5 font-normal">
+                        <MultiSelectDropdown
+                          label={language === 'zh' ? '分類群' : 'Group'}
+                          options={columnFilterOptions.groups}
+                          selectedValues={colGroupFilter}
+                          onChange={setColGroupFilter}
+                          placeholder={language === 'zh' ? '全部群組' : 'All Groups'}
+                          minWidth="120px"
+                          italicizeEnglish={false}
+                        />
                       </th>
-                      <th className="px-3 py-3 text-[10px] font-black text-slate-400 uppercase">
-                        {language === 'zh' ? '物種學名 / 俗名' : 'Species'}
+                      <th className="px-2 py-1.5 font-normal">
+                        <div className="flex items-center bg-slate-50/80 border border-slate-200/80 focus-within:border-emerald-400 focus-within:bg-white rounded-lg px-2 py-1 transition-colors">
+                          <Search className="w-3 h-3 text-slate-400 mr-1.5 shrink-0" />
+                          <input
+                            type="text"
+                            value={colSpeciesFilter}
+                            onChange={(e) => setColSpeciesFilter(e.target.value)}
+                            placeholder={language === 'zh' ? '篩選學名/俗名...' : 'Filter species...'}
+                            className="w-full min-w-[110px] bg-transparent border-none outline-none text-[11px] font-semibold text-slate-700 placeholder:text-slate-400"
+                          />
+                          {colSpeciesFilter && (
+                            <button
+                              type="button"
+                              onClick={() => setColSpeciesFilter('')}
+                              className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
                       </th>
-                      <th className="px-3 py-3 text-[10px] font-black text-slate-400 uppercase">
-                        {language === 'zh' ? '更新前 (Before)' : 'Before'}
+                      <th className="px-2 py-1.5 font-normal">
+                        <MultiSelectDropdown
+                          label={language === 'zh' ? '更新前' : 'Before'}
+                          options={columnFilterOptions.before}
+                          selectedValues={colBeforeFilter}
+                          onChange={setColBeforeFilter}
+                          placeholder={language === 'zh' ? '全部' : 'All'}
+                          minWidth="110px"
+                          italicizeEnglish={false}
+                        />
                       </th>
-                      <th className="w-8 px-1 py-3" />
-                      <th className="px-3 py-3 text-[10px] font-black text-slate-400 uppercase">
-                        {language === 'zh' ? '更新後 (After)' : 'After'}
+                      <th className="px-1 py-1.5" />
+                      <th className="px-2 py-1.5 font-normal">
+                        <MultiSelectDropdown
+                          label={language === 'zh' ? '更新後' : 'After'}
+                          options={columnFilterOptions.after}
+                          selectedValues={colAfterFilter}
+                          onChange={setColAfterFilter}
+                          placeholder={language === 'zh' ? '全部' : 'All'}
+                          minWidth="110px"
+                          italicizeEnglish={false}
+                        />
                       </th>
-                      <th className="px-3 py-3 text-[10px] font-black text-slate-400 uppercase">
-                        {language === 'zh' ? '狀態' : 'Status'}
+                      <th className="px-2 py-1.5 font-normal">
+                        <MultiSelectDropdown
+                          label={language === 'zh' ? '狀態' : 'Status'}
+                          options={columnFilterOptions.statuses}
+                          selectedValues={colStatusFilter}
+                          onChange={setColStatusFilter}
+                          placeholder={language === 'zh' ? '全部' : 'All'}
+                          align="right"
+                          minWidth="110px"
+                          italicizeEnglish={false}
+                        />
                       </th>
                     </tr>
                   </thead>
@@ -1185,8 +1572,15 @@ export default function IucnUpdateManager() {
                               {[row.common_name_chi, row.common_name_eng].filter(Boolean).join(' / ') || '—'}
                             </div>
                           </td>
-                          <td className="px-3 py-2.5">
-                            <IucnBadge code={row.old_iucn} language={language} />
+                          <td className="px-3 py-2.5 whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <IucnBadge code={row.old_iucn} language={language} />
+                              {row.old_iucn_year && (
+                                <span className="text-[10px] font-mono font-semibold text-slate-400">
+                                  ({row.old_iucn_year})
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="px-1 py-2.5 text-center">
                             <ArrowRight
@@ -1195,12 +1589,12 @@ export default function IucnUpdateManager() {
                               }`}
                             />
                           </td>
-                          <td className="px-3 py-2.5">
+                          <td className="px-3 py-2.5 whitespace-nowrap">
                             {row.new_iucn ? (
-                              <div className="flex flex-col items-start gap-0.5">
+                              <div className="inline-flex items-center gap-1.5">
                                 <IucnBadge code={row.new_iucn} language={language} />
                                 {row.assessment_year && (
-                                  <span className="text-[9px] font-mono text-slate-400">
+                                  <span className="text-[10px] font-mono font-semibold text-slate-400">
                                     ({row.assessment_year})
                                   </span>
                                 )}
@@ -1222,9 +1616,13 @@ export default function IucnUpdateManager() {
                                   ? language === 'zh'
                                     ? '新增評級'
                                     : 'New'
-                                  : language === 'zh'
-                                    ? '評級變更'
-                                    : 'Changed'}
+                                  : row.old_iucn.trim().toUpperCase() === row.new_iucn.trim().toUpperCase()
+                                    ? language === 'zh'
+                                      ? '年份更新'
+                                      : 'Year Updated'
+                                    : language === 'zh'
+                                      ? '評級變更'
+                                      : 'Changed'}
                               </span>
                             ) : row.status === 'unchanged' ? (
                               <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-500">
@@ -1269,8 +1667,8 @@ export default function IucnUpdateManager() {
         title={language === 'zh' ? '確認批次更新 IUCN 狀態' : 'Confirm Batch IUCN Update'}
         description={
           language === 'zh'
-            ? `確定要將已勾選的 ${selectedUpdateKeys.size} 筆物種的 IUCN 狀態一次更新至 Supabase 資料庫嗎？`
-            : `Are you sure you want to update the IUCN status of ${selectedUpdateKeys.size} selected species in Supabase?`
+            ? `確定要將已勾選的 ${selectedUpdateKeys.size} 筆物種的 IUCN 狀態與評估年份一次更新至 Supabase 資料庫嗎？`
+            : `Are you sure you want to update the IUCN status and assessment year of ${selectedUpdateKeys.size} selected species in Supabase?`
         }
         confirmLabel={language === 'zh' ? '確認更新' : 'Confirm Update'}
         cancelLabel={language === 'zh' ? '取消' : 'Cancel'}

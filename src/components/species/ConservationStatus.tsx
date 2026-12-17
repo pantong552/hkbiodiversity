@@ -56,6 +56,7 @@ export default function ConservationStatus({ species }: ConservationStatusProps)
       labelChi: 'IUCN 紅皮書', 
       labelEng: 'IUCN Red List', 
       value: species.iucn,
+      subValue: species.iucn_year ? String(species.iucn_year) : null,
       isHkbws: false
     },
     { 
@@ -128,8 +129,13 @@ export default function ConservationStatus({ species }: ConservationStatusProps)
                 {status.isHkbws && <HkbwsCategoryInfoModal />}
               </span>
             </span>
-            <div className="text-xs sm:text-base font-bold sm:font-black px-3 sm:px-5 py-2 sm:py-3.5 rounded-xl sm:rounded-2xl transition-all flex items-center justify-center text-center leading-tight bg-emerald-50 text-emerald-700 border border-emerald-200 group-hover:bg-emerald-100 group-hover:border-emerald-300 shadow-sm">
-              {status.value}
+            <div className="text-xs sm:text-base font-bold sm:font-black px-3 sm:px-5 py-2 sm:py-3.5 rounded-xl sm:rounded-2xl transition-all flex items-center justify-center gap-1.5 text-center leading-tight bg-emerald-50 text-emerald-700 border border-emerald-200 group-hover:bg-emerald-100 group-hover:border-emerald-300 shadow-sm">
+              <span>{status.value}</span>
+              {'subValue' in status && status.subValue && (
+                <span className="text-[10px] sm:text-xs font-bold text-emerald-600/80">
+                  ({status.subValue})
+                </span>
+              )}
             </div>
           </div>
         ))}
