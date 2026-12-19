@@ -42,7 +42,7 @@ import CustomDropdown from '@/components/ui/CustomDropdown';
 import useOfflineRouting from '@/hooks/useOfflineRouting';
 import { useWaypointSync } from '@/hooks/useWaypointSync';
 import { useTrackSync } from '@/hooks/useTrackSync';
-import { Bug, Building2, Calendar, Camera, Check, ChevronDown, ChevronLeft, ChevronUp, CircleAlert, Eye, EyeOff, ExternalLink, Info, Layers, Leaf, LoaderCircle, Lock, Map as MapIcon, MapPin, Mountain, Plus, RefreshCw, Route as RouteIcon, Search, Download, Sparkles, Trash2, X } from 'lucide-react';
+import { Bug, Building2, Calendar, Camera, Check, ChevronDown, ChevronLeft, ChevronUp, CircleAlert, Eye, EyeOff, ExternalLink, Filter, Info, Layers, Leaf, LoaderCircle, Lock, Map as MapIcon, MapPin, Mountain, Plus, RefreshCw, Route as RouteIcon, Search, Download, Sparkles, Trash2, X } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
 import { useSpeciesPanel } from '@/context/SpeciesPanelContext';
@@ -68,7 +68,12 @@ import WaypointActionMenu from '@/components/map/WaypointActionMenu';
 import type { SuggestionItem } from '@/app/api/species/suggest/route';
 import { useInaturalistPhoto } from '@/hooks/useInaturalistPhoto';
 import {
+  countDistributionGridsBySource,
+  DEFAULT_DISTRIBUTION_GRID_SOURCE_VISIBILITY,
   type DistributionGridDetails,
+  type DistributionGridSourceKey,
+  type DistributionGridSourceVisibility,
+  filterDistributionGridBySources,
   getSpeciesDistributionKey,
   isDistributionGridReadyForSpecies,
   isSensitiveSpecies,
@@ -120,6 +125,7 @@ interface SelectedSpeciesGrid {
   colorIndex: number;
   color: string;
   visible: boolean;
+  sources: DistributionGridSourceVisibility;
 }
 
 interface HoveredSpeciesGridSpecies {
@@ -2252,7 +2258,6 @@ export default function MapPageClient() {
   const { user, isAuthorized, isLoading: isAuthLoading, openAuthReminder, profile } = useAuth();
   const isCloudSyncEnabled = Boolean(profile?.map_cloud_sync_enabled);
   const { isAccountOpen, setIsAccountOpen } = useSpeciesPanel();
-  const isAdmin = profile?.role === 'admin';
   const prefersReducedMotion = useReducedMotion();
   const offlineRouting = useOfflineRouting();
   const calculateOfflineRoute = offlineRouting.calculateRoute;
@@ -2276,6 +2281,13 @@ export default function MapPageClient() {
     top: number;
   } | null>(null);
   const speciesColorPickerRef = useRef<HTMLDivElement>(null);
+  const [speciesSourceFilter, setSpeciesSourceFilter] = useState<{
+    speciesKey: string;
+    anchor: HTMLButtonElement;
+    left: number;
+    top: number;
+  } | null>(null);
+  const speciesSourceFilterRef = useRef<HTMLDivElement>(null);
   const [activeSidebarPanel, setActiveSidebarPanel] = useState<MapSidebarPanelId | null>('species');
   const [weatherPanelTab, setWeatherPanelTab] = useState<WeatherPanelTab>('overview');
   const isMapSidebarCollapsed = activeSidebarPanel === null;
@@ -2322,6 +2334,8 @@ export default function MapPageClient() {
   const buildingHeightScaleRef = useRef(0);
   const speciesColorPickerAnchor = speciesColorPicker?.anchor;
   const speciesColorPickerSpeciesKey = speciesColorPicker?.speciesKey;
+  const speciesSourceFilterAnchor = speciesSourceFilter?.anchor;
+  const speciesSourceFilterSpeciesKey = speciesSourceFilter?.speciesKey;
 
   useEffect(() => {
     if (!speciesColorPickerAnchor || !speciesColorPickerSpeciesKey) return;
@@ -2382,6 +2396,66 @@ export default function MapPageClient() {
       window.visualViewport?.removeEventListener('resize', keepPickerInViewport);
     };
   }, [speciesColorPicker]);
+
+  useEffect(() => {
+    if (!speciesSourceFilterAnchor || !speciesSourceFilterSpeciesKey) return;
+
+    const handlePointerDown = (event: globalThis.PointerEvent) => {
+      if (!(event.target instanceof Node)) return;
+      if (
+        speciesSourceFilterAnchor.contains(event.target)
+        || speciesSourceFilterRef.current?.contains(event.target)
+      ) return;
+      setSpeciesSourceFilter(null);
+    };
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setSpeciesSourceFilter(null);
+      speciesSourceFilterAnchor.focus();
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [speciesSourceFilterAnchor, speciesSourceFilterSpeciesKey]);
+
+  useLayoutEffect(() => {
+    if (!speciesSourceFilter) return;
+
+    const keepFilterInViewport = () => {
+      const popover = speciesSourceFilterRef.current;
+      if (!popover) return;
+
+      const width = popover.offsetWidth;
+      const height = popover.offsetHeight;
+      const anchorBounds = speciesSourceFilter.anchor.getBoundingClientRect();
+      const margin = 12;
+      const maxLeft = Math.max(margin, window.innerWidth - width - margin);
+      const maxTop = Math.max(margin, window.innerHeight - height - margin);
+      const left = Math.min(Math.max(anchorBounds.left, margin), maxLeft);
+      const preferredTop = anchorBounds.bottom + height + margin <= window.innerHeight - margin
+        ? anchorBounds.bottom + margin
+        : anchorBounds.top - height - margin;
+      const top = Math.min(Math.max(preferredTop, margin), maxTop);
+
+      setSpeciesSourceFilter((current) => {
+        if (!current || current.speciesKey !== speciesSourceFilter.speciesKey) return current;
+        if (current.left === left && current.top === top) return current;
+        return { ...current, left, top };
+      });
+    };
+
+    keepFilterInViewport();
+    window.addEventListener('resize', keepFilterInViewport);
+    window.visualViewport?.addEventListener('resize', keepFilterInViewport);
+    return () => {
+      window.removeEventListener('resize', keepFilterInViewport);
+      window.visualViewport?.removeEventListener('resize', keepFilterInViewport);
+    };
+  }, [speciesSourceFilter]);
   const [areContoursEnabled, setAreContoursEnabled] = useState(false);
   const [areHabitatsEnabled, setAreHabitatsEnabled] = useState(false);
   const [protectedAreaSelection, setProtectedAreaSelection] = useState<Set<ProtectedAreaLayerId>>(
@@ -3328,6 +3402,7 @@ export default function MapPageClient() {
         colorIndex,
         color: getSpeciesGridDefaultColor(colorIndex),
         visible: true,
+        sources: { ...DEFAULT_DISTRIBUTION_GRID_SOURCE_VISIBILITY },
       }];
     });
     loadSelectedSpeciesGrid(species);
@@ -3360,6 +3435,7 @@ export default function MapPageClient() {
       return species.length > 0 ? { ...current, species } : null;
     });
     setSpeciesColorPicker((current) => current?.speciesKey === speciesKey ? null : current);
+    setSpeciesSourceFilter((current) => current?.speciesKey === speciesKey ? null : current);
   }, []);
 
   const updateSpeciesGridColor = useCallback((speciesKey: string, color: string) => {
@@ -3399,13 +3475,87 @@ export default function MapPageClient() {
     loadSelectedSpeciesGrid(species, true);
   }, [loadSelectedSpeciesGrid]);
 
+  // 切換單一物種的資料來源顯示狀態（iNaturalist / BGIS / eBird）
+  const toggleSpeciesGridSource = useCallback((
+    speciesKey: string,
+    sourceKey: DistributionGridSourceKey,
+  ) => {
+    const selection = selectedSpeciesGrids.find((item) => item.speciesKey === speciesKey);
+    if (!selection) return;
+    const nextSources: DistributionGridSourceVisibility = {
+      ...selection.sources,
+      [sourceKey]: !selection.sources[sourceKey],
+    };
+
+    setSelectedSpeciesGrids((current) => current.map((item) => (
+      item.speciesKey === speciesKey ? { ...item, sources: nextSources } : item
+    )));
+
+    const gridState = speciesGridStates[speciesKey];
+    if (gridState && isDistributionGridReadyForSpecies(selection.species, gridState)) {
+      const nextData = filterDistributionGridBySources(gridState.data, nextSources);
+      setSelectedSpeciesGrid((current) => {
+        if (!current || !current.speciesKeys.includes(speciesKey)) return current;
+        const stillHasGrid = nextData.features.some(
+          ({ properties }) => properties.grid_id === current.gridId,
+        );
+        if (stillHasGrid) return current;
+        const speciesKeys = current.speciesKeys.filter((key) => key !== speciesKey);
+        if (speciesKeys.length === 0) return null;
+        return {
+          ...current,
+          speciesKeys,
+          activeSpeciesKey: speciesKeys.includes(current.activeSpeciesKey)
+            ? current.activeSpeciesKey
+            : speciesKeys[0],
+        };
+      });
+    }
+
+    setHoveredSpeciesGrid((current) => {
+      if (!current) return null;
+      const nextSpecies = current.species.flatMap((entry) => {
+        if (entry.speciesKey !== speciesKey) return [entry];
+        const nextEntry = {
+          ...entry,
+          inatCount: nextSources.inat ? entry.inatCount : 0,
+          bgisCount: nextSources.bgis ? entry.bgisCount : 0,
+          ebirdCount: nextSources.ebird ? entry.ebirdCount : 0,
+        };
+        const total = nextEntry.inatCount + nextEntry.bgisCount + nextEntry.ebirdCount;
+        return total > 0 ? [nextEntry] : [];
+      });
+      return nextSpecies.length > 0 ? { ...current, species: nextSpecies } : null;
+    });
+  }, [selectedSpeciesGrids, speciesGridStates]);
+
+  // 重設單一物種為顯示全部資料來源
+  const resetSpeciesGridSources = useCallback((speciesKey: string) => {
+    setSelectedSpeciesGrids((current) => current.map((item) => (
+      item.speciesKey === speciesKey
+        ? { ...item, sources: { ...DEFAULT_DISTRIBUTION_GRID_SOURCE_VISIBILITY } }
+        : item
+    )));
+  }, []);
+
   const speciesGridLayers = selectedSpeciesGrids.map((selection) => {
     const gridState = speciesGridStates[selection.speciesKey]
       ?? { status: 'loading' as const, speciesKey: selection.speciesKey };
+    const rawData = isDistributionGridReadyForSpecies(selection.species, gridState)
+      ? gridState.data
+      : null;
+    const sourceGridCounts = rawData ? countDistributionGridsBySource(rawData) : null;
+    const data = rawData ? filterDistributionGridBySources(rawData, selection.sources) : null;
+    const hasActiveSourceFilter = !selection.sources.inat
+      || !selection.sources.bgis
+      || !selection.sources.ebird;
     return {
       ...selection,
       gridState,
-      data: isDistributionGridReadyForSpecies(selection.species, gridState) ? gridState.data : null,
+      rawData,
+      sourceGridCounts,
+      hasActiveSourceFilter,
+      data,
       colors: getSpeciesGridColorSeries(selection.color),
       sourceId: `species-distribution-grid-${selection.colorIndex}`,
       layerId: `species-distribution-grid-fill-${selection.colorIndex}`,
@@ -3417,6 +3567,9 @@ export default function MapPageClient() {
   const visibleSpeciesGridLayerIds = new Set(visibleSpeciesGridLayers.map(({ layerId }) => layerId));
   const activeSpeciesColorPickerLayer = speciesColorPicker
     ? speciesGridLayers.find(({ speciesKey }) => speciesKey === speciesColorPicker.speciesKey)
+    : undefined;
+  const activeSpeciesSourceFilterLayer = speciesSourceFilter
+    ? speciesGridLayers.find(({ speciesKey }) => speciesKey === speciesSourceFilter.speciesKey)
     : undefined;
   const selectedGrid = selectedSpeciesGrid;
   const selectedSpeciesGridTabs = selectedGrid
@@ -5958,18 +6111,7 @@ export default function MapPageClient() {
                 role="tooltip"
                 className="max-h-[min(60vh,24rem)] min-w-[180px] max-w-[min(18rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-slate-200/90 bg-white/95 px-3.5 py-2.5 text-slate-800 shadow-lg shadow-slate-900/10 backdrop-blur-md"
               >
-                <p className="border-b border-slate-200 pb-1.5 text-xs font-bold text-emerald-700">
-                  {language === 'zh' ? '網格' : 'Grid'} {hoveredSpeciesGrid.gridId}
-                  <span className="ml-1.5 font-mono text-[10px] font-medium text-slate-500">
-                    (ID: {hoveredSpeciesGrid.gridId})
-                  </span>
-                  {isAdmin && (
-                    <span className="ml-1.5 font-mono text-[10px] font-medium text-slate-500">
-                      (ID: {hoveredSpeciesGrid.gridId})
-                    </span>
-                  )}
-                </p>
-                <div className="space-y-2 pt-1.5">
+                <div className="space-y-2">
                   {hoveredSpeciesGrid.species.map((species) => (
                     <section key={species.speciesKey} className="border-t border-slate-200 pt-2 first:border-0 first:pt-0">
                       <p className="mb-1 flex min-w-0 items-center gap-1.5 truncate text-[10px] font-medium italic text-slate-700">
@@ -6160,20 +6302,11 @@ export default function MapPageClient() {
                 )}
                 <div className="flex w-full items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <h2 className="flex min-w-0 items-center gap-1 whitespace-nowrap text-base font-extrabold tracking-tight sm:text-lg">
+                    <h2 className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-base font-extrabold tracking-tight sm:text-lg">
                       <MapPin className="h-4 w-4 shrink-0 text-emerald-300" aria-hidden="true" />
-                      <span className="shrink-0">{language === 'zh' ? '網格' : 'Grid'}</span>
                       <span className="min-w-0 truncate">
-                        {selectedSpeciesGridFeature.properties.grid_id}
+                        {language === 'zh' ? '網格觀測紀錄' : 'Grid Observations'}
                       </span>
-                      <span className="shrink-0 text-[10px] font-medium text-emerald-200">
-                        (ID: {selectedSpeciesGridFeature.properties.grid_id})
-                      </span>
-                      {isAdmin && (
-                        <span className="shrink-0 text-[10px] font-medium text-emerald-200">
-                          (ID: {selectedSpeciesGridFeature.properties.grid_id})
-                        </span>
-                      )}
                     </h2>
                     <p className="mt-0.5 truncate text-[11px] italic font-medium text-emerald-200">
                       {activeGridSelection.species.scientific_name}
@@ -6421,14 +6554,22 @@ export default function MapPageClient() {
                 opacity: { duration: prefersReducedMotion ? 0.2 : 0.3 },
                 borderWidth: { duration: prefersReducedMotion ? 0.2 : 0.3 },
               }}
-              className="pointer-events-auto absolute bottom-12 left-3 z-30 w-fit max-w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg shadow-slate-900/10 backdrop-blur-md"
+              className="pointer-events-auto absolute bottom-12 left-3 z-30 w-fit max-w-[min(23.5rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-lg shadow-slate-900/10 backdrop-blur-md"
             >
               <div className="flex min-h-10 items-center gap-1 px-2">
                 <button
                   type="button"
                   aria-expanded={isSpeciesGridLegendOpen}
                   aria-controls="map-species-grid-legend"
-                  onClick={() => setIsSpeciesGridLegendOpen((open) => !open)}
+                  onClick={() => {
+                    setIsSpeciesGridLegendOpen((open) => {
+                      if (open) {
+                        setSpeciesColorPicker(null);
+                        setSpeciesSourceFilter(null);
+                      }
+                      return !open;
+                    });
+                  }}
                   className="flex min-h-10 min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 px-1 text-xs font-bold text-slate-800 transition-colors hover:text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 motion-reduce:transition-none"
                 >
                   <span className="flex items-center gap-2">
@@ -6458,8 +6599,8 @@ export default function MapPageClient() {
                   <ul className="max-h-64 min-w-0 space-y-1 overflow-x-hidden overflow-y-auto border-t border-slate-100 px-2 no-scrollbar">
                     <AnimatePresence initial={false}>
                       {speciesGridLayers.map((layer) => {
-                        const gridCount = layer.gridState.status === 'ready'
-                          ? layer.gridState.data.features.length
+                        const gridCount = layer.data
+                          ? layer.data.features.length
                           : null;
                         const gridCountLabel = gridCount !== null
                           ? gridCount.toLocaleString()
@@ -6498,6 +6639,7 @@ export default function MapPageClient() {
                             <button
                               type="button"
                               onClick={(event) => {
+                                setSpeciesSourceFilter(null);
                                 if (speciesColorPicker?.speciesKey === layer.speciesKey) {
                                   setSpeciesColorPicker(null);
                                   return;
@@ -6554,6 +6696,56 @@ export default function MapPageClient() {
                                 </span>
                               )}
                             <div className="ml-[5px] flex shrink-0 items-center gap-0">
+                              <button
+                                type="button"
+                                disabled={layer.gridState.status !== 'ready'}
+                                onClick={(event) => {
+                                  setSpeciesColorPicker(null);
+                                  if (speciesSourceFilter?.speciesKey === layer.speciesKey) {
+                                    setSpeciesSourceFilter(null);
+                                    return;
+                                  }
+                                  const bounds = event.currentTarget.getBoundingClientRect();
+                                  const popoverWidth = Math.min(272, window.innerWidth - 24);
+                                  const popoverHeight = 250;
+                                  const topBelow = bounds.bottom + 8;
+                                  setSpeciesSourceFilter({
+                                    speciesKey: layer.speciesKey,
+                                    anchor: event.currentTarget,
+                                    left: Math.max(12, Math.min(bounds.left, window.innerWidth - popoverWidth - 12)),
+                                    top: topBelow + popoverHeight <= window.innerHeight - 12
+                                      ? topBelow
+                                      : Math.max(12, bounds.top - popoverHeight - 8),
+                                  });
+                                }}
+                                aria-label={language === 'zh'
+                                  ? `篩選 ${layer.species.scientific_name} 的資料來源`
+                                  : `Filter data sources for ${layer.species.scientific_name}`}
+                                aria-haspopup="dialog"
+                                aria-expanded={speciesSourceFilter?.speciesKey === layer.speciesKey}
+                                aria-controls={speciesSourceFilter?.speciesKey === layer.speciesKey
+                                  ? `species-grid-source-filter-${layer.colorIndex}`
+                                  : undefined}
+                                title={language === 'zh'
+                                  ? '篩選 iNaturalist、BGIS、eBird 網格'
+                                  : 'Filter iNaturalist, BGIS, and eBird grids'}
+                                className={`relative flex h-8 w-6 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${layer.gridState.status !== 'ready'
+                                    ? 'cursor-not-allowed text-slate-300'
+                                    : speciesSourceFilter?.speciesKey === layer.speciesKey
+                                      ? 'cursor-pointer bg-emerald-50 text-emerald-700'
+                                      : layer.hasActiveSourceFilter
+                                        ? 'cursor-pointer text-emerald-700 hover:bg-emerald-50/70'
+                                        : 'cursor-pointer text-slate-500 hover:text-emerald-700'
+                                  }`}
+                              >
+                                <Filter className="h-3.5 w-3.5" aria-hidden="true" />
+                                {layer.hasActiveSourceFilter && (
+                                  <span
+                                    aria-hidden="true"
+                                    className="absolute right-0.5 top-1.5 h-1.5 w-1.5 rounded-full bg-emerald-600"
+                                  />
+                                )}
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => toggleSpeciesGridVisibility(layer.speciesKey)}
@@ -6669,6 +6861,136 @@ export default function MapPageClient() {
               </div>
             </div>
           </div>,
+          document.body,
+        )}
+        {typeof document !== 'undefined' && createPortal(
+          <AnimatePresence>
+            {speciesSourceFilter && activeSpeciesSourceFilterLayer && activeSpeciesSourceFilterLayer.sourceGridCounts && (
+              <motion.div
+                key={activeSpeciesSourceFilterLayer.speciesKey}
+                ref={speciesSourceFilterRef}
+                id={`species-grid-source-filter-${activeSpeciesSourceFilterLayer.colorIndex}`}
+                role="dialog"
+                aria-labelledby={`species-grid-source-filter-title-${activeSpeciesSourceFilterLayer.colorIndex}`}
+                initial={{ opacity: 0, scale: 0.95, y: 6 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 6 }}
+                transition={{
+                  duration: prefersReducedMotion ? 0.12 : 0.18,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                className="fixed z-[1200] max-h-[calc(100dvh-24px)] w-[min(17.5rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl shadow-slate-900/20"
+                style={{ left: speciesSourceFilter.left, top: speciesSourceFilter.top }}
+              >
+            <div className="mb-3 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+                  {language === 'zh' ? '資料來源篩選' : 'Source filter'}
+                </p>
+                <p
+                  id={`species-grid-source-filter-title-${activeSpeciesSourceFilterLayer.colorIndex}`}
+                  className="truncate text-sm font-semibold italic text-slate-800"
+                >
+                  {activeSpeciesSourceFilterLayer.species.scientific_name}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  speciesSourceFilter.anchor.focus();
+                  setSpeciesSourceFilter(null);
+                }}
+                aria-label={language === 'zh' ? '關閉資料來源篩選' : 'Close source filter'}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="space-y-1.5">
+              {([
+                {
+                  key: 'inat' as const,
+                  label: 'iNaturalist',
+                  dotClass: 'bg-emerald-600',
+                  count: activeSpeciesSourceFilterLayer.sourceGridCounts.inat,
+                },
+                {
+                  key: 'bgis' as const,
+                  label: 'BGIS',
+                  dotClass: 'bg-teal-600',
+                  count: activeSpeciesSourceFilterLayer.sourceGridCounts.bgis,
+                },
+                {
+                  key: 'ebird' as const,
+                  label: 'eBird',
+                  dotClass: 'bg-sky-600',
+                  count: activeSpeciesSourceFilterLayer.sourceGridCounts.ebird,
+                },
+              ]).map((source) => {
+                const isChecked = activeSpeciesSourceFilterLayer.sources[source.key];
+                return (
+                  <button
+                    key={source.key}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={isChecked}
+                    onClick={() => toggleSpeciesGridSource(activeSpeciesSourceFilterLayer.speciesKey, source.key)}
+                    className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${isChecked
+                        ? 'border-slate-200 bg-slate-50/80 text-slate-800 hover:bg-slate-100/80'
+                        : 'border-slate-100 bg-white text-slate-400 hover:bg-slate-50'
+                      }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        aria-hidden="true"
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${isChecked
+                            ? 'border-emerald-600 bg-emerald-600 text-white'
+                            : 'border-slate-300 bg-white text-transparent'
+                          }`}
+                      >
+                        <Check className="h-3 w-3" strokeWidth={3} />
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className={`h-2 w-2 shrink-0 rounded-full ${source.dotClass} ${isChecked ? 'opacity-100' : 'opacity-35'}`}
+                      />
+                      <span className="truncate text-xs font-semibold">
+                        {source.label}
+                      </span>
+                    </span>
+                    <span
+                      className={`shrink-0 text-[11px] font-semibold tabular-nums ${source.count === 0
+                          ? 'text-slate-400'
+                          : isChecked
+                            ? 'text-slate-600'
+                            : 'text-slate-400'
+                        }`}
+                    >
+                      {source.count.toLocaleString()} {language === 'zh' ? '網格' : source.count === 1 ? 'grid' : 'grids'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-[11px]">
+              <span className="font-medium text-slate-500 tabular-nums">
+                {language === 'zh'
+                  ? `顯示 ${activeSpeciesSourceFilterLayer.data?.features.length.toLocaleString() ?? 0} / ${activeSpeciesSourceFilterLayer.rawData?.features.length.toLocaleString() ?? 0} 網格`
+                  : `Showing ${activeSpeciesSourceFilterLayer.data?.features.length.toLocaleString() ?? 0} / ${activeSpeciesSourceFilterLayer.rawData?.features.length.toLocaleString() ?? 0} grids`}
+              </span>
+              {activeSpeciesSourceFilterLayer.hasActiveSourceFilter && (
+                <button
+                  type="button"
+                  onClick={() => resetSpeciesGridSources(activeSpeciesSourceFilterLayer.speciesKey)}
+                  className="cursor-pointer font-semibold text-emerald-700 transition-colors hover:text-emerald-900 hover:underline focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                >
+                  {language === 'zh' ? '全部顯示' : 'Show all'}
+                </button>
+              )}
+            </div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
           document.body,
         )}
         <MapPageSidebar

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import Image from 'next/image';
 import { AnimatePresence, motion } from 'framer-motion';
 import { X } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
@@ -140,9 +141,18 @@ export default function IUCNInfoModal({ isOpen, onClose }: IUCNInfoModalProps) {
             className="relative flex max-h-[min(820px,calc(100dvh-32px))] w-full max-w-[720px] flex-col overflow-hidden rounded-[2rem] bg-white shadow-[0_20px_50px_-12px_rgba(0,0,0,0.25)]"
           >
             <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 sm:px-6">
-              <h2 id="iucn-info-title" className="text-lg font-black text-slate-900">
-                {language === 'zh' ? 'IUCN 類別說明' : 'IUCN Category Explanations'}
-              </h2>
+              <div className="flex min-w-0 items-center gap-2.5">
+                <Image
+                  src="/images/partners/iucn-red-list.webp"
+                  alt="IUCN Red List"
+                  width={32}
+                  height={30}
+                  className="h-7 w-auto shrink-0 object-contain"
+                />
+                <h2 id="iucn-info-title" className="truncate text-lg font-black text-slate-900">
+                  {language === 'zh' ? 'IUCN 類別說明' : 'IUCN Category Explanations'}
+                </h2>
+              </div>
               <button
                 ref={closeButtonRef}
                 type="button"

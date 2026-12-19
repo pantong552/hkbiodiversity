@@ -197,6 +197,10 @@ const nextConfig: NextConfig = {
         search: '',
       },
       {
+        pathname: '/images/partners/iucn-red-list.webp',
+        search: '',
+      },
+      {
         pathname: '/api/image/transform',
         search: '',
       },

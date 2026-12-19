@@ -972,7 +972,7 @@ export default function SidebarFilter({
                       <button
                         type="button"
                         onClick={() => toggleExpand('iucn')}
-                        className="inline-flex h-8 w-11 items-center justify-end text-slate-400 transition-colors hover:text-emerald-700"
+                        className="inline-flex h-8 w-11 items-center justify-end text-slate-700 transition-colors hover:text-emerald-700"
                         aria-expanded={expanded.iucn}
                         aria-label={language === 'zh'
                           ? `${expanded.iucn ? '收起' : '展開'} IUCN 狀態`

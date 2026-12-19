@@ -364,7 +364,7 @@ export default function SpeciesCard({
         {/* Bottom Title Overlay for Detail Mode */}
         {!isPhoto && (
           <div className={`
-            absolute inset-x-0 bottom-0 p-4 pt-12 z-10 transition-colors duration-500
+            absolute inset-x-0 bottom-0 px-3 pb-2.5 pt-12 z-10 transition-colors duration-500
             ${isPlaceholder 
               ? 'bg-gradient-to-t from-slate-100/80 via-slate-50/20 to-transparent' 
               : 'bg-gradient-to-t from-black/80 via-black/40 to-transparent'}

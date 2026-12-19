@@ -24,6 +24,26 @@ export interface DistributionGridProperties {
   totalCount: number;
 }
 
+export type DistributionGridSourceKey = 'inat' | 'bgis' | 'ebird';
+
+export interface DistributionGridSourceVisibility {
+  inat: boolean;
+  bgis: boolean;
+  ebird: boolean;
+}
+
+export const DEFAULT_DISTRIBUTION_GRID_SOURCE_VISIBILITY: DistributionGridSourceVisibility = {
+  inat: true,
+  bgis: true,
+  ebird: true,
+};
+
+export interface DistributionGridSourceCounts {
+  inat: number;
+  bgis: number;
+  ebird: number;
+}
+
 export interface DistributionGridDetails {
   observations: InatObservation[];
   bgisDataset: { datasetID: number; count: number }[];
@@ -240,4 +260,56 @@ export function aggregateDistributionGrid(
   ebirdGridJson: Record<string, number> | string | null | undefined,
 ): DistributionGridCollection {
   return aggregateDistributionGridWithDetails(grid, observations, bgisRecords, ebirdGridJson).data;
+}
+
+// 統計各資料來源（iNaturalist、BGIS、eBird）各自涵蓋的網格數量
+export function countDistributionGridsBySource(
+  data: DistributionGridCollection,
+): DistributionGridSourceCounts {
+  let inat = 0;
+  let bgis = 0;
+  let ebird = 0;
+
+  for (const feature of data.features) {
+    if (feature.properties.inatCount > 0) inat += 1;
+    if (feature.properties.bgisCount > 0) bgis += 1;
+    if (feature.properties.ebirdCount > 0) ebird += 1;
+  }
+
+  return { inat, bgis, ebird };
+}
+
+// 依啟用的資料來源過濾網格，並重新計算各來源與總紀錄數
+export function filterDistributionGridBySources(
+  data: DistributionGridCollection,
+  sources: DistributionGridSourceVisibility,
+): DistributionGridCollection {
+  if (sources.inat && sources.bgis && sources.ebird) {
+    return data;
+  }
+
+  const features: DistributionGridFeature[] = [];
+  for (const feature of data.features) {
+    const inatCount = sources.inat ? feature.properties.inatCount : 0;
+    const bgisCount = sources.bgis ? feature.properties.bgisCount : 0;
+    const ebirdCount = sources.ebird ? feature.properties.ebirdCount : 0;
+    const totalCount = inatCount + bgisCount + ebirdCount;
+    if (totalCount === 0) continue;
+
+    features.push({
+      ...feature,
+      properties: {
+        ...feature.properties,
+        inatCount,
+        bgisCount,
+        ebirdCount,
+        totalCount,
+      },
+    });
+  }
+
+  return {
+    type: 'FeatureCollection',
+    features,
+  };
 }

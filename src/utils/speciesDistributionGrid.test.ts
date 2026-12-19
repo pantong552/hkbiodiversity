@@ -5,6 +5,8 @@ import type { InatObservation } from './inaturalist';
 import {
   aggregateDistributionGrid,
   aggregateDistributionGridWithDetails,
+  countDistributionGridsBySource,
+  filterDistributionGridBySources,
   getSpeciesDistributionKey,
   isDistributionGridReadyForSpecies,
   isSensitiveSpecies,
@@ -127,4 +129,91 @@ test('does not expose a ready grid for a sensitive or different selected species
     ...readyState,
     speciesKey: getSpeciesDistributionKey(sensitive),
   }), false);
+});
+
+test('counts and filters distribution grids by individual data sources', () => {
+  const multiGrid = {
+    type: 'FeatureCollection' as const,
+    features: [
+      {
+        type: 'Feature' as const,
+        properties: { grid_no: '1' },
+        geometry: {
+          type: 'Polygon' as const,
+          coordinates: [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]],
+        },
+      },
+      {
+        type: 'Feature' as const,
+        properties: { grid_no: '2' },
+        geometry: {
+          type: 'Polygon' as const,
+          coordinates: [[[1, 0], [2, 0], [2, 1], [1, 1], [1, 0]]],
+        },
+      },
+      {
+        type: 'Feature' as const,
+        properties: { grid_no: '3' },
+        geometry: {
+          type: 'Polygon' as const,
+          coordinates: [[[2, 0], [3, 0], [3, 1], [2, 1], [2, 0]]],
+        },
+      },
+    ],
+  };
+
+  const aggregated = aggregateDistributionGrid(
+    multiGrid,
+    [observation(1, '0.5,0.5'), observation(2, '0.5,1.5')],
+    [{ no: 1, count: 4, dataset: [] }],
+    { '2': 3, '3': 5 },
+  );
+
+  assert.deepEqual(countDistributionGridsBySource(aggregated), {
+    inat: 2,
+    bgis: 1,
+    ebird: 2,
+  });
+
+  // 隱藏 iNaturalist 後，網格 1 剩 BGIS、網格 2 剩 eBird、網格 3 剩 eBird
+  const withoutInat = filterDistributionGridBySources(aggregated, {
+    inat: false,
+    bgis: true,
+    ebird: true,
+  });
+  assert.equal(withoutInat.features.length, 3);
+  assert.deepEqual(withoutInat.features[0].properties, {
+    grid_id: '1',
+    grid_no: '1',
+    inatCount: 0,
+    bgisCount: 4,
+    ebirdCount: 0,
+    totalCount: 4,
+  });
+  assert.deepEqual(withoutInat.features[1].properties, {
+    grid_id: '2',
+    grid_no: '2',
+    inatCount: 0,
+    bgisCount: 0,
+    ebirdCount: 3,
+    totalCount: 3,
+  });
+
+  // 只顯示 BGIS 時，僅保留網格 1
+  const onlyBgis = filterDistributionGridBySources(aggregated, {
+    inat: false,
+    bgis: true,
+    ebird: false,
+  });
+  assert.equal(onlyBgis.features.length, 1);
+  assert.equal(onlyBgis.features[0].properties.grid_id, '1');
+  assert.equal(onlyBgis.features[0].properties.totalCount, 4);
+
+  // 全部隱藏時回傳空集合
+  const noneVisible = filterDistributionGridBySources(aggregated, {
+    inat: false,
+    bgis: false,
+    ebird: false,
+  });
+  assert.equal(noneVisible.features.length, 0);
 });
