@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Crosshair, Pause, Play, RotateCcw, X } from 'lucide-react';
 import {
   interpolatePlaybackAtTime,
@@ -9,6 +9,8 @@ import {
 } from '@/utils/gpx';
 
 const SPEED_OPTIONS = [1, 2, 5, 10, 30, 60, 120] as const;
+// HUD 文字與進度條節流至 ~8.3 FPS (120ms)，而地圖游標與鏡頭跟隨走 requestAnimationFrame 60FPS 原生 API
+const HUD_UPDATE_INTERVAL_MS = 120;
 
 interface TrackPlaybackBarProps {
   trackName: string;
@@ -48,26 +50,47 @@ export default function TrackPlaybackBar({
   const isZh = language === 'zh';
   const [isPlaying, setIsPlaying] = useState(true);
   const [speed, setSpeed] = useState<number>(10);
-  const [elapsedMs, setElapsedMs] = useState(0);
+  const [hudElapsedMs, setHudElapsedMs] = useState(0);
+
   const lastRafTimeRef = useRef<number | null>(null);
+  const lastHudUpdateRef = useRef(0);
+  const elapsedMsRef = useRef(0);
+  const onFrameChangeRef = useRef(onFrameChange);
+
+  useEffect(() => {
+    onFrameChangeRef.current = onFrameChange;
+  }, [onFrameChange]);
 
   const frame = useMemo(
-    () => interpolatePlaybackAtTime(timeline, elapsedMs),
-    [timeline, elapsedMs],
+    () => interpolatePlaybackAtTime(timeline, hudElapsedMs),
+    [timeline, hudElapsedMs],
   );
 
-  // 每次 frame 變更通知地圖更新已完成路段與動態游標
-  useEffect(() => {
-    onFrameChange(frame);
-  }, [frame, onFrameChange]);
+  // 立即更新 MapLibre 原生游標/鏡頭，並視情況同步 HUD
+  const commitElapsed = useCallback((nextElapsed: number, forceHud: boolean, nowMs?: number) => {
+    const clamped = Math.max(0, Math.min(nextElapsed, timeline.totalDurationMs));
+    elapsedMsRef.current = clamped;
+    onFrameChangeRef.current(interpolatePlaybackAtTime(timeline, clamped));
 
-  // 切換路線時重設至起點並自動播放
-  useEffect(() => {
-    setElapsedMs(0);
-    setIsPlaying(true);
-    lastRafTimeRef.current = null;
+    const now = nowMs ?? performance.now();
+    if (forceHud || now - lastHudUpdateRef.current >= HUD_UPDATE_INTERVAL_MS) {
+      lastHudUpdateRef.current = now;
+      setHudElapsedMs(clamped);
+    }
+    return clamped;
   }, [timeline]);
 
+  // 切換路線時重設至起點並通知地圖
+  useEffect(() => {
+    lastRafTimeRef.current = null;
+    lastHudUpdateRef.current = 0;
+    elapsedMsRef.current = 0;
+    setHudElapsedMs(0);
+    setIsPlaying(true);
+    onFrameChangeRef.current(interpolatePlaybackAtTime(timeline, 0));
+  }, [timeline]);
+
+  // 60FPS requestAnimationFrame 驅動原生 MapLibre 游標與鏡頭跟隨（零 React 全頁重繪）
   useEffect(() => {
     if (!isPlaying) {
       lastRafTimeRef.current = null;
@@ -79,26 +102,26 @@ export default function TrackPlaybackBar({
       if (lastRafTimeRef.current === null) {
         lastRafTimeRef.current = now;
       }
-      const deltaRealMs = now - lastRafTimeRef.current;
+      const deltaRealMs = Math.max(0, now - lastRafTimeRef.current);
       lastRafTimeRef.current = now;
+      const next = elapsedMsRef.current + deltaRealMs * speed;
 
-      setElapsedMs((prev) => {
-        const next = prev + deltaRealMs * speed;
-        if (next >= timeline.totalDurationMs) {
-          setIsPlaying(false);
-          return timeline.totalDurationMs;
-        }
-        return next;
-      });
+      if (next >= timeline.totalDurationMs) {
+        commitElapsed(timeline.totalDurationMs, true, now);
+        setIsPlaying(false);
+        return;
+      }
+
+      commitElapsed(next, false, now);
       rafId = window.requestAnimationFrame(step);
     };
 
     rafId = window.requestAnimationFrame(step);
     return () => window.cancelAnimationFrame(rafId);
-  }, [isPlaying, speed, timeline.totalDurationMs]);
+  }, [commitElapsed, isPlaying, speed, timeline.totalDurationMs]);
 
   const progressRatio = timeline.totalDurationMs > 0
-    ? Math.min(1, Math.max(0, elapsedMs / timeline.totalDurationMs))
+    ? Math.min(1, Math.max(0, hudElapsedMs / timeline.totalDurationMs))
     : 0;
 
   return (
@@ -173,16 +196,18 @@ export default function TrackPlaybackBar({
       {/* 時間軸進度條 */}
       <div className="mt-2.5 flex items-center gap-2">
         <span className="w-11 shrink-0 font-mono text-[10px] text-slate-300">
-          {formatDuration(elapsedMs)}
+          {formatDuration(hudElapsedMs)}
         </span>
         <input
           type="range"
           min={0}
           max={timeline.totalDurationMs}
           step={100}
-          value={elapsedMs}
+          value={hudElapsedMs}
           aria-label={isZh ? '軌跡播放進度' : 'Track playback progress'}
-          onChange={(e) => setElapsedMs(Number(e.target.value))}
+          onChange={(e) => {
+            commitElapsed(Number(e.target.value), true);
+          }}
           className="h-1.5 flex-1 cursor-pointer appearance-none rounded-full bg-white/20 accent-emerald-400"
           style={{
             background: `linear-gradient(to right, #34d399 ${progressRatio * 100}%, rgba(255,255,255,0.2) ${progressRatio * 100}%)`,
@@ -199,8 +224,8 @@ export default function TrackPlaybackBar({
           <button
             type="button"
             onClick={() => {
-              if (!isPlaying && elapsedMs >= timeline.totalDurationMs) {
-                setElapsedMs(0);
+              if (!isPlaying && elapsedMsRef.current >= timeline.totalDurationMs) {
+                commitElapsed(0, true);
               }
               setIsPlaying((playing) => !playing);
             }}
@@ -221,7 +246,7 @@ export default function TrackPlaybackBar({
           <button
             type="button"
             onClick={() => {
-              setElapsedMs(0);
+              commitElapsed(0, true);
               setIsPlaying(true);
             }}
             title={isZh ? '重新播放' : 'Restart'}

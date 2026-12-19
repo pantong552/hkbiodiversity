@@ -6,7 +6,6 @@ import Map, {
   type MapRef,
   FullscreenControl,
   Layer,
-  Marker,
   NavigationControl,
   Popup,
   ScaleControl,
@@ -18,6 +17,7 @@ import {
   AttributionControl,
   type Map as MapLibreMap,
   Marker as MapLibreMarkerConstructor,
+  type GeoJSONSource,
   type Marker as MapLibreMarker,
   type MapMouseEvent,
   type CalculateTileZoomFunction,
@@ -2882,9 +2882,95 @@ export default function MapPageClient() {
     trackName: string;
     timeline: PlaybackTimeline;
   } | null>(null);
-  const [playbackFrame, setPlaybackFrame] = useState<PlaybackFrame | null>(null);
   const [followPlaybackCamera, setFollowPlaybackCamera] = useState(true);
-  const lastPlaybackPanAtRef = useRef(0);
+  const followPlaybackCameraRef = useRef(followPlaybackCamera);
+  useEffect(() => {
+    followPlaybackCameraRef.current = followPlaybackCamera;
+  }, [followPlaybackCamera]);
+
+  const playbackMarkerRef = useRef<MapLibreMarker | null>(null);
+  const playbackMarkerDotRef = useRef<HTMLDivElement | null>(null);
+  const playbackMarkerPingRef = useRef<HTMLSpanElement | null>(null);
+  const lastPlaybackSourceUpdateRef = useRef(0);
+
+  // 關閉播放或卸載時移除原生游標與清空進度線
+  useEffect(() => {
+    if (!playbackState) {
+      if (playbackMarkerRef.current) {
+        playbackMarkerRef.current.remove();
+        playbackMarkerRef.current = null;
+        playbackMarkerDotRef.current = null;
+        playbackMarkerPingRef.current = null;
+      }
+      const source = mapRef.current?.getMap().getSource('track-playback-progress-source') as GeoJSONSource | undefined;
+      if (source) {
+        source.setData({ type: 'FeatureCollection', features: [] });
+      }
+    }
+  }, [playbackState]);
+
+  useEffect(() => () => {
+    playbackMarkerRef.current?.remove();
+    playbackMarkerRef.current = null;
+  }, []);
+
+  // 60FPS 原生 MapLibre API 更新：不呼叫任何 React setState，讓地圖與游標絲滑跟隨
+  const handlePlaybackFrameChange = useCallback((frame: PlaybackFrame) => {
+    const mapInstance = mapRef.current?.getMap();
+    if (!mapInstance) return;
+
+    // 1. 原生 Marker 逐幀定位
+    if (!playbackMarkerRef.current) {
+      const container = document.createElement('div');
+      container.className = 'relative flex h-5 w-5 items-center justify-center rounded-full border-2 border-white shadow-lg bg-emerald-500 pointer-events-none';
+      const ping = document.createElement('span');
+      ping.className = 'absolute inline-flex h-full w-full animate-ping rounded-full opacity-50 bg-emerald-400';
+      const inner = document.createElement('span');
+      inner.className = 'h-2 w-2 rounded-full bg-white';
+      container.appendChild(ping);
+      container.appendChild(inner);
+
+      playbackMarkerDotRef.current = container;
+      playbackMarkerPingRef.current = ping;
+      playbackMarkerRef.current = new MapLibreMarkerConstructor({ element: container, anchor: 'center' })
+        .setLngLat([frame.lng, frame.lat])
+        .addTo(mapInstance);
+    } else {
+      playbackMarkerRef.current.setLngLat([frame.lng, frame.lat]);
+    }
+
+    // 移動中綠點／原地停留轉琥珀色（直接操作 className 零 React re-render）
+    if (playbackMarkerDotRef.current && playbackMarkerPingRef.current) {
+      playbackMarkerDotRef.current.style.backgroundColor = frame.stationary ? '#f59e0b' : '#10b981';
+      playbackMarkerPingRef.current.style.backgroundColor = frame.stationary ? '#fbbf24' : '#34d399';
+    }
+
+    // 2. 已完成路段高亮線（節流 80ms，使用原生 setData 避免每幀重建 GeoJSON）
+    const now = performance.now();
+    if (now - lastPlaybackSourceUpdateRef.current >= 80 && frame.progressCoordinates.length > 1) {
+      lastPlaybackSourceUpdateRef.current = now;
+      const source = mapInstance.getSource('track-playback-progress-source') as GeoJSONSource | undefined;
+      if (source) {
+        source.setData({
+          type: 'Feature',
+          properties: {},
+          geometry: {
+            type: 'LineString',
+            coordinates: frame.progressCoordinates.map(([lon, lat, ele]) => (
+              ele === undefined ? [lon, lat] : [lon, lat, ele]
+            )),
+          },
+        });
+      }
+    }
+
+    // 3. 絲滑鏡頭跟隨（60FPS jumpTo，零頓挫、零剎車）
+    if (followPlaybackCameraRef.current) {
+      mapInstance.jumpTo({
+        center: [frame.lng, frame.lat],
+      });
+    }
+  }, []);
   const lastRoutedConfigByRouteRef = useRef<globalThis.Map<string, string>>(new globalThis.Map());
   // 記錄進入編輯前的路線快照（null 表示該路線為本次新建尚未儲存）
   const trackEditSnapshotsRef = useRef<globalThis.Map<string, PlannedRoute | null>>(new globalThis.Map());
@@ -4243,7 +4329,6 @@ export default function MapPageClient() {
     deleteTrackSamples(routeId);
     if (playbackState?.trackId === routeId) {
       setPlaybackState(null);
-      setPlaybackFrame(null);
     }
     if (routes.length === 1) {
       setRoutes((currentRoutes) => currentRoutes.map((route) => route.id === routeId ? {
@@ -5981,59 +6066,32 @@ export default function MapPageClient() {
               </Source>
             );
           })}
-          {playbackState && playbackFrame && playbackFrame.progressCoordinates.length > 1 && (
-            <Source
-              id="track-playback-progress-source"
-              type="geojson"
-              data={{
-                type: 'Feature',
-                properties: {},
-                geometry: {
-                  type: 'LineString',
-                  coordinates: playbackFrame.progressCoordinates.map(([lon, lat, ele]) => (
-                    ele === undefined ? [lon, lat] : [lon, lat, ele]
-                  )),
-                },
+          <Source
+            id="track-playback-progress-source"
+            type="geojson"
+            data={{ type: 'FeatureCollection', features: [] }}
+          >
+            <Layer
+              id="track-playback-progress-casing"
+              type="line"
+              paint={{
+                'line-color': '#ffffff',
+                'line-width': 9,
+                'line-opacity': 0.92,
               }}
-            >
-              <Layer
-                id="track-playback-progress-casing"
-                type="line"
-                paint={{
-                  'line-color': '#ffffff',
-                  'line-width': 9,
-                  'line-opacity': 0.92,
-                }}
-                layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-              />
-              <Layer
-                id="track-playback-progress-line"
-                type="line"
-                paint={{
-                  'line-color': '#10b981',
-                  'line-width': 5.5,
-                  'line-opacity': 1,
-                }}
-                layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-              />
-            </Source>
-          )}
-          {playbackState && playbackFrame && (
-            <Marker longitude={playbackFrame.lng} latitude={playbackFrame.lat} anchor="center">
-              <div
-                className={`relative flex h-5 w-5 items-center justify-center rounded-full border-2 border-white shadow-lg ${
-                  playbackFrame.stationary ? 'bg-amber-500' : 'bg-emerald-500'
-                }`}
-              >
-                <span
-                  className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-50 ${
-                    playbackFrame.stationary ? 'bg-amber-400' : 'bg-emerald-400'
-                  }`}
-                />
-                <span className="h-2 w-2 rounded-full bg-white" />
-              </div>
-            </Marker>
-          )}
+              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+            />
+            <Layer
+              id="track-playback-progress-line"
+              type="line"
+              paint={{
+                'line-color': '#10b981',
+                'line-width': 5.5,
+                'line-opacity': 1,
+              }}
+              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+            />
+          </Source>
           {trailRecorder.points.length > 1 && (
             <Source
               id="live-trail-recording-source"
@@ -7237,7 +7295,6 @@ export default function MapPageClient() {
               trackName: track.name,
               timeline,
             });
-            setPlaybackFrame(null);
             focusTrackBounds(track.coordinates);
             if (window.innerWidth <= 1100) {
               setActiveSidebarPanel(null);
@@ -8302,22 +8359,9 @@ export default function MapPageClient() {
           language={language}
           followCamera={followPlaybackCamera}
           onToggleFollowCamera={() => setFollowPlaybackCamera((prev) => !prev)}
-          onFrameChange={(frame) => {
-            setPlaybackFrame(frame);
-            if (followPlaybackCamera && mapRef.current) {
-              const now = Date.now();
-              if (now - lastPlaybackPanAtRef.current >= 450) {
-                lastPlaybackPanAtRef.current = now;
-                mapRef.current.easeTo({
-                  center: [frame.lng, frame.lat],
-                  duration: 400,
-                });
-              }
-            }
-          }}
+          onFrameChange={handlePlaybackFrameChange}
           onClose={() => {
             setPlaybackState(null);
-            setPlaybackFrame(null);
           }}
         />
       )}
