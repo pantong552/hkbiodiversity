@@ -1008,6 +1008,10 @@ export default function TracksSidebarPanel({
                 return (
                   <li
                     key={track.id}
+                    onClick={!isActive ? () => {
+                      onSelectTrack(track.id);
+                      if (hasGeometry) onFocusTrack(track.coordinates);
+                    } : undefined}
                     style={isActive ? {
                       borderColor: track.color,
                       backgroundColor: `${track.color}12`,
@@ -1016,7 +1020,7 @@ export default function TracksSidebarPanel({
                     className={`rounded-2xl border px-3 py-2.5 transition-all ${
                       isActive
                         ? ''
-                        : 'border-slate-200/80 bg-white shadow-sm hover:border-slate-300 hover:shadow-md'
+                        : 'cursor-pointer border-slate-200/80 bg-white shadow-sm hover:border-slate-300 hover:shadow-md'
                     }`}
                   >
                     <div
@@ -1084,15 +1088,18 @@ export default function TracksSidebarPanel({
                           )}
                           <button
                             type="button"
+                            disabled={!isActive}
                             aria-label={language === 'zh' ? '切換路線顏色' : 'Change track color'}
-                            aria-expanded={isColorPickerOpen}
+                            aria-expanded={isActive && isColorPickerOpen}
                             title={language === 'zh' ? '切換路線顏色' : 'Change track color'}
                             onClick={(event) => {
                               event.stopPropagation();
                               setColorPickerTrackId((curr) => (curr === track.id ? null : track.id));
                             }}
-                            className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg transition hover:bg-slate-100 ${
-                              isColorPickerOpen ? 'bg-slate-100' : ''
+                            className={`flex h-6 w-6 items-center justify-center rounded-lg transition ${
+                              isActive
+                                ? `cursor-pointer hover:bg-slate-100 ${isColorPickerOpen ? 'bg-slate-100' : ''}`
+                                : 'pointer-events-none opacity-45'
                             }`}
                           >
                             <span
@@ -1102,13 +1109,18 @@ export default function TracksSidebarPanel({
                           </button>
                           <button
                             type="button"
+                            disabled={!isActive}
                             aria-label={language === 'zh' ? '重新命名路線' : 'Rename track'}
                             onClick={(event) => {
                               event.stopPropagation();
                               setEditingTrackId(track.id);
                               setDraftName(track.name);
                             }}
-                            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                            className={`flex h-6 w-6 items-center justify-center rounded-lg text-slate-400 transition ${
+                              isActive
+                                ? 'cursor-pointer hover:bg-slate-100 hover:text-slate-700'
+                                : 'pointer-events-none opacity-40'
+                            }`}
                           >
                             <Pencil className="h-3 w-3" />
                           </button>
@@ -1118,7 +1130,7 @@ export default function TracksSidebarPanel({
 
                     {/* 展開式 6 色快速分類色票列 */}
                     <AnimatePresence initial={false}>
-                      {isColorPickerOpen && (
+                      {isActive && isColorPickerOpen && (
                         <motion.div
                           key={`color-picker-${track.id}`}
                           initial={{ height: 0, opacity: 0 }}
@@ -1194,12 +1206,15 @@ export default function TracksSidebarPanel({
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
+                          disabled={!isActive}
                           onClick={() => onToggleTrackRouting(track.id)}
                           style={isActive && track.enabled ? { backgroundColor: track.color } : undefined}
-                          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
-                            isActive && track.enabled
-                              ? 'text-white shadow-xs hover:brightness-95'
-                              : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80'
+                          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                            !isActive
+                              ? 'pointer-events-none bg-slate-100 text-slate-500 opacity-45'
+                              : track.enabled
+                                ? 'cursor-pointer text-white shadow-xs hover:brightness-95'
+                                : 'cursor-pointer bg-slate-100 text-slate-700 hover:bg-slate-200/80'
                           }`}
                         >
                           {isActive && track.enabled ? (
@@ -1226,37 +1241,41 @@ export default function TracksSidebarPanel({
                         )}
                       </div>
 
-                      <div className="flex items-center gap-1">
+                      <div className="flex shrink-0 items-center gap-1">
                         {onPlayTrack && (
                           <button
                             type="button"
-                            disabled={!hasGeometry}
+                            disabled={!isActive || !hasGeometry}
                             onClick={() => onPlayTrack(track)}
-                            title={language === 'zh' ? '依時間進程播放軌跡' : 'Play track timeline'}
-                            className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-35 ${
-                              playingTrackId === track.id
-                                ? 'bg-emerald-600 text-white'
-                                : 'text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800'
+                            title={language === 'zh' ? '播放軌跡' : 'Play track'}
+                            aria-label={language === 'zh' ? '播放軌跡' : 'Play track'}
+                            className={`inline-flex h-7 w-7 items-center justify-center rounded-lg transition disabled:pointer-events-none disabled:opacity-35 ${
+                              isActive
+                                ? playingTrackId === track.id
+                                  ? 'cursor-pointer bg-emerald-600 text-white'
+                                  : 'cursor-pointer text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800'
+                                : 'text-emerald-700'
                             }`}
                           >
-                            <Play className="h-3.5 w-3.5 fill-current" />
-                            <span>{language === 'zh' ? '播放' : 'Play'}</span>
+                            <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                           </button>
                         )}
                         <button
                           type="button"
-                          disabled={!hasGeometry}
+                          disabled={!isActive || !hasGeometry}
                           onClick={() => onExportTrackGpx(track.coordinates, track.name, track.createdAt, track.id, track.profile)}
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-35"
+                          title={language === 'zh' ? '下載 GPX' : 'Download GPX'}
+                          aria-label={language === 'zh' ? '下載 GPX' : 'Download GPX'}
+                          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-35"
                         >
-                          <Download className="h-3.5 w-3.5" />
-                          <span>GPX</span>
+                          <Download className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                         <button
                           type="button"
+                          disabled={!isActive}
                           aria-label={language === 'zh' ? '刪除路線' : 'Delete track'}
                           onClick={() => onDeleteTrack(track.id)}
-                          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+                          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition hover:bg-red-50 hover:text-red-600 disabled:pointer-events-none disabled:opacity-35"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>

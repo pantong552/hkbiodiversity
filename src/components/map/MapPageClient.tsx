@@ -1503,7 +1503,7 @@ function downloadRouteGpx(
   const url = URL.createObjectURL(new Blob([xml], { type: 'application/gpx+xml;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = sanitizeGpxFilename(name);
+  link.download = sanitizeGpxFilename(name, createdAt);
   link.click();
   URL.revokeObjectURL(url);
 }
@@ -3250,6 +3250,21 @@ export default function MapPageClient() {
     )));
   }, []);
 
+  const deriveEditableAnchors = (coords: RouteCoordinate[]): RoutePoint[] => {
+    if (coords.length === 0) return [];
+    if (coords.length === 1) return [[coords[0][0], coords[0][1]]];
+    // 保留每個原始 GPS 點作為可編輯 marker（僅去除連續相同座標的原地停留點，避免 marker 重疊）
+    const unique: RoutePoint[] = [];
+    for (const pt of coords) {
+      const last = unique[unique.length - 1];
+      if (!last || Math.abs(last[0] - pt[0]) > 1e-6 || Math.abs(last[1] - pt[1]) > 1e-6) {
+        unique.push([pt[0], pt[1]]);
+      }
+    }
+    if (unique.length >= 2) return unique;
+    return [[coords[0][0], coords[0][1]], [coords[coords.length - 1][0], coords[coords.length - 1][1]]];
+  };
+
   const toggleTrackRouting = useCallback((routeId: string) => {
     if (routeId === activeRouteId) {
       const wasEnabled = isRouting;
@@ -3275,7 +3290,23 @@ export default function MapPageClient() {
           pt.length === 3 ? [pt[0], pt[1], pt[2]] : [pt[0], pt[1]]
         )),
       });
-      setIsRouting(true);
+      // 若為錄製／匯入的 GPX 路線（anchors 為空），自動從軌跡抽樣建立可編輯錨點，
+      // 並同步設定 routedAnchors 避免一按編輯就覆蓋掉原本真實記錄的軌跡
+      if (activeRoute.anchors.length === 0 && activeRoute.coordinates.length >= 2) {
+        const seedAnchors = deriveEditableAnchors(activeRoute.coordinates);
+        setRoutes((currentRoutes) => currentRoutes.map((route) => (
+          route.id === routeId
+            ? {
+              ...route,
+              enabled: true,
+              anchors: seedAnchors,
+              routedAnchors: seedAnchors.map(([lng, lat]) => [lng, lat]),
+            }
+            : route
+        )));
+      } else {
+        setIsRouting(true);
+      }
       if (window.innerWidth <= 1100) {
         setActiveSidebarPanel(null);
       }
@@ -3293,9 +3324,19 @@ export default function MapPageClient() {
       });
     }
     setActiveRouteId(routeId);
-    setRoutes((currentRoutes) => currentRoutes.map((route) => (
-      route.id === routeId ? { ...route, enabled: true } : route
-    )));
+    setRoutes((currentRoutes) => currentRoutes.map((route) => {
+      if (route.id !== routeId) return route;
+      if (route.anchors.length === 0 && route.coordinates.length >= 2) {
+        const seedAnchors = deriveEditableAnchors(route.coordinates);
+        return {
+          ...route,
+          enabled: true,
+          anchors: seedAnchors,
+          routedAnchors: seedAnchors.map(([lng, lat]) => [lng, lat]),
+        };
+      }
+      return { ...route, enabled: true };
+    }));
     setRouteInsertPreview(null);
     setRouteProfileHover(null);
     setWaypointMenu(null);
@@ -4389,6 +4430,30 @@ export default function MapPageClient() {
       });
       return;
     }
+    // 錄製／匯入的 GPX 軌跡（id 以 track- 開頭）：停用自動道路規劃，
+    // 未修改節點前保留原始軌跡；移動／刪除／新增 marker 後直接以直線連接
+    if (activeRouteId.startsWith('track-')) {
+      if (routeCoordinates.length > 1 && haveSameRoutePoints(routeAnchors, routedAnchors)) {
+        queueMicrotask(() => {
+          if (routeRequestId.current === requestId) {
+            setRouteBusy(false);
+            setRouteError(null);
+          }
+        });
+        return;
+      }
+      const straightCoords: RouteCoordinate[] = routeAnchors.map(([lng, lat]) => [lng, lat]);
+      queueMicrotask(() => {
+        if (routeRequestId.current === requestId) {
+          setRoutedAnchors(routeAnchors);
+          setRouteCoordinates(straightCoords);
+          setRouteBusy(false);
+          setRouteError(null);
+        }
+      });
+      return;
+    }
+
     const routingConfigKey = `${routeProfile}:${allowPrivateRoads}:${activeRoute.useOfflineRouting}`;
     const lastConfigKey = lastRoutedConfigByRouteRef.current.get(activeRouteId);
     if (

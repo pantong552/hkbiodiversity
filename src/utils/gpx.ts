@@ -31,13 +31,25 @@ function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number)
   return 2 * 6371000 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 }
 
-export function sanitizeGpxFilename(name: string): string {
-  const cleaned = name
+export function sanitizeGpxFilename(name: string, fallbackTimestamp?: number): string {
+  // 將常見中文前綴轉為英文，並只保留 ASCII 英數字、底線與連字號
+  const normalized = name
     .trim()
-    .replace(/[\\/:*?"<>|]+/g, '_')
-    .replace(/\s+/g, '_')
+    .replace(/步行記錄/g, 'hike')
+    .replace(/路線/g, 'route')
+    .replace(/[^A-Za-z0-9_-]+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '')
     .slice(0, 64);
-  return `${cleaned || 'hkbc_track'}.gpx`;
+
+  if (normalized && /[A-Za-z]/.test(normalized)) {
+    return `${normalized}.gpx`;
+  }
+
+  const ts = fallbackTimestamp && fallbackTimestamp > 0 ? fallbackTimestamp : Date.now();
+  const d = new Date(ts);
+  const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}_${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+  return `hkbc_track_${stamp}.gpx`;
 }
 
 /**
