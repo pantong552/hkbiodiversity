@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { motion, useDragControls } from 'framer-motion';
 import { Crosshair, Pause, Play, RotateCcw, X } from 'lucide-react';
 import {
   interpolatePlaybackAtTime,
@@ -8,7 +9,7 @@ import {
   type PlaybackTimeline,
 } from '@/utils/gpx';
 
-const SPEED_OPTIONS = [1, 2, 5, 10, 30, 60, 120] as const;
+const SPEED_STEPS = [1, 2, 5, 10, 20, 30, 60, 120] as const;
 // HUD 文字與進度條節流至 ~8.3 FPS (120ms)，而地圖游標與鏡頭跟隨走 requestAnimationFrame 60FPS 原生 API
 const HUD_UPDATE_INTERVAL_MS = 120;
 
@@ -16,6 +17,7 @@ interface TrackPlaybackBarProps {
   trackName: string;
   timeline: PlaybackTimeline;
   language: 'zh' | 'en';
+  isMobileViewport?: boolean;
   followCamera: boolean;
   onToggleFollowCamera: () => void;
   onFrameChange: (frame: PlaybackFrame) => void;
@@ -42,14 +44,17 @@ export default function TrackPlaybackBar({
   trackName,
   timeline,
   language,
+  isMobileViewport = false,
   followCamera,
   onToggleFollowCamera,
   onFrameChange,
   onClose,
 }: TrackPlaybackBarProps) {
   const isZh = language === 'zh';
+  const dragControls = useDragControls();
   const [isPlaying, setIsPlaying] = useState(true);
-  const [speed, setSpeed] = useState<number>(10);
+  const [speedIndex, setSpeedIndex] = useState<number>(3); // 預設 10x
+  const speed = SPEED_STEPS[speedIndex];
   const [hudElapsedMs, setHudElapsedMs] = useState(0);
 
   const lastRafTimeRef = useRef<number | null>(null);
@@ -123,20 +128,76 @@ export default function TrackPlaybackBar({
   const progressRatio = timeline.totalDurationMs > 0
     ? Math.min(1, Math.max(0, hudElapsedMs / timeline.totalDurationMs))
     : 0;
+  const speedRatio = SPEED_STEPS.length > 1
+    ? speedIndex / (SPEED_STEPS.length - 1)
+    : 0;
 
   return (
-    <div className="pointer-events-auto fixed inset-x-3 bottom-4 z-[900] mx-auto max-w-2xl rounded-2xl border border-white/15 bg-slate-900/92 p-3 text-white shadow-2xl backdrop-blur-xl sm:inset-x-6 sm:bottom-5">
+    <motion.section
+      aria-label={isZh ? '軌跡時間進程播放器' : 'Track timeline player'}
+      initial={isMobileViewport ? { y: '100%' } : { opacity: 0, y: 16, scale: 0.98 }}
+      animate={isMobileViewport ? { y: 0 } : { opacity: 1, y: 0, scale: 1 }}
+      exit={isMobileViewport ? { y: '100%' } : { opacity: 0, y: 16, scale: 0.98 }}
+      transition={{ type: 'spring', damping: 26, stiffness: 240 }}
+      drag={isMobileViewport ? 'y' : false}
+      dragControls={dragControls}
+      dragListener={false}
+      dragConstraints={isMobileViewport ? { top: 0, bottom: 0 } : undefined}
+      dragMomentum={false}
+      dragElastic={isMobileViewport ? { top: 0.05, bottom: 0.8 } : undefined}
+      onDragEnd={(_, info) => {
+        if (isMobileViewport && (info.offset.y > 72 || info.velocity.y > 260)) {
+          onClose();
+        }
+      }}
+      onWheel={(event) => event.stopPropagation()}
+      className={
+        isMobileViewport
+          ? 'pointer-events-auto fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-[100] rounded-t-[2rem] border-t border-slate-200/80 bg-white/98 px-4 pb-3.5 pt-2 text-slate-900 shadow-2xl shadow-slate-950/20 backdrop-blur-xl'
+          : 'pointer-events-auto fixed inset-x-6 bottom-5 z-[900] mx-auto max-w-lg rounded-2xl border border-slate-200/80 bg-white/95 px-4 py-3 text-slate-900 shadow-xl shadow-slate-950/12 backdrop-blur-xl'
+      }
+    >
+      {/* Mobile 抽屜拖曳把手 */}
+      {isMobileViewport && (
+        <div
+          onPointerDown={(event) => {
+            event.stopPropagation();
+            dragControls.start(event);
+          }}
+          className="-mx-4 mb-1.5 flex cursor-grab touch-none justify-center py-1 active:cursor-grabbing"
+          aria-hidden="true"
+        >
+          <span className="h-1.5 w-12 rounded-full bg-slate-200" />
+        </div>
+      )}
+
       {/* 標題列 */}
-      <div className="flex items-center justify-between gap-2">
+      <div
+        onPointerDown={(event) => {
+          if (!isMobileViewport) return;
+          if (event.target instanceof Element && event.target.closest('button, input')) return;
+          event.stopPropagation();
+          dragControls.start(event);
+        }}
+        className={`flex items-center justify-between gap-2 ${isMobileViewport ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
+      >
         <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-xs font-bold text-white">{trackName}</span>
-          <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium text-slate-300">
+          <span className="truncate text-xs font-extrabold tracking-tight text-slate-900">
+            {trackName}
+          </span>
+          <span
+            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+              timeline.hasRealTimestamps
+                ? 'bg-emerald-50 text-emerald-700'
+                : 'bg-slate-100 text-slate-500'
+            }`}
+          >
             {timeline.hasRealTimestamps
-              ? (isZh ? '真實時間軸' : 'Real Time')
-              : (isZh ? '估算時間軸' : 'Estimated')}
+              ? (isZh ? '真實時間' : 'Real')
+              : (isZh ? '估算時間' : 'Est.')}
           </span>
           {frame.stationary && (
-            <span className="shrink-0 rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+            <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
               {isZh ? '停留中' : 'Stopped'}
             </span>
           )}
@@ -147,55 +208,58 @@ export default function TrackPlaybackBar({
             type="button"
             onClick={onToggleFollowCamera}
             title={isZh ? '鏡頭跟隨游標' : 'Follow marker'}
-            className={`flex h-7 cursor-pointer items-center gap-1 rounded-lg px-2 text-[10px] font-semibold transition ${
+            aria-label={isZh ? '鏡頭跟隨游標' : 'Follow marker'}
+            aria-pressed={followCamera}
+            className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg transition ${
               followCamera
-                ? 'bg-emerald-500/25 text-emerald-300 ring-1 ring-emerald-400/50'
-                : 'bg-white/10 text-slate-300 hover:bg-white/15'
+                ? 'bg-emerald-50 text-emerald-700'
+                : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'
             }`}
           >
-            <Crosshair className="h-3 w-3" aria-hidden="true" />
-            <span className="hidden sm:inline">{isZh ? '跟隨' : 'Follow'}</span>
+            <Crosshair className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={onClose}
             aria-label={isZh ? '關閉播放器' : 'Close playback'}
-            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg bg-white/10 text-slate-300 transition hover:bg-white/20 hover:text-white"
+            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      {/* 即時數據 HUD */}
-      <div className="mt-2 grid grid-cols-4 gap-1.5 rounded-xl bg-white/5 px-2.5 py-1.5 text-center">
+      {/* 數據列（保留文字標籤） */}
+      <div className="mt-2 grid grid-cols-4 gap-1.5 text-center">
         <div>
-          <div className="text-[9px] font-medium text-slate-400">{isZh ? '時間' : 'Clock'}</div>
-          <div className="font-mono text-xs font-bold text-white">{formatClockTime(frame.currentTimeMs)}</div>
+          <div className="text-[10px] font-medium text-slate-400">{isZh ? '時間' : 'Clock'}</div>
+          <div className="font-mono text-xs font-bold tabular-nums text-slate-900">
+            {formatClockTime(frame.currentTimeMs)}
+          </div>
         </div>
-        <div>
-          <div className="text-[9px] font-medium text-slate-400">{isZh ? '距離' : 'Dist'}</div>
-          <div className="font-mono text-xs font-bold text-emerald-300">
+        <div className="border-l border-slate-100">
+          <div className="text-[10px] font-medium text-slate-400">{isZh ? '距離' : 'Dist'}</div>
+          <div className="font-mono text-xs font-bold tabular-nums text-emerald-700">
             {(frame.distanceMeters / 1000).toFixed(2)} km
           </div>
         </div>
-        <div>
-          <div className="text-[9px] font-medium text-slate-400">{isZh ? '速度' : 'Speed'}</div>
-          <div className="font-mono text-xs font-bold text-sky-300">
+        <div className="border-l border-slate-100">
+          <div className="text-[10px] font-medium text-slate-400">{isZh ? '速度' : 'Speed'}</div>
+          <div className="font-mono text-xs font-bold tabular-nums text-sky-700">
             {frame.speedKmh.toFixed(1)} km/h
           </div>
         </div>
-        <div>
-          <div className="text-[9px] font-medium text-slate-400">{isZh ? '海拔' : 'Elev'}</div>
-          <div className="font-mono text-xs font-bold text-amber-300">
+        <div className="border-l border-slate-100">
+          <div className="text-[10px] font-medium text-slate-400">{isZh ? '海拔' : 'Elev'}</div>
+          <div className="font-mono text-xs font-bold tabular-nums text-amber-700">
             {frame.alt !== undefined ? `${Math.round(frame.alt)} m` : '--'}
           </div>
         </div>
       </div>
 
       {/* 時間軸進度條 */}
-      <div className="mt-2.5 flex items-center gap-2">
-        <span className="w-11 shrink-0 font-mono text-[10px] text-slate-300">
+      <div className="mt-2 flex items-center gap-2">
+        <span className="w-10 shrink-0 font-mono text-[10px] tabular-nums text-slate-500">
           {formatDuration(hudElapsedMs)}
         </span>
         <input
@@ -208,19 +272,19 @@ export default function TrackPlaybackBar({
           onChange={(e) => {
             commitElapsed(Number(e.target.value), true);
           }}
-          className="h-1.5 flex-1 cursor-pointer appearance-none rounded-full bg-white/20 accent-emerald-400"
+          className="h-1.5 flex-1 cursor-pointer appearance-none rounded-full bg-slate-200 accent-emerald-600"
           style={{
-            background: `linear-gradient(to right, #34d399 ${progressRatio * 100}%, rgba(255,255,255,0.2) ${progressRatio * 100}%)`,
+            background: `linear-gradient(to right, #059669 ${progressRatio * 100}%, #e2e8f0 ${progressRatio * 100}%)`,
           }}
         />
-        <span className="w-11 shrink-0 text-right font-mono text-[10px] text-slate-400">
+        <span className="w-10 shrink-0 text-right font-mono text-[10px] tabular-nums text-slate-400">
           {formatDuration(timeline.totalDurationMs)}
         </span>
       </div>
 
-      {/* 播放控制與倍速選擇 */}
-      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
+      {/* 播放控制與精簡倍速拉條 */}
+      <div className="mt-2.5 flex items-center justify-between gap-3">
+        <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             onClick={() => {
@@ -229,18 +293,13 @@ export default function TrackPlaybackBar({
               }
               setIsPlaying((playing) => !playing);
             }}
-            className="flex h-8 cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-500 px-3 text-xs font-bold text-slate-950 transition hover:bg-emerald-400"
+            aria-label={isPlaying ? (isZh ? '暫停' : 'Pause') : (isZh ? '播放' : 'Play')}
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-emerald-600 text-white shadow-xs transition hover:bg-emerald-700"
           >
             {isPlaying ? (
-              <>
-                <Pause className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                <span>{isZh ? '暫停' : 'Pause'}</span>
-              </>
+              <Pause className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
             ) : (
-              <>
-                <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                <span>{isZh ? '播放' : 'Play'}</span>
-              </>
+              <Play className="ml-0.5 h-3.5 w-3.5 fill-current" aria-hidden="true" />
             )}
           </button>
           <button
@@ -251,29 +310,34 @@ export default function TrackPlaybackBar({
             }}
             title={isZh ? '重新播放' : 'Restart'}
             aria-label={isZh ? '重新播放' : 'Restart'}
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl bg-white/10 text-slate-200 transition hover:bg-white/20"
+            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="flex items-center gap-1 overflow-x-auto">
-          {SPEED_OPTIONS.map((opt) => (
-            <button
-              key={opt}
-              type="button"
-              onClick={() => setSpeed(opt)}
-              className={`h-7 shrink-0 cursor-pointer rounded-lg px-2 font-mono text-[10px] font-bold transition ${
-                speed === opt
-                  ? 'bg-white text-slate-950 shadow-xs'
-                  : 'bg-white/10 text-slate-300 hover:bg-white/20 hover:text-white'
-              }`}
-            >
-              {opt}x
-            </button>
-          ))}
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="text-[10px] font-semibold text-slate-400">
+            {isZh ? '倍速' : 'Speed'}
+          </span>
+          <input
+            type="range"
+            min={0}
+            max={SPEED_STEPS.length - 1}
+            step={1}
+            value={speedIndex}
+            aria-label={isZh ? '播放倍速' : 'Playback speed'}
+            onChange={(e) => setSpeedIndex(Number(e.target.value))}
+            className="h-1.5 w-24 cursor-pointer appearance-none rounded-full bg-slate-200 accent-slate-900 sm:w-28"
+            style={{
+              background: `linear-gradient(to right, #0f172a ${speedRatio * 100}%, #e2e8f0 ${speedRatio * 100}%)`,
+            }}
+          />
+          <span className="w-8 text-right font-mono text-[11px] font-bold tabular-nums text-slate-900">
+            {speed}x
+          </span>
         </div>
       </div>
-    </div>
+    </motion.section>
   );
 }

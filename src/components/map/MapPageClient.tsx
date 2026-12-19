@@ -8352,19 +8352,22 @@ export default function MapPageClient() {
         </div>
       </div>
 
-      {playbackState && (
-        <TrackPlaybackBar
-          trackName={playbackState.trackName}
-          timeline={playbackState.timeline}
-          language={language}
-          followCamera={followPlaybackCamera}
-          onToggleFollowCamera={() => setFollowPlaybackCamera((prev) => !prev)}
-          onFrameChange={handlePlaybackFrameChange}
-          onClose={() => {
-            setPlaybackState(null);
-          }}
-        />
-      )}
+      <AnimatePresence>
+        {playbackState && (
+          <TrackPlaybackBar
+            trackName={playbackState.trackName}
+            timeline={playbackState.timeline}
+            language={language}
+            isMobileViewport={isMobileViewport}
+            followCamera={followPlaybackCamera}
+            onToggleFollowCamera={() => setFollowPlaybackCamera((prev) => !prev)}
+            onFrameChange={handlePlaybackFrameChange}
+            onClose={() => {
+              setPlaybackState(null);
+            }}
+          />
+        )}
+      </AnimatePresence>
 
     </div>
   );
