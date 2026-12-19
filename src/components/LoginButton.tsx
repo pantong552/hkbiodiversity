@@ -1,8 +1,12 @@
 'use client'
 
 import { createClient } from '@/utils/supabase/client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { Capacitor } from '@capacitor/core'
+import { Browser } from '@capacitor/browser'
 import { getErrorMessage } from '@/utils/errors'
+
+const NATIVE_OAUTH_REDIRECT_URL = 'org.hkbiodiversity.app://auth/callback'
 
 interface LoginButtonProps {
   isTransparent?: boolean;
@@ -12,9 +16,37 @@ export default function LoginButton({ isTransparent = false }: LoginButtonProps)
   const [isLoading, setIsLoading] = useState(false)
   const supabase = createClient()
 
+  // 在 APK 內，若使用者手動關閉 Chrome Custom Tab 取消登入，復原按鈕狀態
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return
+    const handlePromise = Browser.addListener('browserFinished', () => {
+      setIsLoading(false)
+    })
+    return () => {
+      void handlePromise.then((handle) => handle.remove())
+    }
+  }, [])
+
   const handleGoogleLogin = async () => {
     setIsLoading(true)
     try {
+      if (Capacitor.isNativePlatform()) {
+        // Google 禁止於內嵌 WebView 進行 OAuth 登入，需透過系統 Chrome Custom Tab 開啟
+        const { data, error } = await supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: {
+            redirectTo: NATIVE_OAUTH_REDIRECT_URL,
+            skipBrowserRedirect: true,
+          },
+        })
+
+        if (error) throw error
+        if (!data?.url) throw new Error('無法取得 Google 登入網址')
+
+        await Browser.open({ url: data.url })
+        return
+      }
+
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {

@@ -26,6 +26,8 @@ import {
   X,
 } from 'lucide-react';
 import { WAYPOINT_COLOR_PRESETS } from '@/components/map/CustomWaypointMarker';
+import TrailRecorderCard from '@/components/map/TrailRecorderCard';
+import type { TrailRecorderSnapshot } from '@/hooks/useTrailRecorder';
 import type { TrackSyncStatus } from '@/hooks/useTrackSync';
 
 export interface TrackSummaryItem {
@@ -92,6 +94,14 @@ interface TracksSidebarPanelProps {
     coordinates: ([number, number] | [number, number, number])[],
     createdAt?: number,
   ) => void;
+  trailRecorder?: TrailRecorderSnapshot;
+  onStartTrailRecording?: () => void;
+  onPauseTrailRecording?: () => void;
+  onResumeTrailRecording?: () => void;
+  onStopAndSaveTrailRecording?: () => void;
+  onDiscardTrailRecording?: () => void;
+  onRequestTrailBackgroundPermission?: () => void;
+  onOpenTrailBatterySettings?: () => void;
 }
 
 type DatePreset = 'all' | 'today' | '7d' | '30d' | 'custom';
@@ -222,6 +232,14 @@ export default function TracksSidebarPanel({
   onDeleteTrack,
   onExportTrackGpx,
   onImportGpxTrack,
+  trailRecorder,
+  onStartTrailRecording,
+  onPauseTrailRecording,
+  onResumeTrailRecording,
+  onStopAndSaveTrailRecording,
+  onDiscardTrailRecording,
+  onRequestTrailBackgroundPermission,
+  onOpenTrailBatterySettings,
 }: TracksSidebarPanelProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dateFilterContainerRef = useRef<HTMLDivElement>(null);
@@ -529,6 +547,20 @@ export default function TracksSidebarPanel({
               className="hidden"
             />
           </div>
+
+          {trailRecorder && onStartTrailRecording && onPauseTrailRecording && onResumeTrailRecording && onStopAndSaveTrailRecording && onDiscardTrailRecording && onRequestTrailBackgroundPermission && onOpenTrailBatterySettings && (
+            <TrailRecorderCard
+              language={language}
+              recorder={trailRecorder}
+              onStart={onStartTrailRecording}
+              onPause={onPauseTrailRecording}
+              onResume={onResumeTrailRecording}
+              onStopAndSave={onStopAndSaveTrailRecording}
+              onDiscard={onDiscardTrailRecording}
+              onRequestBackgroundPermission={onRequestTrailBackgroundPermission}
+              onOpenBatterySettings={onOpenTrailBatterySettings}
+            />
+          )}
 
           {importError && (
             <p role="alert" className="mt-2.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11px] font-semibold text-red-700">

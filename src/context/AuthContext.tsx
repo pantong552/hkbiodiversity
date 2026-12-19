@@ -1,6 +1,9 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
 import { createClient } from '@/utils/supabase/client';
 import { User, Session, AuthChangeEvent } from '@supabase/supabase-js';
 import { Profile } from '@/types/comments';
@@ -154,6 +157,61 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       subscription.unsubscribe();
     };
   }, [fetchProfile, updateLastOnline, supabase.auth]);
+
+  // Capacitor APK：處理 Google OAuth Chrome Custom Tab 回調 Deep Link (org.hkbiodiversity.app://auth/callback)
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+
+    const handleNativeOAuthUrl = async (rawUrl: string) => {
+      if (!rawUrl.startsWith('org.hkbiodiversity.app://auth/callback')) return;
+
+      // 無論成功或失敗先關閉 Chrome Custom Tab，讓使用者回到 App
+      void Browser.close().catch(() => {});
+
+      try {
+        const parsed = new URL(rawUrl);
+        const code = parsed.searchParams.get('code');
+        if (code) {
+          const { error } = await supabase.auth.exchangeCodeForSession(code);
+          if (error) {
+            console.error('Native OAuth code exchange failed:', error);
+          }
+          return;
+        }
+
+        // 備援：處理 hash fragment 內直接帶回 token 的情況
+        const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ''));
+        const accessToken = hashParams.get('access_token');
+        const refreshToken = hashParams.get('refresh_token');
+        if (accessToken && refreshToken) {
+          const { error } = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+          if (error) {
+            console.error('Native OAuth setSession failed:', error);
+          }
+        }
+      } catch (err) {
+        console.error('Failed to handle native OAuth callback:', err);
+      }
+    };
+
+    const listenerPromise = CapApp.addListener('appUrlOpen', ({ url }) => {
+      void handleNativeOAuthUrl(url);
+    });
+
+    // 冷啟動情境：App 從關閉狀態被 Deep Link 喚醒時補處理
+    void CapApp.getLaunchUrl().then((launch) => {
+      if (launch?.url) {
+        void handleNativeOAuthUrl(launch.url);
+      }
+    });
+
+    return () => {
+      void listenerPromise.then((handle) => handle.remove());
+    };
+  }, [supabase.auth]);
 
   // Realtime 封鎖監聽
   const currentUserId = user?.id;

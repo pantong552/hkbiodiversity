@@ -42,6 +42,7 @@ import CustomDropdown from '@/components/ui/CustomDropdown';
 import useOfflineRouting from '@/hooks/useOfflineRouting';
 import { useWaypointSync } from '@/hooks/useWaypointSync';
 import { useTrackSync } from '@/hooks/useTrackSync';
+import { trailPointsToCoordinates, useTrailRecorder } from '@/hooks/useTrailRecorder';
 import { isMobileBackPopState } from '@/hooks/useMobileBackHandler';
 import { Bug, Building2, Calendar, Camera, Check, ChevronDown, ChevronLeft, ChevronUp, CircleAlert, Eye, EyeOff, ExternalLink, Filter, Info, Layers, Leaf, LoaderCircle, Lock, Map as MapIcon, MapPin, Mountain, Plus, RefreshCw, Route as RouteIcon, Search, Download, Sparkles, Trash2, X } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
@@ -2848,6 +2849,15 @@ export default function MapPageClient() {
     setRoutes,
     setActiveRouteId,
   });
+  const {
+    snapshot: trailRecorder,
+    startRecording: startTrailRecording,
+    pauseRecording: pauseTrailRecording,
+    resumeRecording: resumeTrailRecording,
+    stopRecording: stopTrailRecording,
+    requestBackgroundPermission: requestTrailBackgroundPermission,
+    openBatterySettings: openTrailBatterySettings,
+  } = useTrailRecorder(language);
   const lastRoutedConfigByRouteRef = useRef<globalThis.Map<string, string>>(new globalThis.Map());
   // 記錄進入編輯前的路線快照（null 表示該路線為本次新建尚未儲存）
   const trackEditSnapshotsRef = useRef<globalThis.Map<string, PlannedRoute | null>>(new globalThis.Map());
@@ -5931,6 +5941,41 @@ export default function MapPageClient() {
               </Source>
             );
           })}
+          {trailRecorder.points.length > 1 && (
+            <Source
+              id="live-trail-recording-source"
+              type="geojson"
+              data={{
+                type: 'Feature',
+                properties: {},
+                geometry: {
+                  type: 'LineString',
+                  coordinates: trailPointsToCoordinates(trailRecorder.points),
+                },
+              }}
+            >
+              <Layer
+                id="live-trail-recording-casing"
+                type="line"
+                paint={{
+                  'line-color': '#ffffff',
+                  'line-width': 9,
+                  'line-opacity': 0.9,
+                }}
+                layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+              />
+              <Layer
+                id="live-trail-recording-line"
+                type="line"
+                paint={{
+                  'line-color': trailRecorder.state === 'paused' ? '#f59e0b' : '#e11d48',
+                  'line-width': 5,
+                  'line-opacity': 0.98,
+                }}
+                layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+              />
+            </Source>
+          )}
           {areTracksVisible && routeInsertPreview && isRouting && !isMobileViewport && (
             <Source id="route-insert-preview" type="geojson" data={{
               type: 'Feature',
@@ -7085,6 +7130,37 @@ export default function MapPageClient() {
           onDeleteTrack={removeRoute}
           onExportTrackGpx={downloadRouteGpx}
           onImportGpxTrack={importGpxTrack}
+          trailRecorder={trailRecorder}
+          onStartTrailRecording={() => {
+            void startTrailRecording();
+          }}
+          onPauseTrailRecording={() => {
+            void pauseTrailRecording();
+          }}
+          onResumeTrailRecording={() => {
+            void resumeTrailRecording();
+          }}
+          onStopAndSaveTrailRecording={() => {
+            void (async () => {
+              const recorded = await stopTrailRecording();
+              if (recorded.points.length > 1) {
+                importGpxTrack(
+                  recorded.name,
+                  trailPointsToCoordinates(recorded.points),
+                  recorded.startedAt,
+                );
+              }
+            })();
+          }}
+          onDiscardTrailRecording={() => {
+            void stopTrailRecording();
+          }}
+          onRequestTrailBackgroundPermission={() => {
+            void requestTrailBackgroundPermission();
+          }}
+          onOpenTrailBatterySettings={() => {
+            void openTrailBatterySettings();
+          }}
         />
         <WeatherSidebarPanel
           isOpen={activeSidebarPanel === 'weather'}
