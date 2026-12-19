@@ -154,7 +154,7 @@ export default function TrackPlaybackBar({
       className={
         isMobileViewport
           ? 'pointer-events-auto fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-[100] rounded-t-[2rem] border-t border-slate-200/80 bg-white/98 px-4 pb-3.5 pt-2 text-slate-900 shadow-2xl shadow-slate-950/20 backdrop-blur-xl'
-          : 'pointer-events-auto fixed inset-x-6 bottom-5 z-[900] mx-auto max-w-lg rounded-2xl border border-slate-200/80 bg-white/95 px-4 py-3 text-slate-900 shadow-xl shadow-slate-950/12 backdrop-blur-xl'
+          : 'pointer-events-auto fixed inset-x-6 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-[105] mx-auto max-w-lg rounded-2xl border border-slate-200/80 bg-white/95 px-4 py-3 text-slate-900 shadow-xl shadow-slate-950/12 backdrop-blur-xl min-[1101px]:bottom-5 min-[1101px]:z-[900]'
       }
     >
       {/* Mobile 抽屜拖曳把手 */}

@@ -127,6 +127,13 @@ function getTrackSignature(track: SyncableTrack): string {
   const polyline = encodePolyline2D(track.coordinates);
   const elevations = encodeElevations(track.coordinates) ?? '';
   const anchorsPolyline = encodePolyline2D(track.anchors);
+  const storedSamples = loadTrackSamples(track.id);
+  const baseTimeMs = storedSamples && storedSamples.length >= 2
+    ? storedSamples[0].timestamp
+    : (track.createdAt > 0 ? track.createdAt : Date.now());
+  const timestamps = storedSamples && storedSamples.length === track.coordinates.length
+    ? (encodeTimestampOffsets(storedSamples.map((s) => s.timestamp), baseTimeMs) ?? '')
+    : '';
   return JSON.stringify([
     track.name,
     track.color,
@@ -134,6 +141,7 @@ function getTrackSignature(track: SyncableTrack): string {
     track.allowPrivateRoads,
     polyline,
     elevations,
+    timestamps,
     anchorsPolyline,
     track.createdAt,
   ]);

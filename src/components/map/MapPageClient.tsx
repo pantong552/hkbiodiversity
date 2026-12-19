@@ -4,7 +4,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from 'react-dom';
 import Map, {
   type MapRef,
-  FullscreenControl,
   Layer,
   NavigationControl,
   Popup,
@@ -45,6 +44,8 @@ import { useWaypointSync } from '@/hooks/useWaypointSync';
 import { useTrackSync } from '@/hooks/useTrackSync';
 import { trailPointsToCoordinates, useTrailRecorder } from '@/hooks/useTrailRecorder';
 import TrackPlaybackBar from '@/components/map/TrackPlaybackBar';
+import TrailRecorderCard from '@/components/map/TrailRecorderCard';
+import LiveHeadingCompass, { formatCardinalDirection } from '@/components/map/LiveHeadingCompass';
 import {
   buildCommercialGpx,
   buildPlaybackTimeline,
@@ -2882,11 +2883,16 @@ export default function MapPageClient() {
     trackName: string;
     timeline: PlaybackTimeline;
   } | null>(null);
+  const [isTrailPanelOpen, setIsTrailPanelOpen] = useState(false);
   const [followPlaybackCamera, setFollowPlaybackCamera] = useState(true);
   const followPlaybackCameraRef = useRef(followPlaybackCamera);
   useEffect(() => {
     followPlaybackCameraRef.current = followPlaybackCamera;
-  }, [followPlaybackCamera]);
+    // 在播放軌跡且開啟跟隨模式時，自動關閉實時定位跟隨，避免兩個鏡頭跟隨模式互搶
+    if (playbackState && followPlaybackCamera) {
+      stopFollowingLiveLocationRef.current?.();
+    }
+  }, [followPlaybackCamera, playbackState]);
 
   const playbackMarkerRef = useRef<MapLibreMarker | null>(null);
   const playbackMarkerDotRef = useRef<HTMLDivElement | null>(null);
@@ -6481,7 +6487,6 @@ export default function MapPageClient() {
               setIsHabitatPickerOpen(false);
             }}
           />
-          <FullscreenControl position="bottom-right" />
           {!isMobileViewport && (
             <CursorCoordinatesControl
               language={language}
@@ -7355,6 +7360,7 @@ export default function MapPageClient() {
               track.profile,
             );
             if (!timeline) return;
+            setIsTrailPanelOpen(false);
             setPlaybackState({
               trackId: track.id,
               trackName: track.name,
@@ -7364,38 +7370,6 @@ export default function MapPageClient() {
             if (window.innerWidth <= 1100) {
               setActiveSidebarPanel(null);
             }
-          }}
-          trailRecorder={trailRecorder}
-          onStartTrailRecording={() => {
-            void startTrailRecording();
-          }}
-          onPauseTrailRecording={() => {
-            void pauseTrailRecording();
-          }}
-          onResumeTrailRecording={() => {
-            void resumeTrailRecording();
-          }}
-          onStopAndSaveTrailRecording={() => {
-            void (async () => {
-              const recorded = await stopTrailRecording({ requireMinPoints: true });
-              if (recorded.saved && recorded.points.length > 1) {
-                importGpxTrack(
-                  recorded.name,
-                  trailPointsToCoordinates(recorded.points),
-                  recorded.startedAt,
-                  recorded.points,
-                );
-              }
-            })();
-          }}
-          onDiscardTrailRecording={() => {
-            void stopTrailRecording({ requireMinPoints: false });
-          }}
-          onRequestTrailBackgroundPermission={() => {
-            void requestTrailBackgroundPermission();
-          }}
-          onOpenTrailBatterySettings={() => {
-            void openTrailBatterySettings();
           }}
         />
         <WeatherSidebarPanel
@@ -7652,7 +7626,7 @@ export default function MapPageClient() {
             transition={{ duration: 0.25, ease: 'easeInOut' }}
             className="z-30 shrink-0 overflow-hidden"
           >
-            <div className="grid h-14 grid-cols-[minmax(0,1.7fr)_minmax(4.5rem,0.7fr)] items-center gap-2 border-t border-slate-200 bg-white/95 px-3 text-xs shadow-[0_-2px_8px_rgba(15,23,42,0.08)]">
+            <div className="grid h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-slate-200 bg-white/95 px-3 text-xs shadow-[0_-2px_8px_rgba(15,23,42,0.08)]">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <p className="shrink-0 font-semibold text-slate-500">{language === 'zh' ? '定位座標' : 'Coordinates'}</p>
@@ -7692,11 +7666,16 @@ export default function MapPageClient() {
                   )}
                 </p>
               </div>
-              <div className="min-w-0 text-right">
-                <p className="font-semibold text-slate-500">{language === 'zh' ? '朝向' : 'Heading'}</p>
-                <p className="font-mono text-slate-800">
-                  {deviceHeading === null ? '--' : `${deviceHeading}°`}
-                </p>
+              <div className="flex shrink-0 items-center gap-2">
+                <LiveHeadingCompass heading={deviceHeading} size={38} />
+                <div className="min-w-[3.25rem] text-right">
+                  <p className="font-semibold text-slate-500">{language === 'zh' ? '朝向' : 'Heading'}</p>
+                  <p className="font-mono text-[11px] font-bold tabular-nums text-slate-800 whitespace-nowrap">
+                    {deviceHeading === null
+                      ? '--'
+                      : `${deviceHeading}° ${formatCardinalDirection(deviceHeading, language)}`}
+                  </p>
+                </div>
               </div>
             </div>
           </motion.div>
@@ -8416,6 +8395,110 @@ export default function MapPageClient() {
           </button>
         </div>
       </div>
+
+      {/* 開啟實時定位後，於地圖下方中央顯示「路線追蹤」膠囊按鈕 */}
+      <AnimatePresence>
+        {(liveLocationCoordinates !== null || trailRecorder.state !== 'idle')
+          && !playbackState
+          && !isTrailPanelOpen && (
+            <motion.button
+              type="button"
+              style={{ transformOrigin: 'center bottom' }}
+              initial={{ opacity: 0, y: 6, scale: 0.88 }}
+              animate={{ opacity: 1, y: 0, scale: 1, transition: { duration: 0.22, delay: 0.1, ease: [0.22, 1, 0.36, 1] } }}
+              exit={{ opacity: 0, y: 6, scale: 0.88, transition: { duration: 0.14, ease: [0.4, 0, 1, 1] } }}
+              onClick={() => {
+                setIsTrailPanelOpen(true);
+                if (trailRecorder.state === 'idle') {
+                  void startTrailRecording();
+                }
+              }}
+              className={`pointer-events-auto fixed left-1/2 z-[105] flex -translate-x-1/2 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border border-slate-200/90 bg-white/95 px-4 py-2 text-xs font-extrabold text-slate-900 shadow-xl shadow-slate-950/15 backdrop-blur-xl transition hover:border-rose-200 hover:bg-white active:scale-95 ${
+                isLocationTracking && isMobileViewport
+                  ? 'bottom-[calc(7.25rem+env(safe-area-inset-bottom))] min-[1101px]:bottom-5'
+                  : 'bottom-[calc(3.75rem+env(safe-area-inset-bottom))] min-[1101px]:bottom-5'
+              }`}
+            >
+              <span className="relative flex h-3 w-3 shrink-0 items-center justify-center">
+                {trailRecorder.state === 'recording' && (
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-75" />
+                )}
+                <span
+                  className={`relative h-2.5 w-2.5 rounded-full ${
+                    trailRecorder.state === 'paused' ? 'bg-amber-500' : 'bg-rose-500'
+                  }`}
+                />
+              </span>
+              <span>{language === 'zh' ? '路線追蹤' : 'Track'}</span>
+              {trailRecorder.state !== 'idle' && (
+                <span className="flex items-center gap-1.5 font-mono text-[11px] font-bold tabular-nums">
+                  <span className="text-emerald-700">
+                    {(trailRecorder.distanceMeters / 1000).toFixed(2)} km
+                  </span>
+                  <span className="text-slate-300" aria-hidden="true">·</span>
+                  <span className="text-slate-700">
+                    {(() => {
+                      const totalSec = Math.floor(Math.max(0, trailRecorder.elapsedMs) / 1000);
+                      const hours = Math.floor(totalSec / 3600);
+                      const minutes = Math.floor((totalSec % 3600) / 60);
+                      const seconds = totalSec % 60;
+                      return hours > 0
+                        ? `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+                        : `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+                    })()}
+                  </span>
+                </span>
+              )}
+            </motion.button>
+          )}
+      </AnimatePresence>
+
+      {/* 路線追蹤控制面板（Desktop 浮動白色卡片 / Mobile 抽屜式 UI） */}
+      <AnimatePresence>
+        {isTrailPanelOpen && !playbackState && (
+          <TrailRecorderCard
+            language={language}
+            isMobileViewport={isMobileViewport}
+            recorder={trailRecorder}
+            onCollapse={() => setIsTrailPanelOpen(false)}
+            onStart={() => {
+              void startTrailRecording();
+            }}
+            onPause={() => {
+              void pauseTrailRecording();
+            }}
+            onResume={() => {
+              void resumeTrailRecording();
+            }}
+            onStopAndSave={() => {
+              void (async () => {
+                const recorded = await stopTrailRecording({ requireMinPoints: true });
+                if (recorded.saved && recorded.points.length > 1) {
+                  setIsTrailPanelOpen(false);
+                  importGpxTrack(
+                    recorded.name,
+                    trailPointsToCoordinates(recorded.points),
+                    recorded.startedAt,
+                    recorded.points,
+                  );
+                }
+              })();
+            }}
+            onDiscard={() => {
+              void (async () => {
+                await stopTrailRecording({ requireMinPoints: false });
+                setIsTrailPanelOpen(false);
+              })();
+            }}
+            onRequestBackgroundPermission={() => {
+              void requestTrailBackgroundPermission();
+            }}
+            onOpenBatterySettings={() => {
+              void openTrailBatterySettings();
+            }}
+          />
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {playbackState && (
