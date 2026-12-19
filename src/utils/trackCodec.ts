@@ -109,6 +109,49 @@ export function decodeTrackCoordinates(
   return coordinates;
 }
 
+/** 將各軌跡點的相對時間偏移（秒）編碼為精簡 Delta-VLQ 字串 */
+export function encodeTimestampOffsets(
+  timestamps: readonly number[],
+  baseTimeMs: number,
+): string | null {
+  if (timestamps.length < 2 || !Number.isFinite(baseTimeMs)) return null;
+
+  let lastSec = 0;
+  let output = '';
+  for (const ts of timestamps) {
+    const sec = Number.isFinite(ts)
+      ? Math.max(0, Math.round((ts - baseTimeMs) / 1000))
+      : lastSec;
+    output += encodeSignedInt(sec - lastSec);
+    lastSec = sec;
+  }
+  return output;
+}
+
+/** 解碼相對時間偏移（秒）為完整毫秒時間戳陣列 */
+export function decodeTimestampOffsets(
+  encoded: string | null | undefined,
+  baseTimeMs: number,
+  expectedCount: number,
+): number[] | null {
+  if (!encoded || !Number.isFinite(baseTimeMs) || expectedCount < 2) return null;
+
+  const state = { index: 0 };
+  let sec = 0;
+  const timestamps: number[] = [];
+
+  for (let i = 0; i < expectedCount; i += 1) {
+    if (state.index < encoded.length) {
+      sec += decodeSignedInt(encoded, state);
+      timestamps.push(baseTimeMs + sec * 1000);
+    } else {
+      timestamps.push(baseTimeMs + sec * 1000);
+    }
+  }
+
+  return timestamps.length >= 2 ? timestamps : null;
+}
+
 /** 計算路線總距離（公尺）與累計爬升（公尺） */
 export function computeEncodedTrackMetrics(coordinates: readonly TrackCoordinate[]): {
   distanceMeters: number;

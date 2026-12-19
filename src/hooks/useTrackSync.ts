@@ -5,12 +5,15 @@ import { createClient } from '@/utils/supabase/client';
 import {
   computeEncodedTrackMetrics,
   decodePolyline2D,
+  decodeTimestampOffsets,
   decodeTrackCoordinates,
   encodeElevations,
   encodePolyline2D,
+  encodeTimestampOffsets,
   type TrackCoordinate,
   type TrackPoint2D,
 } from '@/utils/trackCodec';
+import { loadTrackSamples, saveTrackSamples, type TrackSamplePoint } from '@/utils/gpx';
 
 export type TrackSyncStatus = 'idle' | 'loading' | 'pending' | 'syncing' | 'synced' | 'error';
 
@@ -39,6 +42,7 @@ interface UserTrackRow {
   allow_private_roads: boolean;
   polyline: string;
   elevations: string | null;
+  timestamps?: string | null;
   anchors_polyline: string;
   distance_m: number;
   elevation_gain_m: number | null;
@@ -55,9 +59,14 @@ function trackToRow(track: SyncableTrack, userId: string): UserTrackRow {
   const elevations = encodeElevations(track.coordinates);
   const anchorsPolyline = encodePolyline2D(track.anchors);
   const { distanceMeters, elevationGainMeters } = computeEncodedTrackMetrics(track.coordinates);
-  const createdIso = track.createdAt > 0
-    ? new Date(track.createdAt).toISOString()
-    : new Date().toISOString();
+  const storedSamples = loadTrackSamples(track.id);
+  const baseTimeMs = storedSamples && storedSamples.length >= 2
+    ? storedSamples[0].timestamp
+    : (track.createdAt > 0 ? track.createdAt : Date.now());
+  const timestamps = storedSamples && storedSamples.length === track.coordinates.length
+    ? encodeTimestampOffsets(storedSamples.map((s) => s.timestamp), baseTimeMs)
+    : null;
+  const createdIso = new Date(baseTimeMs).toISOString();
 
   return {
     id: track.id,
@@ -68,6 +77,7 @@ function trackToRow(track: SyncableTrack, userId: string): UserTrackRow {
     allow_private_roads: track.allowPrivateRoads,
     polyline,
     elevations,
+    timestamps,
     anchors_polyline: anchorsPolyline,
     distance_m: distanceMeters,
     elevation_gain_m: elevationGainMeters,
@@ -81,6 +91,19 @@ function rowToTrack(row: UserTrackRow): SyncableTrack {
   const coordinates = decodeTrackCoordinates(row.polyline, row.elevations);
   const anchors = decodePolyline2D(row.anchors_polyline);
   const createdMs = Date.parse(row.created_at);
+  const baseTimeMs = Number.isFinite(createdMs) ? createdMs : Date.now();
+
+  // 從雲端還原真實時間軸並寫入本機快取，確保跨裝置播放器與 GPX 匯出顯示真實耗時
+  const decodedTimestamps = decodeTimestampOffsets(row.timestamps, baseTimeMs, coordinates.length);
+  if (decodedTimestamps && decodedTimestamps.length === coordinates.length) {
+    const samples: TrackSamplePoint[] = coordinates.map((coord, idx) => ({
+      lng: coord[0],
+      lat: coord[1],
+      alt: coord[2],
+      timestamp: decodedTimestamps[idx],
+    }));
+    saveTrackSamples(row.id, samples);
+  }
 
   return {
     id: row.id,
@@ -96,7 +119,7 @@ function rowToTrack(row: UserTrackRow): SyncableTrack {
     busy: false,
     error: null,
     useOfflineRouting: false,
-    createdAt: Number.isFinite(createdMs) ? createdMs : Date.now(),
+    createdAt: baseTimeMs,
   };
 }
 
@@ -267,7 +290,7 @@ export function useTrackSync({
     try {
       const { data, error } = await supabase
         .from('user_tracks')
-        .select('id, user_id, name, color, profile, allow_private_roads, polyline, elevations, anchors_polyline, distance_m, elevation_gain_m, point_count, created_at, updated_at')
+        .select('id, user_id, name, color, profile, allow_private_roads, polyline, elevations, timestamps, anchors_polyline, distance_m, elevation_gain_m, point_count, created_at, updated_at')
         .eq('user_id', userId)
         .order('created_at', { ascending: true });
 
