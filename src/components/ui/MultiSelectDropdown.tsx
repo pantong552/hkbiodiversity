@@ -33,6 +33,8 @@ interface MultiSelectDropdownProps {
   italicizeEnglish?: boolean;
   /** When true, leaves room for a fixed bottom navigation bar on mobile (h-12). */
   hasBottomNav?: boolean;
+  /** When false, automatically closes the dropdown/drawer (e.g., parent sidebar closed or switched). */
+  isParentOpen?: boolean;
 }
 
 interface DesktopDropdownOptionProps {
@@ -207,6 +209,7 @@ export default function MultiSelectDropdown({
   getDisplayLabel,
   italicizeEnglish = true,
   hasBottomNav = false,
+  isParentOpen = true,
 }: MultiSelectDropdownProps) {
   const { language, t } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
@@ -225,6 +228,13 @@ export default function MultiSelectDropdown({
   const portalRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   useMobileBackHandler(isOpen && isMobileView, () => setIsOpen(false), 767);
+
+  // 當所屬側邊欄關閉或切換至其他分頁時，自動關閉下拉選單／抽屜
+  useEffect(() => {
+    if (!isParentOpen) {
+      setIsOpen(false);
+    }
+  }, [isParentOpen]);
 
   // 當外部 selectedValues 改變時同步（例如重設篩選）
   useEffect(() => {
