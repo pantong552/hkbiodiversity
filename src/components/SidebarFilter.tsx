@@ -620,6 +620,7 @@ export default function SidebarFilter({
                         placeholder={language === 'zh' ? '主分類群 (Major group)' : 'Major group'}
                         dropdownWidth="280px"
                         italicizeEnglish={false}
+                        hasBottomNav={isMapPage}
                       />
                     )}
                     {plantFilters ? (
@@ -639,6 +640,7 @@ export default function SidebarFilter({
                         dropdownWidth="280px"
                         inferredValue={inferredParents.informal_group_eng}
                         italicizeEnglish={false}
+                        hasBottomNav={isMapPage}
                         getDisplayLabel={(val) => {
                           if (language !== 'zh') return val;
                           const chi = getTaxonomyChi('informal_group', activeTaxaType ?? 'fauna', val);
@@ -687,6 +689,7 @@ export default function SidebarFilter({
                             placeholder={TAXONOMY_LABELS[level]}
                             dropdownWidth="280px"
                             inferredValue={inferredParents[level]}
+                            hasBottomNav={isMapPage}
                             getDisplayLabel={(val) => {
                               if (language !== 'zh') return val;
                               const chi = getTaxonomyChi(rank, activeTaxaType === 'fungi' ? 'fungi' : 'fauna', val);
@@ -728,6 +731,7 @@ export default function SidebarFilter({
                       onChange={(values) => handleNameFilterChange('scientificNames', values)}
                       placeholder={language === 'zh' ? '學名 (Scientific name)' : 'Scientific name'}
                       dropdownWidth="280px"
+                      hasBottomNav={isMapPage}
                     />
                     <MultiSelectDropdown
                       label={language === 'zh' ? '中文名 (Chinese name)' : 'Chinese name'}
@@ -737,6 +741,7 @@ export default function SidebarFilter({
                       placeholder={language === 'zh' ? '中文名 (Chinese name)' : 'Chinese name'}
                       dropdownWidth="280px"
                       italicizeEnglish={false}
+                      hasBottomNav={isMapPage}
                     />
                     <MultiSelectDropdown
                       label={language === 'zh' ? '英文名 (Common name)' : 'Common name'}
@@ -746,6 +751,7 @@ export default function SidebarFilter({
                       placeholder={language === 'zh' ? '英文名 (Common name)' : 'Common name'}
                       dropdownWidth="280px"
                       italicizeEnglish={false}
+                      hasBottomNav={isMapPage}
                     />
                   </div>
                 </div>

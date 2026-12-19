@@ -31,6 +31,8 @@ interface MultiSelectDropdownProps {
   getDisplayLabel?: (val: string) => string;
   /** When false, bilingual English in parentheses is not italic (e.g. taxa group common names). Default true. */
   italicizeEnglish?: boolean;
+  /** When true, leaves room for a fixed bottom navigation bar on mobile (h-12). */
+  hasBottomNav?: boolean;
 }
 
 interface DesktopDropdownOptionProps {
@@ -204,6 +206,7 @@ export default function MultiSelectDropdown({
   inferredValue,
   getDisplayLabel,
   italicizeEnglish = true,
+  hasBottomNav = false,
 }: MultiSelectDropdownProps) {
   const { language, t } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
@@ -378,7 +381,9 @@ export default function MultiSelectDropdown({
   const hasInferred = selectedCount === 0 && !!inferredValue;
   const hasActiveSelection = selectedCount > 0 || hasInferred;
 
-  const triggerLabel = useMemo(() => {
+  const isScientific = label.toLowerCase().includes('scientific name') || label.includes('學名');
+
+  const triggerLabel = useMemo<ReactNode>(() => {
     if (selectedCount === 0) {
       if (inferredValue) return inferredValue;
       return displayPlaceholder;
@@ -394,6 +399,14 @@ export default function MultiSelectDropdown({
         return val;
       });
       if (displayNames.length > 0) {
+        if (isScientific) {
+          return displayNames.map((name, idx) => (
+            <span key={`${name}-${idx}`}>
+              {idx > 0 && ', '}
+              {formatScientificName(name)}
+            </span>
+          ));
+        }
         return displayNames.join(', ');
       }
     }
@@ -403,7 +416,7 @@ export default function MultiSelectDropdown({
     }
     
     return `${selectedCount} ${language === 'zh' ? (t('filter.selected') || '項') : 'items'}`;
-  }, [selectedCount, options, selectedValues, displayPlaceholder, inferredValue, getDisplayLabel, t, language]);
+  }, [selectedCount, options, selectedValues, displayPlaceholder, inferredValue, getDisplayLabel, isScientific, t, language]);
 
   return (
     <div className="relative w-full" ref={dropdownRef}>
@@ -557,31 +570,37 @@ export default function MultiSelectDropdown({
 
       {/* 行動端選取器 */}
       {isOpen && isMobileView && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[1000] bg-white animate-in slide-in-from-bottom duration-300 flex flex-col">
-          <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-white text-slate-900">
-            <div className="flex items-center gap-2">
+        <div
+          className={`fixed top-0 left-0 right-0 bg-white animate-in slide-in-from-bottom duration-300 flex flex-col ${
+            hasBottomNav ? 'bottom-12 z-[105]' : 'bottom-0 z-[1000]'
+          }`}
+        >
+          <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-2 bg-white text-slate-900 shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
               <button 
                 onClick={() => setIsOpen(false)}
-                className="p-2 -ml-2 text-slate-400 hover:text-slate-600"
+                className="p-2 -ml-2 text-slate-400 hover:text-slate-600 shrink-0"
               >
                 <X className="w-6 h-6" />
               </button>
-              <h3 className="font-black text-sm uppercase tracking-[0.2em]">{label}</h3>
+              <h3 className="font-black text-sm uppercase tracking-[0.2em] truncate">{label}</h3>
             </div>
-            <button 
-              onClick={toggleAll}
-              className="px-3 py-2 bg-slate-50 rounded-xl text-[10px] font-black uppercase tracking-widest text-slate-500 border border-slate-100"
-            >
-              {isAllSelected 
-                ? (language === 'zh' ? '取消全選' : 'Deselect All') 
-                : (language === 'zh' ? '全選' : 'Select All')}
-            </button>
-            <button 
-              onClick={handleReset}
-              className="px-3 py-2 bg-slate-50 rounded-xl text-[10px] font-black uppercase tracking-widest text-emerald-600 border border-emerald-100 ml-2"
-            >
-              {language === 'zh' ? '重設' : 'Reset'}
-            </button>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button 
+                onClick={toggleAll}
+                className="px-3 py-2 bg-slate-50 rounded-xl text-[10px] font-black uppercase tracking-widest text-slate-500 border border-slate-100 whitespace-nowrap"
+              >
+                {isAllSelected 
+                  ? (language === 'zh' ? '取消全選' : 'Deselect All') 
+                  : (language === 'zh' ? '全選' : 'Select All')}
+              </button>
+              <button 
+                onClick={handleReset}
+                className="px-3 py-2 bg-slate-50 rounded-xl text-[10px] font-black uppercase tracking-widest text-emerald-600 border border-emerald-100 whitespace-nowrap"
+              >
+                {language === 'zh' ? '重設' : 'Reset'}
+              </button>
+            </div>
           </div>
           
           <div className="p-4 bg-slate-50/50">
@@ -598,7 +617,7 @@ export default function MultiSelectDropdown({
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-4 space-y-2 pb-32">
+          <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2.5 space-y-1.5 pb-4">
             {filteredOptions.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-20 text-slate-300">
                 <Search className="w-12 h-12 mb-4 opacity-10" />
@@ -616,36 +635,36 @@ export default function MultiSelectDropdown({
                     <button
                       key={opt.name}
                       onClick={() => toggleOption(opt.name)}
-                      className={`w-full flex items-center justify-between p-3 rounded-2xl transition-all border-2 ${
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl transition-all border ${
                         isSelected 
                           ? 'bg-emerald-50 border-emerald-600' 
-                          : 'bg-white border-slate-50'
+                          : 'bg-white border-slate-100'
                       }`}
                     >
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <div className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-all ${isSelected ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-slate-200 text-transparent'}`}>
-                          <Check className="w-4 h-4 stroke-[3px]" />
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <div className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-all ${isSelected ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-slate-200 text-transparent'}`}>
+                          <Check className="w-3.5 h-3.5 stroke-[3px]" />
                         </div>
-                        <div className="flex flex-col items-start min-w-0 flex-1">
+                        <div className="flex flex-col items-start min-w-0 flex-1 leading-tight">
                         {(() => {
                           const bilingualMatch = typeof displayValue === 'string' ? displayValue.match(/^([^(]+)\s*\((.+)\)$/) : null;
                           if (bilingualMatch) {
                             const [, chi, en] = bilingualMatch;
                             if (language === 'zh') {
                               return (
-                                <div className="flex flex-col items-start min-w-0 flex-1 gap-0.5">
-                                  <span className={`font-black text-sm truncate max-w-full ${isSelected ? 'text-emerald-950' : 'text-slate-800'}`}>
+                                <div className="flex flex-col items-start min-w-0 flex-1 leading-tight">
+                                  <span className={`font-black text-[13px] truncate max-w-full ${isSelected ? 'text-emerald-950' : 'text-slate-800'}`}>
                                     {chi.trim()}
                                   </span>
-                                  <span className={`text-sm min-w-0 max-w-full ${isSelected ? 'text-emerald-700/80 font-medium' : 'text-slate-400 font-normal'} ${italicizeEnglish ? 'italic' : 'not-italic'} tracking-tight truncate`}>
+                                  <span className={`text-xs min-w-0 max-w-full ${isSelected ? 'text-emerald-700/80 font-medium' : 'text-slate-400 font-normal'} ${italicizeEnglish ? 'italic' : 'not-italic'} tracking-tight truncate`}>
                                     ({en.trim()})
                                   </span>
                                 </div>
                               );
                             }
                             return (
-                              <div className="flex items-baseline gap-2 min-w-0 flex-1">
-                                <span className={`font-black text-sm truncate shrink-0 max-w-[45%] ${isSelected ? 'text-emerald-950' : 'text-slate-800'}`}>
+                              <div className="flex items-baseline gap-2 min-w-0 flex-1 leading-tight">
+                                <span className={`font-black text-[13px] truncate shrink-0 max-w-[45%] ${isSelected ? 'text-emerald-950' : 'text-slate-800'}`}>
                                   {chi.trim()}
                                 </span>
                                 <span className={`text-xs min-w-0 flex-1 ${isSelected ? 'text-emerald-700/80 font-medium' : 'text-slate-400 font-normal'} ${italicizeEnglish ? 'italic' : 'not-italic'} tracking-tight truncate`}>
@@ -655,7 +674,7 @@ export default function MultiSelectDropdown({
                             );
                           }
                           return (
-                            <span className={`font-black text-sm text-left truncate max-w-full ${isSelected ? 'text-emerald-900' : 'text-slate-700'}`}>{displayValue}</span>
+                            <span className={`font-black text-[13px] text-left truncate max-w-full ${isSelected ? 'text-emerald-900' : 'text-slate-700'}`}>{displayValue}</span>
                           );
                         })()}
                         {matchedAlias && (
@@ -665,7 +684,7 @@ export default function MultiSelectDropdown({
                         )}
                         </div>
                       </div>
-                      <span className={`text-sm font-bold shrink-0 ${isSelected ? 'text-emerald-600/70' : 'text-slate-300'}`}>
+                      <span className={`text-xs font-bold shrink-0 tabular-nums ${isSelected ? 'text-emerald-600/70' : 'text-slate-400'}`}>
                         {opt.count}
                       </span>
                     </button>
@@ -684,16 +703,16 @@ export default function MultiSelectDropdown({
             )}
           </div>
 
-          <div className="fixed bottom-0 left-0 right-0 p-4 pb-10 bg-white border-t border-slate-100 flex items-center gap-3 shadow-[0_-10px_40px_rgba(0,0,0,0.1)]">
+          <div className={`shrink-0 p-3 bg-white border-t border-slate-100 flex items-center gap-3 shadow-[0_-10px_40px_rgba(0,0,0,0.08)] ${hasBottomNav ? '' : 'pb-[max(0.75rem,env(safe-area-inset-bottom))]'}`}>
             <button 
               onClick={() => setIsOpen(false)}
-              className="flex-1 py-4 text-xs font-black text-slate-400 uppercase tracking-widest"
+              className="flex-1 py-3 text-xs font-black text-slate-400 uppercase tracking-widest"
             >
               {language === 'zh' ? '取消' : 'Cancel'}
             </button>
             <button 
               onClick={handleApply}
-              className="flex-[2] py-4 bg-emerald-600 text-white rounded-2xl font-black text-sm uppercase tracking-[0.2em] shadow-xl shadow-emerald-600/20 active:scale-[0.98] transition-all"
+              className="flex-[2] py-3 bg-emerald-600 text-white rounded-2xl font-black text-sm uppercase tracking-[0.2em] shadow-xl shadow-emerald-600/20 active:scale-[0.98] transition-all"
             >
               {language === 'zh' ? `套用所選 (${localCount})` : `Apply Selection (${localCount})`}
             </button>

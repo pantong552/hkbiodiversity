@@ -42,6 +42,7 @@ import CustomDropdown from '@/components/ui/CustomDropdown';
 import useOfflineRouting from '@/hooks/useOfflineRouting';
 import { useWaypointSync } from '@/hooks/useWaypointSync';
 import { useTrackSync } from '@/hooks/useTrackSync';
+import { isMobileBackPopState } from '@/hooks/useMobileBackHandler';
 import { Bug, Building2, Calendar, Camera, Check, ChevronDown, ChevronLeft, ChevronUp, CircleAlert, Eye, EyeOff, ExternalLink, Filter, Info, Layers, Leaf, LoaderCircle, Lock, Map as MapIcon, MapPin, Mountain, Plus, RefreshCw, Route as RouteIcon, Search, Download, Sparkles, Trash2, X } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
@@ -2733,8 +2734,9 @@ export default function MapPageClient() {
       isGuardReadyRef.current = true;
     }, 250);
 
-    const handlePopState = () => {
+    const handlePopState = (event: PopStateEvent) => {
       if (isAllowingExitRef.current) return;
+      if (isMobileBackPopState(event)) return;
       if (ignoreOwnPopCountRef.current > 0) {
         ignoreOwnPopCountRef.current -= 1;
         return;
