@@ -7,6 +7,8 @@ export interface TrailPoint {
   lat: number;
   alt?: number;
   accuracy?: number;
+  speed?: number;
+  stationary?: boolean;
   timestamp: number;
 }
 
@@ -16,6 +18,7 @@ export interface TrailRecordingStatus {
   name: string;
   startedAt: number;
   elapsedMs: number;
+  movingMs?: number;
   distanceMeters: number;
   elevationGainMeters: number;
   pointCount: number;

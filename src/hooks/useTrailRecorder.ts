@@ -16,6 +16,7 @@ export interface TrailRecorderSnapshot {
   sessionId: string | null;
   name: string;
   elapsedMs: number;
+  movingMs: number;
   distanceMeters: number;
   elevationGainMeters: number;
   points: TrailPoint[];
@@ -31,6 +32,7 @@ const INITIAL_SNAPSHOT: TrailRecorderSnapshot = {
   sessionId: null,
   name: '',
   elapsedMs: 0,
+  movingMs: 0,
   distanceMeters: 0,
   elevationGainMeters: 0,
   points: [],
@@ -76,6 +78,9 @@ export function useTrailRecorder(language: 'zh' | 'en') {
   const webPausedAtRef = useRef(0);
   const webTotalPausedMsRef = useRef(0);
   const webLastAltRef = useRef<number | null>(null);
+  const webAnchorRef = useRef<{ lat: number; lng: number; time: number } | null>(null);
+  const webLastRecordedAtRef = useRef(0);
+  const webMovingMsRef = useRef(0);
   const timerRef = useRef<number | null>(null);
 
   const syncFromNativeSession = useCallback(async () => {
@@ -92,6 +97,7 @@ export function useTrailRecorder(language: 'zh' | 'en') {
         sessionId: session.sessionId || null,
         name: session.name || '',
         elapsedMs: session.elapsedMs || 0,
+        movingMs: session.movingMs || 0,
         distanceMeters: session.distanceMeters || 0,
         elevationGainMeters: session.elevationGainMeters || 0,
         points: Array.isArray(session.points) ? session.points : [],
@@ -130,6 +136,7 @@ export function useTrailRecorder(language: 'zh' | 'en') {
             sessionId: status.sessionId || prev.sessionId,
             name: status.name || prev.name,
             elapsedMs: status.elapsedMs,
+            movingMs: status.movingMs ?? prev.movingMs,
             distanceMeters: status.distanceMeters,
             elevationGainMeters: status.elevationGainMeters,
             accuracy: status.accuracy ?? point.accuracy ?? prev.accuracy,
@@ -144,6 +151,7 @@ export function useTrailRecorder(language: 'zh' | 'en') {
           sessionId: status.sessionId || prev.sessionId,
           name: status.name || prev.name,
           elapsedMs: status.elapsedMs,
+          movingMs: status.movingMs ?? prev.movingMs,
           distanceMeters: status.distanceMeters,
           elevationGainMeters: status.elevationGainMeters,
           accuracy: status.accuracy ?? prev.accuracy,
@@ -163,7 +171,7 @@ export function useTrailRecorder(language: 'zh' | 'en') {
     };
   }, [syncFromNativeSession]);
 
-  // 前景每秒更新經過時間顯示
+  // 前景每秒更新經過時間顯示；Web 模式下若原地靜止超過 2.8s 則自動補記停留點（Heartbeat）
   useEffect(() => {
     if (snapshot.state !== 'recording') {
       if (timerRef.current !== null) {
@@ -177,9 +185,29 @@ export function useTrailRecorder(language: 'zh' | 'en') {
       setSnapshot((prev) => {
         if (prev.state !== 'recording') return prev;
         if (!isNativeRef.current && webStartedAtRef.current > 0) {
+          const now = Date.now();
+          let nextPoints = prev.points;
+          const anchor = webAnchorRef.current;
+          if (anchor && webLastRecordedAtRef.current > 0 && (now - webLastRecordedAtRef.current) >= 2800) {
+            webLastRecordedAtRef.current = now;
+            nextPoints = [
+              ...prev.points,
+              {
+                lng: anchor.lng,
+                lat: anchor.lat,
+                alt: webLastAltRef.current ?? undefined,
+                accuracy: prev.accuracy ?? undefined,
+                speed: 0,
+                stationary: true,
+                timestamp: now,
+              },
+            ];
+          }
           return {
             ...prev,
-            elapsedMs: Math.max(0, Date.now() - webStartedAtRef.current - webTotalPausedMsRef.current),
+            points: nextPoints,
+            elapsedMs: Math.max(0, now - webStartedAtRef.current - webTotalPausedMsRef.current),
+            movingMs: webMovingMsRef.current,
           };
         }
         return { ...prev, elapsedMs: prev.elapsedMs + 1000 };
@@ -221,51 +249,85 @@ export function useTrailRecorder(language: 'zh' | 'en') {
 
         setSnapshot((prev) => {
           if (prev.state !== 'recording') return prev;
-          const last = prev.points[prev.points.length - 1];
-          const maxAccuracy = last ? 30 : 50;
+          const anchor = webAnchorRef.current;
+          const maxAccuracy = anchor ? 35 : 60;
           if (accuracy > maxAccuracy) {
             return { ...prev, accuracy: Math.round(accuracy * 10) / 10 };
           }
 
           let addedDistance = 0;
           let addedElevGain = 0;
-          if (last) {
-            const seg = haversineMeters(last.lat, last.lng, lat, lng);
-            if (seg < 3) {
-              return { ...prev, accuracy: Math.round(accuracy * 10) / 10 };
-            }
-            const dtMs = timestamp - last.timestamp;
+          let stationary = false;
+          let writeLat = lat;
+          let writeLng = lng;
+          let writeAlt = alt;
+          let speedMps = position.coords.speed !== null && position.coords.speed >= 0
+            ? position.coords.speed
+            : 0;
+
+          if (anchor) {
+            const seg = haversineMeters(anchor.lat, anchor.lng, lat, lng);
+            const dtMs = timestamp - anchor.time;
             if (dtMs > 0 && dtMs < 60_000 && seg / (dtMs / 1000) > 15) {
               return { ...prev, accuracy: Math.round(accuracy * 10) / 10 };
             }
-            addedDistance = seg;
+            if (seg < 3) {
+              // 原地不動：仍定時寫入停留點，但不虛增距離
+              if (webLastRecordedAtRef.current > 0 && (timestamp - webLastRecordedAtRef.current) < 900) {
+                return { ...prev, accuracy: Math.round(accuracy * 10) / 10 };
+              }
+              stationary = true;
+              writeLat = anchor.lat;
+              writeLng = anchor.lng;
+              writeAlt = webLastAltRef.current ?? alt;
+              speedMps = 0;
+            } else {
+              addedDistance = seg;
+              if (dtMs > 0 && dtMs < 60_000) {
+                const calcSpeed = seg / (dtMs / 1000);
+                if (position.coords.speed === null || position.coords.speed < 0) {
+                  speedMps = calcSpeed;
+                }
+                if (calcSpeed >= 0.35) {
+                  webMovingMsRef.current += dtMs;
+                }
+              }
+              webAnchorRef.current = { lat, lng, time: timestamp };
+              if (alt !== undefined) {
+                if (webLastAltRef.current !== null) {
+                  const diff = alt - webLastAltRef.current;
+                  if (diff >= 2) {
+                    addedElevGain = diff;
+                    webLastAltRef.current = alt;
+                  } else if (diff <= -2) {
+                    webLastAltRef.current = alt;
+                  }
+                } else {
+                  webLastAltRef.current = alt;
+                }
+              }
+            }
+          } else {
+            webAnchorRef.current = { lat, lng, time: timestamp };
+            if (alt !== undefined) webLastAltRef.current = alt;
           }
 
-          if (alt !== undefined) {
-            if (webLastAltRef.current !== null) {
-              const diff = alt - webLastAltRef.current;
-              if (diff >= 2) {
-                addedElevGain = diff;
-                webLastAltRef.current = alt;
-              } else if (diff <= -2) {
-                webLastAltRef.current = alt;
-              }
-            } else {
-              webLastAltRef.current = alt;
-            }
-          }
+          webLastRecordedAtRef.current = timestamp;
 
           const nextPoint: TrailPoint = {
-            lng,
-            lat,
-            alt,
+            lng: writeLng,
+            lat: writeLat,
+            alt: writeAlt,
             accuracy: Math.round(accuracy * 10) / 10,
+            speed: Math.round(speedMps * 100) / 100,
+            stationary,
             timestamp,
           };
 
           return {
             ...prev,
             accuracy: nextPoint.accuracy ?? null,
+            movingMs: webMovingMsRef.current,
             distanceMeters: prev.distanceMeters + addedDistance,
             elevationGainMeters: prev.elevationGainMeters + addedElevGain,
             points: [...prev.points, nextPoint],
@@ -332,6 +394,9 @@ export function useTrailRecorder(language: 'zh' | 'en') {
     webPausedAtRef.current = 0;
     webTotalPausedMsRef.current = 0;
     webLastAltRef.current = null;
+    webAnchorRef.current = null;
+    webLastRecordedAtRef.current = 0;
+    webMovingMsRef.current = 0;
     setSnapshot((prev) => ({
       ...prev,
       state: 'recording',
@@ -375,18 +440,55 @@ export function useTrailRecorder(language: 'zh' | 'en') {
     startWebWatcher();
   }, [startWebWatcher]);
 
-  const stopRecording = useCallback(async (): Promise<{
+  const stopRecording = useCallback(async (options?: { requireMinPoints?: boolean }): Promise<{
     name: string;
     points: TrailPoint[];
     startedAt: number;
+    saved: boolean;
   }> => {
+    const requireMinPoints = options?.requireMinPoints ?? false;
+
     if (isNativeRef.current) {
-      const session = await TrailRecorder.stop();
+      const session = await TrailRecorder.getSession();
+      const nativePoints = Array.isArray(session.points) ? session.points : [];
+      // 合併原生持久化點位與前端即時接收點位，避免極端情況下遺失
+      const mergedMap = new Map<string, TrailPoint>();
+      for (const pt of [...nativePoints, ...snapshot.points]) {
+        const key = `${pt.timestamp}-${pt.lat.toFixed(6)}-${pt.lng.toFixed(6)}`;
+        if (!mergedMap.has(key)) mergedMap.set(key, pt);
+      }
+      const mergedPoints = Array.from(mergedMap.values()).sort((a, b) => a.timestamp - b.timestamp);
+
+      if (requireMinPoints && mergedPoints.length < 2) {
+        setSnapshot((prev) => ({
+          ...prev,
+          points: mergedPoints,
+          error: language === 'zh'
+            ? `目前僅記錄到 ${mergedPoints.length} 個有效定位點，需至少 2 點（移動超過 3 公尺）才能儲存為路線。`
+            : `Only ${mergedPoints.length} valid GPS point recorded. Need at least 2 points (move > 3m) to save a track.`,
+        }));
+        return {
+          name: session.name || snapshot.name || buildDefaultTrackName(language),
+          points: mergedPoints,
+          startedAt: session.startedAt || Date.now(),
+          saved: false,
+        };
+      }
+
+      const stoppedSession = await TrailRecorder.stop();
+      const finalPointsMap = new Map<string, TrailPoint>();
+      for (const pt of [...mergedPoints, ...(Array.isArray(stoppedSession.points) ? stoppedSession.points : [])]) {
+        const key = `${pt.timestamp}-${pt.lat.toFixed(6)}-${pt.lng.toFixed(6)}`;
+        if (!finalPointsMap.has(key)) finalPointsMap.set(key, pt);
+      }
+      const finalPoints = Array.from(finalPointsMap.values()).sort((a, b) => a.timestamp - b.timestamp);
       await TrailRecorder.clearSession();
+
       const result = {
-        name: session.name || buildDefaultTrackName(language),
-        points: Array.isArray(session.points) ? session.points : [],
-        startedAt: session.startedAt || Date.now(),
+        name: stoppedSession.name || session.name || snapshot.name || buildDefaultTrackName(language),
+        points: finalPoints,
+        startedAt: stoppedSession.startedAt || session.startedAt || Date.now(),
+        saved: true,
       };
       setSnapshot((prev) => ({
         ...INITIAL_SNAPSHOT,
@@ -397,16 +499,35 @@ export function useTrailRecorder(language: 'zh' | 'en') {
       return result;
     }
 
+    if (requireMinPoints && snapshot.points.length < 2) {
+      setSnapshot((prev) => ({
+        ...prev,
+        error: language === 'zh'
+          ? `目前僅記錄到 ${snapshot.points.length} 個有效定位點，需至少 2 點（移動超過 3 公尺）才能儲存為路線。`
+          : `Only ${snapshot.points.length} valid GPS point recorded. Need at least 2 points (move > 3m) to save a track.`,
+      }));
+      return {
+        name: snapshot.name || buildDefaultTrackName(language),
+        points: snapshot.points,
+        startedAt: webStartedAtRef.current || Date.now(),
+        saved: false,
+      };
+    }
+
     stopWebWatcher();
     const result = {
       name: snapshot.name || buildDefaultTrackName(language),
       points: snapshot.points,
       startedAt: webStartedAtRef.current || Date.now(),
+      saved: true,
     };
     webStartedAtRef.current = 0;
     webPausedAtRef.current = 0;
     webTotalPausedMsRef.current = 0;
     webLastAltRef.current = null;
+    webAnchorRef.current = null;
+    webLastRecordedAtRef.current = 0;
+    webMovingMsRef.current = 0;
     setSnapshot({ ...INITIAL_SNAPSHOT, isNative: false });
     return result;
   }, [language, snapshot.name, snapshot.points, stopWebWatcher]);

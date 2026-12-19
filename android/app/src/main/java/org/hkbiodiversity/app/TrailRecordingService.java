@@ -49,7 +49,8 @@ public class TrailRecordingService extends Service {
     private static final String CHANNEL_ID = "hkbc_trail_recording";
     private static final int NOTIFICATION_ID = 4201;
     private static final long MAX_WAKE_LOCK_MS = 12L * 60L * 60L * 1000L; // 最長 12 小時防呆
-    private static final long TICK_INTERVAL_MS = 5000L;
+    private static final long TICK_INTERVAL_MS = 3000L;
+    private static final long HEARTBEAT_GAP_MS = 2800L;
 
     public interface RecordingListener {
         void onPointRecorded(JSONObject point, JSONObject status);
@@ -74,6 +75,15 @@ public class TrailRecordingService extends Service {
         public void run() {
             String state = store.getState();
             if ("recording".equals(state)) {
+                long now = System.currentTimeMillis();
+                // 即使使用者站在原地不動、GPS 晶片暫停回呼，也定時寫入停留點反映真實時間進程
+                JSONObject heartbeat = store.appendStationaryHeartbeat(now, HEARTBEAT_GAP_MS);
+                if (heartbeat != null) {
+                    RecordingListener current = listener;
+                    if (current != null) {
+                        current.onPointRecorded(heartbeat, store.buildStatusSnapshot(now));
+                    }
+                }
                 updateNotification();
                 tickHandler.postDelayed(this, TICK_INTERVAL_MS);
             }
@@ -196,9 +206,10 @@ public class TrailRecordingService extends Service {
     @SuppressLint("MissingPermission")
     private void startLocationUpdates() {
         if (isLocationActive) return;
-        LocationRequest request = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 3000L)
-            .setMinUpdateIntervalMillis(2000L)
-            .setMinUpdateDistanceMeters(3f)
+        // 商業級設定：minUpdateDistanceMeters = 0f，確保靜止時也能定時採樣
+        LocationRequest request = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 2000L)
+            .setMinUpdateIntervalMillis(1000L)
+            .setMinUpdateDistanceMeters(0f)
             .setWaitForAccurateLocation(false)
             .build();
         try {

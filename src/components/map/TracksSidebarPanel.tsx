@@ -14,6 +14,7 @@ import {
   LoaderCircle,
   Mountain,
   Pencil,
+  Play,
   Plus,
   RefreshCw,
   Route as RouteIcon,
@@ -29,6 +30,7 @@ import { WAYPOINT_COLOR_PRESETS } from '@/components/map/CustomWaypointMarker';
 import TrailRecorderCard from '@/components/map/TrailRecorderCard';
 import type { TrailRecorderSnapshot } from '@/hooks/useTrailRecorder';
 import type { TrackSyncStatus } from '@/hooks/useTrackSync';
+import { parseCommercialGpx, type TrackSamplePoint } from '@/utils/gpx';
 
 export interface TrackSummaryItem {
   id: string;
@@ -88,12 +90,17 @@ interface TracksSidebarPanelProps {
     coordinates: ([number, number] | [number, number, number])[],
     name?: string,
     createdAt?: number,
+    trackId?: string,
+    profile?: 'foot' | 'bike',
   ) => void;
   onImportGpxTrack: (
     name: string,
     coordinates: ([number, number] | [number, number, number])[],
     createdAt?: number,
+    samples?: TrackSamplePoint[],
   ) => void;
+  onPlayTrack?: (track: TrackSummaryItem) => void;
+  playingTrackId?: string | null;
   trailRecorder?: TrailRecorderSnapshot;
   onStartTrailRecording?: () => void;
   onPauseTrailRecording?: () => void;
@@ -232,6 +239,8 @@ export default function TracksSidebarPanel({
   onDeleteTrack,
   onExportTrackGpx,
   onImportGpxTrack,
+  onPlayTrack,
+  playingTrackId,
   trailRecorder,
   onStartTrailRecording,
   onPauseTrailRecording,
@@ -352,7 +361,7 @@ export default function TracksSidebarPanel({
     try {
       setImportError(null);
       const text = await file.text();
-      const parsed = parseGpxTrack(text, file.name.replace(/\.gpx$/i, ''));
+      const parsed = parseCommercialGpx(text, file.name.replace(/\.gpx$/i, ''));
       if (!parsed) {
         setImportError(
           language === 'zh'
@@ -361,7 +370,7 @@ export default function TracksSidebarPanel({
         );
         return;
       }
-      onImportGpxTrack(parsed.name, parsed.coordinates, parsed.createdAt);
+      onImportGpxTrack(parsed.name, parsed.coordinates, parsed.createdAt, parsed.samples);
     } catch {
       setImportError(
         language === 'zh'
@@ -1218,10 +1227,26 @@ export default function TracksSidebarPanel({
                       </div>
 
                       <div className="flex items-center gap-1">
+                        {onPlayTrack && (
+                          <button
+                            type="button"
+                            disabled={!hasGeometry}
+                            onClick={() => onPlayTrack(track)}
+                            title={language === 'zh' ? '依時間進程播放軌跡' : 'Play track timeline'}
+                            className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-35 ${
+                              playingTrackId === track.id
+                                ? 'bg-emerald-600 text-white'
+                                : 'text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800'
+                            }`}
+                          >
+                            <Play className="h-3.5 w-3.5 fill-current" />
+                            <span>{language === 'zh' ? '播放' : 'Play'}</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={!hasGeometry}
-                          onClick={() => onExportTrackGpx(track.coordinates, track.name, track.createdAt)}
+                          onClick={() => onExportTrackGpx(track.coordinates, track.name, track.createdAt, track.id, track.profile)}
                           className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-35"
                         >
                           <Download className="h-3.5 w-3.5" />

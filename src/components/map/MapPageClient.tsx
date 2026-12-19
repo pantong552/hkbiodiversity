@@ -6,6 +6,7 @@ import Map, {
   type MapRef,
   FullscreenControl,
   Layer,
+  Marker,
   NavigationControl,
   Popup,
   ScaleControl,
@@ -43,6 +44,18 @@ import useOfflineRouting from '@/hooks/useOfflineRouting';
 import { useWaypointSync } from '@/hooks/useWaypointSync';
 import { useTrackSync } from '@/hooks/useTrackSync';
 import { trailPointsToCoordinates, useTrailRecorder } from '@/hooks/useTrailRecorder';
+import TrackPlaybackBar from '@/components/map/TrackPlaybackBar';
+import {
+  buildCommercialGpx,
+  buildPlaybackTimeline,
+  deleteTrackSamples,
+  loadTrackSamples,
+  sanitizeGpxFilename,
+  saveTrackSamples,
+  type PlaybackFrame,
+  type PlaybackTimeline,
+  type TrackSamplePoint,
+} from '@/utils/gpx';
 import { isMobileBackPopState } from '@/hooks/useMobileBackHandler';
 import { Bug, Building2, Calendar, Camera, Check, ChevronDown, ChevronLeft, ChevronUp, CircleAlert, Eye, EyeOff, ExternalLink, Filter, Info, Layers, Leaf, LoaderCircle, Lock, Map as MapIcon, MapPin, Mountain, Plus, RefreshCw, Route as RouteIcon, Search, Download, Sparkles, Trash2, X } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
@@ -1471,20 +1484,26 @@ function RouteElevationPanel({
   );
 }
 
-function downloadRouteGpx(points: RouteCoordinate[], name = 'HK Biodiversity route', createdAt?: number) {
-  const escapedName = name
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-  const timeIso = new Date(createdAt && createdAt > 0 ? createdAt : Date.now()).toISOString();
-  const trackpoints = points.map(([lon, lat, elevation]) => (
-    `<trkpt lat="${lat}" lon="${lon}">${elevation === undefined ? '' : `<ele>${elevation.toFixed(1)}</ele>`}</trkpt>`
-  )).join('');
-  const xml = `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="HK Biodiversity" xmlns="http://www.topografix.com/GPX/1/1"><metadata><time>${timeIso}</time></metadata><trk><name>${escapedName}</name><trkseg>${trackpoints}</trkseg></trk></gpx>`;
-  const url = URL.createObjectURL(new Blob([xml], { type: 'application/gpx+xml' }));
+function downloadRouteGpx(
+  points: RouteCoordinate[],
+  name = 'HK Biodiversity route',
+  createdAt?: number,
+  trackId?: string,
+  profile: 'foot' | 'bike' = 'foot',
+) {
+  if (points.length === 0) return;
+  const storedSamples = trackId ? loadTrackSamples(trackId) : null;
+  const xml = buildCommercialGpx({
+    name,
+    coordinates: points,
+    samples: storedSamples ?? undefined,
+    createdAt,
+    profile,
+  });
+  const url = URL.createObjectURL(new Blob([xml], { type: 'application/gpx+xml;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'route.gpx';
+  link.download = sanitizeGpxFilename(name);
   link.click();
   URL.revokeObjectURL(url);
 }
@@ -2858,6 +2877,14 @@ export default function MapPageClient() {
     requestBackgroundPermission: requestTrailBackgroundPermission,
     openBatterySettings: openTrailBatterySettings,
   } = useTrailRecorder(language);
+  const [playbackState, setPlaybackState] = useState<{
+    trackId: string;
+    trackName: string;
+    timeline: PlaybackTimeline;
+  } | null>(null);
+  const [playbackFrame, setPlaybackFrame] = useState<PlaybackFrame | null>(null);
+  const [followPlaybackCamera, setFollowPlaybackCamera] = useState(true);
+  const lastPlaybackPanAtRef = useRef(0);
   const lastRoutedConfigByRouteRef = useRef<globalThis.Map<string, string>>(new globalThis.Map());
   // 記錄進入編輯前的路線快照（null 表示該路線為本次新建尚未儲存）
   const trackEditSnapshotsRef = useRef<globalThis.Map<string, PlannedRoute | null>>(new globalThis.Map());
@@ -3287,8 +3314,16 @@ export default function MapPageClient() {
     );
   }, []);
 
-  const importGpxTrack = useCallback((name: string, coordinates: RouteCoordinate[], createdAt?: number) => {
+  const importGpxTrack = useCallback((
+    name: string,
+    coordinates: RouteCoordinate[],
+    createdAt?: number,
+    samples?: TrackSamplePoint[],
+  ) => {
     const newId = `track-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    if (samples && samples.length >= 2) {
+      saveTrackSamples(newId, samples);
+    }
     setRoutes((currentRoutes) => {
       const onlyEmptyPlaceholder = currentRoutes.length === 1
         && !currentRoutes[0].enabled
@@ -4205,6 +4240,11 @@ export default function MapPageClient() {
     setRouteProfileHover(null);
   };
   const removeRoute = (routeId: string) => {
+    deleteTrackSamples(routeId);
+    if (playbackState?.trackId === routeId) {
+      setPlaybackState(null);
+      setPlaybackFrame(null);
+    }
     if (routes.length === 1) {
       setRoutes((currentRoutes) => currentRoutes.map((route) => route.id === routeId ? {
         ...route,
@@ -5941,6 +5981,59 @@ export default function MapPageClient() {
               </Source>
             );
           })}
+          {playbackState && playbackFrame && playbackFrame.progressCoordinates.length > 1 && (
+            <Source
+              id="track-playback-progress-source"
+              type="geojson"
+              data={{
+                type: 'Feature',
+                properties: {},
+                geometry: {
+                  type: 'LineString',
+                  coordinates: playbackFrame.progressCoordinates.map(([lon, lat, ele]) => (
+                    ele === undefined ? [lon, lat] : [lon, lat, ele]
+                  )),
+                },
+              }}
+            >
+              <Layer
+                id="track-playback-progress-casing"
+                type="line"
+                paint={{
+                  'line-color': '#ffffff',
+                  'line-width': 9,
+                  'line-opacity': 0.92,
+                }}
+                layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+              />
+              <Layer
+                id="track-playback-progress-line"
+                type="line"
+                paint={{
+                  'line-color': '#10b981',
+                  'line-width': 5.5,
+                  'line-opacity': 1,
+                }}
+                layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+              />
+            </Source>
+          )}
+          {playbackState && playbackFrame && (
+            <Marker longitude={playbackFrame.lng} latitude={playbackFrame.lat} anchor="center">
+              <div
+                className={`relative flex h-5 w-5 items-center justify-center rounded-full border-2 border-white shadow-lg ${
+                  playbackFrame.stationary ? 'bg-amber-500' : 'bg-emerald-500'
+                }`}
+              >
+                <span
+                  className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-50 ${
+                    playbackFrame.stationary ? 'bg-amber-400' : 'bg-emerald-400'
+                  }`}
+                />
+                <span className="h-2 w-2 rounded-full bg-white" />
+              </div>
+            </Marker>
+          )}
           {trailRecorder.points.length > 1 && (
             <Source
               id="live-trail-recording-source"
@@ -7130,6 +7223,26 @@ export default function MapPageClient() {
           onDeleteTrack={removeRoute}
           onExportTrackGpx={downloadRouteGpx}
           onImportGpxTrack={importGpxTrack}
+          playingTrackId={playbackState?.trackId ?? null}
+          onPlayTrack={(track) => {
+            const timeline = buildPlaybackTimeline(
+              track.coordinates,
+              loadTrackSamples(track.id),
+              track.createdAt,
+              track.profile,
+            );
+            if (!timeline) return;
+            setPlaybackState({
+              trackId: track.id,
+              trackName: track.name,
+              timeline,
+            });
+            setPlaybackFrame(null);
+            focusTrackBounds(track.coordinates);
+            if (window.innerWidth <= 1100) {
+              setActiveSidebarPanel(null);
+            }
+          }}
           trailRecorder={trailRecorder}
           onStartTrailRecording={() => {
             void startTrailRecording();
@@ -7142,18 +7255,19 @@ export default function MapPageClient() {
           }}
           onStopAndSaveTrailRecording={() => {
             void (async () => {
-              const recorded = await stopTrailRecording();
-              if (recorded.points.length > 1) {
+              const recorded = await stopTrailRecording({ requireMinPoints: true });
+              if (recorded.saved && recorded.points.length > 1) {
                 importGpxTrack(
                   recorded.name,
                   trailPointsToCoordinates(recorded.points),
                   recorded.startedAt,
+                  recorded.points,
                 );
               }
             })();
           }}
           onDiscardTrailRecording={() => {
-            void stopTrailRecording();
+            void stopTrailRecording({ requireMinPoints: false });
           }}
           onRequestTrailBackgroundPermission={() => {
             void requestTrailBackgroundPermission();
@@ -8180,6 +8294,33 @@ export default function MapPageClient() {
           </button>
         </div>
       </div>
+
+      {playbackState && (
+        <TrackPlaybackBar
+          trackName={playbackState.trackName}
+          timeline={playbackState.timeline}
+          language={language}
+          followCamera={followPlaybackCamera}
+          onToggleFollowCamera={() => setFollowPlaybackCamera((prev) => !prev)}
+          onFrameChange={(frame) => {
+            setPlaybackFrame(frame);
+            if (followPlaybackCamera && mapRef.current) {
+              const now = Date.now();
+              if (now - lastPlaybackPanAtRef.current >= 450) {
+                lastPlaybackPanAtRef.current = now;
+                mapRef.current.easeTo({
+                  center: [frame.lng, frame.lat],
+                  duration: 400,
+                });
+              }
+            }
+          }}
+          onClose={() => {
+            setPlaybackState(null);
+            setPlaybackFrame(null);
+          }}
+        />
+      )}
 
     </div>
   );
