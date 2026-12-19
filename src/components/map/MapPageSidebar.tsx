@@ -25,6 +25,9 @@ function createEmptyFilters(): SelectedFilters {
       informal_group_eng: [],
     },
     majorGroup: [],
+    scientificNames: [],
+    commonNamesChi: [],
+    commonNamesEng: [],
     iucn: [],
     isCap170: null,
     isCap586: null,
@@ -34,6 +37,9 @@ function createEmptyFilters(): SelectedFilters {
 function hasActiveFilters(filters: SelectedFilters): boolean {
   return Object.values(filters.taxonomy).some((values) => values.length > 0)
     || filters.majorGroup.length > 0
+    || (filters.scientificNames?.length ?? 0) > 0
+    || (filters.commonNamesChi?.length ?? 0) > 0
+    || (filters.commonNamesEng?.length ?? 0) > 0
     || filters.iucn.length > 0
     || filters.isCap170 === true
     || filters.isCap586 === true;

@@ -14,6 +14,7 @@ export interface PlantFilterOption {
   name: string;
   display: string;
   count?: number;
+  searchAliases?: string[];
 }
 
 type StatusFilterKey = 'isCap96' | 'isCap586' | 'isRare' | 'isInChinaRedBook';
@@ -24,6 +25,9 @@ export interface PlantFilterPanelProps {
   availableCategories: PlantFilterOption[];
   availableFamilies: PlantFilterOption[];
   availableGenuses: PlantFilterOption[];
+  availableScientificNames?: PlantFilterOption[];
+  availableCommonNamesChi?: PlantFilterOption[];
+  availableCommonNamesEng?: PlantFilterOption[];
   onReset: () => void;
   onSearchSubmit?: (val: string) => void;
   hideTitle?: boolean;
@@ -53,11 +57,15 @@ export function PlantCategoryFilter({
   const [isExpanded, setIsExpanded] = useState(true);
 
   const inferredCategory = useMemo(() => {
-    const hasLower = filters.families.length > 0 || filters.genuses.length > 0;
+    const hasLower = filters.families.length > 0
+      || filters.genuses.length > 0
+      || (filters.scientificNames?.length ?? 0) > 0
+      || (filters.commonNamesChi?.length ?? 0) > 0
+      || (filters.commonNamesEng?.length ?? 0) > 0;
     if (filters.categories.length > 0 || !hasLower || availableCategories.length === 0) return undefined;
     if (availableCategories.length <= 3) return availableCategories.map(category => category.display).join(', ');
     return `${availableCategories.length} ${language === 'zh' ? '項' : 'items'}`;
-  }, [filters.categories, filters.families, filters.genuses, availableCategories, language]);
+  }, [filters.categories, filters.families, filters.genuses, filters.scientificNames, filters.commonNamesChi, filters.commonNamesEng, availableCategories, language]);
 
   const categoryFilter = (
     <MultiSelectDropdown
@@ -93,6 +101,9 @@ export default function PlantFilterPanel({
   availableCategories,
   availableFamilies,
   availableGenuses,
+  availableScientificNames = [],
+  availableCommonNamesChi = [],
+  availableCommonNamesEng = [],
   onReset,
   onSearchSubmit,
   hideTitle = false,
@@ -107,6 +118,7 @@ export default function PlantFilterPanel({
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
     category: true,
     classification: true,
+    speciesName: true,
     origin: true,
     protection: true,
     flowering: false,
@@ -117,15 +129,23 @@ export default function PlantFilterPanel({
     setExpanded(prev => ({ ...prev, [key]: !prev[key] }));
   };
 
-  // 科 (Family) 只有當更下級的「屬 (Genus)」有選取時，才向上推導標籤
+  const hasNameSelection = (filters.scientificNames?.length ?? 0) > 0
+    || (filters.commonNamesChi?.length ?? 0) > 0
+    || (filters.commonNamesEng?.length ?? 0) > 0;
+
+  // 科 (Family) 當更下級的「屬 (Genus)」或「物種名稱」有選取時，向上推導標籤
   const inferredFamily = useMemo(() => {
-    if (filters.families.length > 0 || filters.genuses.length === 0 || availableFamilies.length === 0) return undefined;
+    if (filters.families.length > 0 || (filters.genuses.length === 0 && !hasNameSelection) || availableFamilies.length === 0) return undefined;
     if (availableFamilies.length <= 3) return availableFamilies.map(f => f.display).join(', ');
     return `${availableFamilies.length} ${language === 'zh' ? '項' : 'items'}`;
-  }, [filters.families, filters.genuses, availableFamilies, language]);
+  }, [filters.families, filters.genuses, hasNameSelection, availableFamilies, language]);
 
-  // 屬 (Genus) 下方已無更細的層級，不進行自動推導顯示
-  const inferredGenus = undefined;
+  // 屬 (Genus) 當更下級的「物種名稱」有選取時，向上推導標籤
+  const inferredGenus = useMemo(() => {
+    if (filters.genuses.length > 0 || !hasNameSelection || availableGenuses.length === 0) return undefined;
+    if (availableGenuses.length <= 3) return availableGenuses.map(g => g.display).join(', ');
+    return `${availableGenuses.length} ${language === 'zh' ? '項' : 'items'}`;
+  }, [filters.genuses, hasNameSelection, availableGenuses, language]);
 
   const handleSearchSubmit = (val: string) => {
     setFilters(prev => ({ ...prev, searchQuery: val }));
@@ -164,6 +184,9 @@ export default function PlantFilterPanel({
   const activeCount = filters.categories.length + 
                     filters.families.length + 
                     filters.genuses.length + 
+                    (filters.scientificNames?.length ?? 0) +
+                    (filters.commonNamesChi?.length ?? 0) +
+                    (filters.commonNamesEng?.length ?? 0) +
                     filters.origins.length + 
                     filters.floweringMonths.length + 
                     filters.fruitingMonths.length + 
@@ -242,6 +265,49 @@ export default function PlantFilterPanel({
                   inferredValue={inferredGenus}
                   getDisplayLabel={(val) => language === 'zh' ? getTaxonomyChi('genus', 'flora', val) : val}
               />
+          </div>
+        )}
+      </div>
+
+      {/* 物種名稱 (Species Name) */}
+      <div className="space-y-4">
+        <button
+          type="button"
+          onClick={() => toggleExpand('speciesName')}
+          className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-700 hover:text-emerald-700 transition-colors"
+          aria-expanded={expanded.speciesName}
+        >
+          {language === 'zh' ? '物種名稱' : 'Species Name'}
+          {expanded.speciesName ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+        </button>
+        {expanded.speciesName && (
+          <div className="space-y-3">
+            <MultiSelectDropdown
+              label={language === 'zh' ? '學名 (Scientific name)' : 'Scientific name'}
+              options={availableScientificNames}
+              selectedValues={filters.scientificNames ?? []}
+              onChange={(values) => setFilters(prev => ({ ...prev, scientificNames: values }))}
+              placeholder={language === 'zh' ? '學名 (Scientific name)' : 'Scientific name'}
+              dropdownWidth="280px"
+            />
+            <MultiSelectDropdown
+              label={language === 'zh' ? '中文名 (Chinese name)' : 'Chinese name'}
+              options={availableCommonNamesChi}
+              selectedValues={filters.commonNamesChi ?? []}
+              onChange={(values) => setFilters(prev => ({ ...prev, commonNamesChi: values }))}
+              placeholder={language === 'zh' ? '中文名 (Chinese name)' : 'Chinese name'}
+              dropdownWidth="280px"
+              italicizeEnglish={false}
+            />
+            <MultiSelectDropdown
+              label={language === 'zh' ? '英文名 (Common name)' : 'Common name'}
+              options={availableCommonNamesEng}
+              selectedValues={filters.commonNamesEng ?? []}
+              onChange={(values) => setFilters(prev => ({ ...prev, commonNamesEng: values }))}
+              placeholder={language === 'zh' ? '英文名 (Common name)' : 'Common name'}
+              dropdownWidth="280px"
+              italicizeEnglish={false}
+            />
           </div>
         )}
       </div>

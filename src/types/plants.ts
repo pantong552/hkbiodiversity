@@ -49,6 +49,9 @@ export interface PlantFilterState {
   categories: string[];
   families: string[];
   genuses: string[];
+  scientificNames?: string[];
+  commonNamesChi?: string[];
+  commonNamesEng?: string[];
   origins: string[];
   floweringMonths: number[];
   fruitingMonths: number[];

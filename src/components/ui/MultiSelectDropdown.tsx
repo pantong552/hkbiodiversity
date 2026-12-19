@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useEffect, useMemo, type ReactNode } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, type ReactNode } from 'react';
 import { ChevronDown, Search, Check, X, Filter, RotateCcw } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useLanguage } from '../../context/LanguageContext';
@@ -8,11 +8,14 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { formatScientificName } from '../../utils/formatters';
 import { useMobileBackHandler } from '../../hooks/useMobileBackHandler';
 
-interface Option {
+export interface MultiSelectOption {
   name: string;
   display: string;
   count?: number;
+  searchAliases?: string[];
 }
+
+type Option = MultiSelectOption;
 
 interface MultiSelectDropdownProps {
   label: string;
@@ -33,6 +36,7 @@ interface MultiSelectDropdownProps {
 interface DesktopDropdownOptionProps {
   option: Option;
   displayLabel: ReactNode;
+  matchedAlias?: string;
   isSelected: boolean;
   italicizeEnglish: boolean;
   onToggle: (name: string) => void;
@@ -41,6 +45,7 @@ interface DesktopDropdownOptionProps {
 function DesktopDropdownOption({
   option,
   displayLabel,
+  matchedAlias,
   isSelected,
   italicizeEnglish,
   onToggle,
@@ -133,43 +138,50 @@ function DesktopDropdownOption({
         <div className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-all ${isSelected ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-slate-200 text-transparent group-hover/item:border-emerald-300'}`}>
           <Check className="w-3 h-3 stroke-[3px]" />
         </div>
-        <div className="flex items-baseline gap-1.5 min-w-0 flex-1">
-          {chineseName && (
-            <span
-              ref={chineseViewportRef}
-              className={`text-xs font-bold shrink-0 max-w-[45%] overflow-hidden whitespace-nowrap ${isSelected ? 'text-emerald-800' : 'text-slate-800 group-hover/item:text-slate-900'}`}
-            >
+        <div className="flex flex-col min-w-0 flex-1">
+          <div className="flex items-baseline gap-1.5 min-w-0 flex-1">
+            {chineseName && (
               <span
-                ref={chineseTextRef}
-                className="inline-block whitespace-nowrap"
+                ref={chineseViewportRef}
+                className={`text-xs font-bold shrink-0 max-w-[45%] overflow-hidden whitespace-nowrap ${isSelected ? 'text-emerald-800' : 'text-slate-800 group-hover/item:text-slate-900'}`}
+              >
+                <span
+                  ref={chineseTextRef}
+                  className="inline-block whitespace-nowrap"
+                  style={{
+                    transform: marquee.chineseActive ? `translateX(-${marquee.chineseDistance}px)` : 'translateX(0)',
+                    transition: marquee.chineseActive
+                      ? `transform ${Math.max(2, marquee.chineseDistance / 45)}s linear`
+                      : 'transform 150ms linear',
+                  }}
+                >
+                  {chineseName}
+                </span>
+              </span>
+            )}
+            <span ref={englishViewportRef} className="text-[11px] min-w-0 flex-1 overflow-hidden whitespace-nowrap">
+              <span
+                ref={englishTextRef}
+                className={`${chineseName
+                  ? `${isSelected ? 'text-emerald-600/80 font-medium' : 'text-slate-400 font-normal'} ${italicizeEnglish ? 'italic' : 'not-italic'} tracking-tight text-[11px]`
+                  : `text-xs font-bold ${isSelected ? 'text-emerald-700' : 'text-slate-700'}`
+                } inline-block whitespace-nowrap`}
                 style={{
-                  transform: marquee.chineseActive ? `translateX(-${marquee.chineseDistance}px)` : 'translateX(0)',
-                  transition: marquee.chineseActive
-                    ? `transform ${Math.max(2, marquee.chineseDistance / 45)}s linear`
+                  transform: marquee.englishActive ? `translateX(-${marquee.englishDistance}px)` : 'translateX(0)',
+                  transition: marquee.englishActive
+                    ? `transform ${Math.max(2, marquee.englishDistance / 45)}s linear`
                     : 'transform 150ms linear',
                 }}
               >
-                {chineseName}
+                {chineseName ? `(${englishName})` : displayLabel}
               </span>
             </span>
-          )}
-          <span ref={englishViewportRef} className="text-[11px] min-w-0 flex-1 overflow-hidden whitespace-nowrap">
-            <span
-              ref={englishTextRef}
-              className={`${chineseName
-                ? `${isSelected ? 'text-emerald-600/80 font-medium' : 'text-slate-400 font-normal'} ${italicizeEnglish ? 'italic' : 'not-italic'} tracking-tight text-[11px]`
-                : `text-xs font-bold ${isSelected ? 'text-emerald-700' : 'text-slate-700'}`
-              } inline-block whitespace-nowrap`}
-              style={{
-                transform: marquee.englishActive ? `translateX(-${marquee.englishDistance}px)` : 'translateX(0)',
-                transition: marquee.englishActive
-                  ? `transform ${Math.max(2, marquee.englishDistance / 45)}s linear`
-                  : 'transform 150ms linear',
-              }}
-            >
-              {chineseName ? `(${englishName})` : displayLabel}
+          </div>
+          {matchedAlias && (
+            <span className="truncate text-[10px] font-medium text-emerald-600/80">
+              ≈ {matchedAlias}
             </span>
-          </span>
+          )}
         </div>
       </div>
       <span className={`text-[9px] font-bold shrink-0 ${isSelected ? 'text-emerald-600/70' : 'text-slate-300'}`}>
@@ -198,9 +210,16 @@ export default function MultiSelectDropdown({
   const [searchTerm, setSearchTerm] = useState('');
   const [isMobileView, setIsMobileView] = useState(false);
   const [localSelected, setLocalSelected] = useState<string[]>(selectedValues);
-  const [coords, setCoords] = useState({ top: 0, left: 0, width: 0 });
+  const [coords, setCoords] = useState<{
+    top?: number;
+    bottom?: number;
+    left: number;
+    maxHeight: number;
+    placement: 'bottom' | 'top';
+  }>({ top: 0, left: 0, maxHeight: 420, placement: 'bottom' });
   
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const portalRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   useMobileBackHandler(isOpen && isMobileView, () => setIsOpen(false), 767);
 
@@ -224,17 +243,51 @@ export default function MultiSelectDropdown({
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
 
-  // 更新位置邏輯
-  const updatePosition = () => {
-    if (dropdownRef.current) {
-      const rect = dropdownRef.current.getBoundingClientRect();
+  // 更新位置邏輯（自動偵測視窗四邊空間，避免下拉選單被截斷）
+  const updatePosition = useCallback(() => {
+    if (!dropdownRef.current) return;
+    const rect = dropdownRef.current.getBoundingClientRect();
+    const margin = 12;
+    const gap = 8;
+    const parsedMinWidth = Number.parseFloat(minWidth) || 240;
+    const parsedDropdownWidth = dropdownWidth ? Number.parseFloat(dropdownWidth) : undefined;
+    const estimatedWidth = portalRef.current?.offsetWidth
+      || parsedDropdownWidth
+      || Math.max(rect.width, parsedMinWidth);
+    const estimatedHeight = portalRef.current?.offsetHeight || 410;
+
+    const spaceBelow = window.innerHeight - rect.bottom - gap - margin;
+    const spaceAbove = rect.top - gap - margin;
+    const openUpward = spaceBelow < estimatedHeight && spaceAbove > spaceBelow;
+
+    const maxLeft = Math.max(margin, window.innerWidth - estimatedWidth - margin);
+    const preferredLeft = align === 'right' ? rect.right - estimatedWidth : rect.left;
+    const left = Math.min(Math.max(preferredLeft, margin), maxLeft);
+
+    if (openUpward) {
       setCoords({
-        top: rect.bottom + window.scrollY,
-        left: rect.left + window.scrollX,
-        width: rect.width
+        top: undefined,
+        bottom: Math.max(margin, window.innerHeight - rect.top + gap),
+        left,
+        maxHeight: Math.max(180, spaceAbove),
+        placement: 'top',
+      });
+    } else {
+      setCoords({
+        top: Math.max(margin, rect.bottom + gap),
+        bottom: undefined,
+        left,
+        maxHeight: Math.max(180, spaceBelow),
+        placement: 'bottom',
       });
     }
-  };
+  }, [align, dropdownWidth, minWidth]);
+
+  // 開啟時與實際尺寸測量後立即校正位置
+  useLayoutEffect(() => {
+    if (!isOpen || isMobileView) return;
+    updatePosition();
+  }, [isOpen, isMobileView, updatePosition, searchTerm, options.length]);
 
   // 點擊外部關閉與位置更新
   useEffect(() => {
@@ -254,7 +307,6 @@ export default function MultiSelectDropdown({
     };
 
     if (isOpen && !isMobileView) {
-      updatePosition();
       document.addEventListener('mousedown', handleClickOutside);
       window.addEventListener('scroll', updatePosition, true);
       window.addEventListener('resize', updatePosition);
@@ -264,7 +316,7 @@ export default function MultiSelectDropdown({
       window.removeEventListener('scroll', updatePosition, true);
       window.removeEventListener('resize', updatePosition);
     };
-  }, [isOpen, isMobileView]);
+  }, [isOpen, isMobileView, updatePosition]);
 
   // 自動聚焦 (僅限桌面端)
   useEffect(() => {
@@ -274,11 +326,21 @@ export default function MultiSelectDropdown({
   }, [isOpen, isMobileView]);
 
   const filteredOptions = useMemo(() => {
-    const search = searchTerm.toLowerCase();
-    return options.filter(opt => {
+    const search = searchTerm.trim().toLowerCase();
+    if (!search) {
+      return options.map((opt) => ({ option: opt, matchedAlias: undefined as string | undefined }));
+    }
+    return options.flatMap((opt) => {
       const display = (opt.display || '').toLowerCase();
       const name = (opt.name || '').toLowerCase();
-      return display.includes(search) || name.includes(search);
+      if (display.includes(search) || name.includes(search)) {
+        return [{ option: opt, matchedAlias: undefined as string | undefined }];
+      }
+      const matchedAlias = opt.searchAliases?.find((alias) => alias.toLowerCase().includes(search));
+      if (matchedAlias) {
+        return [{ option: opt, matchedAlias }];
+      }
+      return [];
     });
   }, [options, searchTerm]);
 
@@ -378,23 +440,29 @@ export default function MultiSelectDropdown({
         <AnimatePresence>
           {isOpen && !isMobileView && (
             <motion.div 
-              initial={{ opacity: 0, scale: 0.95, y: -10 }}
+              ref={portalRef}
+              initial={{ opacity: 0, scale: 0.95, y: coords.placement === 'top' ? 10 : -10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: -10 }}
+              exit={{ opacity: 0, scale: 0.95, y: coords.placement === 'top' ? 10 : -10 }}
               transition={{ duration: 0.15, ease: "easeOut" }}
-              className={`fixed bg-white border border-slate-100 rounded-2xl shadow-2xl z-[9999] overflow-hidden outline-none dropdown-portal-content ${align === 'right' ? 'origin-top-right' : 'origin-top-left'}`}
+              className={`fixed flex flex-col bg-white border border-slate-100 rounded-2xl shadow-2xl z-[9999] overflow-hidden outline-none dropdown-portal-content ${
+                coords.placement === 'top'
+                  ? (align === 'right' ? 'origin-bottom-right' : 'origin-bottom-left')
+                  : (align === 'right' ? 'origin-top-right' : 'origin-top-left')
+              }`}
               style={{ 
-                top: coords.top - window.scrollY + 8,
-                left: align === 'right' ? (coords.left + coords.width) : coords.left,
-                x: align === 'right' ? '-100%' : '0%',
+                top: coords.top,
+                bottom: coords.bottom,
+                left: coords.left,
                 minWidth,
                 width: dropdownWidth,
-                maxWidth: 'calc(100vw - 2rem)',
+                maxWidth: 'calc(100vw - 24px)',
+                maxHeight: coords.maxHeight,
                 pointerEvents: 'auto'
               }}
             >
               {/* 搜尋欄 */}
-              <div className="p-3 border-b border-slate-50 flex items-center bg-slate-50/30">
+              <div className="shrink-0 p-3 border-b border-slate-50 flex items-center bg-slate-50/30">
                 <Search className="w-3.5 h-3.5 text-slate-400 ml-1 shrink-0" />
                 <input
                   ref={inputRef}
@@ -407,7 +475,7 @@ export default function MultiSelectDropdown({
               </div>
 
               {/* 全選欄 */}
-              <div className="px-3 py-2 border-b border-slate-50 flex items-center justify-between">
+              <div className="shrink-0 px-3 py-2 border-b border-slate-50 flex items-center justify-between">
                 <button 
                   onClick={toggleAll}
                   className="flex items-center gap-2 group/all"
@@ -420,14 +488,14 @@ export default function MultiSelectDropdown({
                 <span className="text-[9px] font-bold text-slate-300 uppercase tracking-widest">{filteredOptions.length} {language === 'zh' ? '個項目' : 'items'}</span>
               </div>
               
-              <div className="max-h-[260px] overflow-y-auto scrollbar-thin scrollbar-thumb-slate-200 p-1.5 space-y-0.5">
+              <div className="min-h-0 flex-1 max-h-[260px] overflow-y-auto scrollbar-thin scrollbar-thumb-slate-200 p-1.5 space-y-0.5">
                 {filteredOptions.length === 0 ? (
                   <div className="text-center py-6 text-slate-400 text-[10px] font-bold uppercase tracking-widest">
                     {t('dropdown.no_results')}
                   </div>
                 ) : (
                   <>
-                    {filteredOptions.slice(0, 500).map((opt) => {
+                    {filteredOptions.slice(0, 500).map(({ option: opt, matchedAlias }) => {
                       const isScientific = label.toLowerCase().includes('scientific name') || label.includes('學名');
                       const displayLabel = isScientific ? formatScientificName(opt.display) : opt.display;
                       return (
@@ -435,6 +503,7 @@ export default function MultiSelectDropdown({
                           key={opt.name}
                           option={opt}
                           displayLabel={displayLabel}
+                          matchedAlias={matchedAlias}
                           isSelected={localSelected.includes(opt.name)}
                           italicizeEnglish={italicizeEnglish}
                           onToggle={toggleOption}
@@ -455,7 +524,7 @@ export default function MultiSelectDropdown({
               </div>
               
               {/* 操作按鈕 */}
-              <div className="p-3 border-t border-slate-50 bg-slate-50/30 flex items-center gap-2">
+              <div className="shrink-0 p-3 border-t border-slate-50 bg-slate-50/30 flex items-center gap-2">
                 <button 
                   onClick={() => setIsOpen(false)}
                   className="flex-1 py-2 text-[10px] font-black text-slate-400 hover:text-slate-600 transition-colors uppercase tracking-widest"
@@ -536,7 +605,7 @@ export default function MultiSelectDropdown({
               </div>
             ) : (
               <>
-                {filteredOptions.slice(0, 500).map((opt) => {
+                {filteredOptions.slice(0, 500).map(({ option: opt, matchedAlias }) => {
                   const isSelected = localSelected.includes(opt.name);
                   const isScientific = label.toLowerCase().includes('scientific name') || label.includes('學名');
                   const displayValue = isScientific ? formatScientificName(opt.display) : opt.display;
@@ -554,6 +623,7 @@ export default function MultiSelectDropdown({
                         <div className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-all ${isSelected ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-slate-200 text-transparent'}`}>
                           <Check className="w-4 h-4 stroke-[3px]" />
                         </div>
+                        <div className="flex flex-col items-start min-w-0 flex-1">
                         {(() => {
                           const bilingualMatch = typeof displayValue === 'string' ? displayValue.match(/^([^(]+)\s*\((.+)\)$/) : null;
                           if (bilingualMatch) {
@@ -582,9 +652,15 @@ export default function MultiSelectDropdown({
                             );
                           }
                           return (
-                            <span className={`font-black text-sm ${isSelected ? 'text-emerald-900' : 'text-slate-700'}`}>{displayValue}</span>
+                            <span className={`font-black text-sm text-left truncate max-w-full ${isSelected ? 'text-emerald-900' : 'text-slate-700'}`}>{displayValue}</span>
                           );
                         })()}
+                        {matchedAlias && (
+                          <span className="truncate max-w-full text-[11px] font-medium text-emerald-600/80">
+                            ≈ {matchedAlias}
+                          </span>
+                        )}
+                        </div>
                       </div>
                       <span className={`text-sm font-bold shrink-0 ${isSelected ? 'text-emerald-600/70' : 'text-slate-300'}`}>
                         {opt.count}

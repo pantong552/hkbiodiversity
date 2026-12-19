@@ -4,7 +4,15 @@ import { ChevronDown, Info, Search, X } from 'lucide-react';
 import { TaxonomyLevel } from '../types/species';
 import { useLanguage } from '../context/LanguageContext';
 import { useTaxonomy } from '../context/TaxonomyContext';
-import { supabase } from '@/lib/supabase';
+import {
+  computeFaunaFungiFacets,
+  computePlantFacets,
+  type FacetOption,
+} from '@/utils/speciesFacets';
+import {
+  fetchFaunaFungiFacetRows,
+  fetchPlantFacetRows,
+} from '@/utils/speciesFacetsLoader';
 import QuickFilterSearch from './ui/QuickFilterSearch';
 import type { SuggestionItem } from '@/app/api/species/suggest/route';
 import { getIUCNConfig, IUCN_CONFIG } from '../constants/statusStyles';
@@ -16,7 +24,15 @@ import IUCNInfoModal from './IUCNInfoModal';
 
 type EmbeddedPlantFilters = Pick<
   PlantFilterPanelProps,
-  'filters' | 'setFilters' | 'availableCategories' | 'availableFamilies' | 'availableGenuses' | 'onReset'
+  | 'filters'
+  | 'setFilters'
+  | 'availableCategories'
+  | 'availableFamilies'
+  | 'availableGenuses'
+  | 'availableScientificNames'
+  | 'availableCommonNamesChi'
+  | 'availableCommonNamesEng'
+  | 'onReset'
 >;
 
 interface SidebarFilterProps {
@@ -40,31 +56,14 @@ interface SidebarFilterProps {
 export interface SelectedFilters {
   taxonomy: Record<TaxonomyLevel, string[]>;
   majorGroup: string[];
+  scientificNames?: string[];
+  commonNamesChi?: string[];
+  commonNamesEng?: string[];
   iucn: string[];
   isCap170?: boolean | null;
   isCap586?: boolean | null;
 }
 type TaxonomyOption = { name: string; display: string; count: number };
-type StatsRow = { name?: string; en?: string; chi?: string; count?: number | string };
-type PlantFacetLevel = 'informal_group_eng' | 'family_eng' | 'genus_eng';
-type PlantTaxonomyRow = {
-  category_eng: string | null;
-  family_eng: string | null;
-  genus_eng: string | null;
-};
-
-function isPlantTaxonomyRow(value: unknown): value is PlantTaxonomyRow {
-  if (
-    typeof value !== 'object'
-    || value === null
-    || !('category_eng' in value)
-    || !('family_eng' in value)
-    || !('genus_eng' in value)
-  ) return false;
-  return (value.category_eng === null || typeof value.category_eng === 'string')
-    && (value.family_eng === null || typeof value.family_eng === 'string')
-    && (value.genus_eng === null || typeof value.genus_eng === 'string');
-}
 
 export default function SidebarFilter({
   isOpen,
@@ -102,6 +101,7 @@ export default function SidebarFilter({
 
   const [expandedState, setExpandedState] = useState<Record<string, boolean>>({
     taxonomy: true,
+    speciesName: true,
     protection: false,
     iucn: false,
     taxaGroup: true,
@@ -123,6 +123,9 @@ export default function SidebarFilter({
       informal_group_eng: [],
     },
     majorGroup: [],
+    scientificNames: [],
+    commonNamesChi: [],
+    commonNamesEng: [],
     iucn: [],
     isCap170: null,
     isCap586: null,
@@ -135,6 +138,13 @@ export default function SidebarFilter({
     Object.entries(selectedFilters.taxonomy).forEach(([level, values]) => {
       if (values.length > 0) nextExpanded[level] = true;
     });
+    if (
+      (selectedFilters.scientificNames?.length ?? 0) > 0
+      || (selectedFilters.commonNamesChi?.length ?? 0) > 0
+      || (selectedFilters.commonNamesEng?.length ?? 0) > 0
+    ) {
+      nextExpanded.speciesName = true;
+    }
     return nextExpanded;
   }, [expandedState, selectedFilters]);
 
@@ -143,6 +153,9 @@ export default function SidebarFilter({
   });
   const [taxonomyOptionsError, setTaxonomyOptionsError] = useState(false);
   const [majorGroupOptions, setMajorGroupOptions] = useState<{ name: string; display: string; count: number }[]>([]);
+  const [scientificNameOptions, setScientificNameOptions] = useState<FacetOption[]>([]);
+  const [commonNameChiOptions, setCommonNameChiOptions] = useState<FacetOption[]>([]);
+  const [commonNameEngOptions, setCommonNameEngOptions] = useState<FacetOption[]>([]);
   const [iucnCounts, setIucnCounts] = useState<Record<string, number>>({});
   const [statsTaxaType, setStatsTaxaType] = useState(activeTaxaType);
   const fetchIdRef = useRef(0);
@@ -157,6 +170,9 @@ export default function SidebarFilter({
     };
   }, [hasEmbeddedPlantFilters, statsTaxaType, activeTaxaType, taxonomyOptions]);
   const activeMajorGroupOptions = !hasEmbeddedPlantFilters && statsTaxaType === activeTaxaType ? majorGroupOptions : [];
+  const activeScientificNameOptions = !hasEmbeddedPlantFilters && statsTaxaType === activeTaxaType ? scientificNameOptions : [];
+  const activeCommonNameChiOptions = !hasEmbeddedPlantFilters && statsTaxaType === activeTaxaType ? commonNameChiOptions : [];
+  const activeCommonNameEngOptions = !hasEmbeddedPlantFilters && statsTaxaType === activeTaxaType ? commonNameEngOptions : [];
   const activeIucnCounts = statsTaxaType === activeTaxaType ? iucnCounts : {};
 
   useEffect(() => {
@@ -168,350 +184,114 @@ export default function SidebarFilter({
     async function fetchStats() {
       const currentFetchId = ++fetchIdRef.current;
       setTaxonomyOptionsError(false);
-      const levels: TaxonomyLevel[] = ['phylum_eng', 'class_eng', 'order_eng', 'family_eng', 'genus_eng', 'informal_group_eng'];
 
       try {
-        if (activeTaxaType === 'flora' && isMapPage) {
-          const plantLevels: PlantFacetLevel[] = ['informal_group_eng', 'family_eng', 'genus_eng'];
-          const plantOptions: Record<TaxonomyLevel, TaxonomyOption[]> = {
-            phylum_eng: [],
-            class_eng: [],
-            order_eng: [],
-            family_eng: [],
-            genus_eng: [],
-            informal_group_eng: [],
-          };
-          let hasError = false;
-
-          await Promise.all(plantLevels.map(async (level) => {
-            const counts = new Map<string, number>();
-            const pageSize = 1000;
-            let offset = 0;
-
-            while (true) {
-              let query = supabase
-                .from('plant_species')
-                .select('category_eng,family_eng,genus_eng')
-                .order('id');
-              if (level !== 'informal_group_eng' && selected.taxonomy.informal_group_eng.length) {
-                query = query.in('category_eng', selected.taxonomy.informal_group_eng);
-              }
-              if (level !== 'family_eng' && selected.taxonomy.family_eng.length) {
-                query = query.in('family_eng', selected.taxonomy.family_eng);
-              }
-              if (level !== 'genus_eng' && selected.taxonomy.genus_eng.length) {
-                query = query.in('genus_eng', selected.taxonomy.genus_eng);
-              }
-              if (selected.isCap586 === true) query = query.eq('is_cap586', 'Y');
-
-              const { data, error } = await query.range(offset, offset + pageSize - 1);
-              if (error) {
-                console.error(`Error fetching plant taxonomy options for ${level}:`, error);
-                hasError = true;
-                return;
-              }
-
-              const rows: unknown[] = data ?? [];
-              for (const value of rows) {
-                if (!isPlantTaxonomyRow(value)) continue;
-                const rawName = level === 'informal_group_eng'
-                  ? value.category_eng
-                  : value[level];
-                if (typeof rawName !== 'string' || !rawName.trim()) continue;
-                const name = rawName.trim();
-                counts.set(name, (counts.get(name) || 0) + 1);
-              }
-
-              if (rows.length < pageSize) break;
-              offset += pageSize;
-            }
-
-            (selected.taxonomy[level] || []).forEach((name) => {
-              if (!counts.has(name)) counts.set(name, 0);
-            });
-            plantOptions[level] = Array.from(counts, ([name, count]) => {
-              let display = name;
-              if (language === 'zh') {
-                const rank = level === 'informal_group_eng' ? 'class' : level.replace('_eng', '');
-                const chineseName = getTaxonomyChi(rank, 'flora', name);
-                if (chineseName && chineseName !== name && !chineseName.includes('\ufffd')) {
-                  display = `${chineseName} (${name})`;
-                }
-              }
-              return { name, display, count };
-            }).sort((a, b) => b.count - a.count);
-          }));
-
-          if (currentFetchId !== fetchIdRef.current) return;
-          setStatsTaxaType(activeTaxaType);
-          setTaxonomyOptions(plantOptions);
-          setMajorGroupOptions([]);
-          setIucnCounts({});
-          setTaxonomyOptionsError(hasError);
-          return;
-        }
-
         if (activeTaxaType === 'flora') {
-          const plantLevels: TaxonomyLevel[] = ['informal_group_eng', 'family_eng', 'genus_eng'];
-          const plantResults = await Promise.all(plantLevels.map(async (level) => {
-            const { data, error } = await supabase.rpc('get_plant_stats', {
-              p_categories: level === 'informal_group_eng' ? [] : selected.taxonomy.informal_group_eng,
-              p_families: level === 'family_eng' ? [] : selected.taxonomy.family_eng,
-              p_genuses: level === 'genus_eng' ? [] : selected.taxonomy.genus_eng,
-              p_is_cap586: selected.isCap586 === true,
-              p_search: searchQuery,
-            });
-            if (error) {
-              console.error(`RPC Error fetching plant stats for ${level}:`, error);
-              return { level, data: null };
-            }
-            return { level, data };
-          }));
-
+          const rows = await fetchPlantFacetRows();
           if (currentFetchId !== fetchIdRef.current) return;
+
+          const facets = computePlantFacets(
+            rows,
+            {
+              searchQuery,
+              categories: selected.taxonomy.informal_group_eng,
+              families: selected.taxonomy.family_eng,
+              genuses: selected.taxonomy.genus_eng,
+              scientificNames: selected.scientificNames ?? [],
+              commonNamesChi: selected.commonNamesChi ?? [],
+              commonNamesEng: selected.commonNamesEng ?? [],
+              origins: [],
+              floweringMonths: [],
+              fruitingMonths: [],
+              isCap96: null,
+              isCap586: selected.isCap586 ?? null,
+              isRare: null,
+              isInChinaRedBook: null,
+            },
+            searchQuery,
+          );
+
+          const formatPlantOptions = (
+            items: { name: string; count: number }[],
+            rank: string,
+          ): TaxonomyOption[] => items.map(({ name, count }) => {
+            let display = name;
+            if (language === 'zh') {
+              const chineseName = getTaxonomyChi(rank, 'flora', name);
+              if (chineseName && chineseName !== name && !chineseName.includes('\ufffd')) {
+                display = `${chineseName} (${name})`;
+              }
+            }
+            return { name, display, count };
+          });
+
           setStatsTaxaType(activeTaxaType);
-          const plantOptions: Record<TaxonomyLevel, TaxonomyOption[]> = {
+          setTaxonomyOptions({
             phylum_eng: [],
             class_eng: [],
             order_eng: [],
-            family_eng: [],
-            genus_eng: [],
-            informal_group_eng: [],
-          };
-          plantResults.forEach(({ level, data }) => {
-            if (!data || typeof data !== 'object') return;
-            const rows = data as Record<string, unknown>;
-            const source = level === 'informal_group_eng'
-              ? rows.categories
-              : level === 'family_eng'
-                ? rows.families
-                : rows.genuses;
-            if (!Array.isArray(source)) return;
-            plantOptions[level] = source.flatMap((row: unknown) => {
-              if (!row || typeof row !== 'object') return [];
-              const item = row as StatsRow;
-              const name = typeof item.name === 'string'
-                ? item.name
-                : typeof item.en === 'string'
-                  ? item.en
-                  : '';
-              if (!name) return [];
-              return [{
-                name,
-                display: name,
-                count: Number(item.count) || 0,
-              }];
-            });
+            informal_group_eng: formatPlantOptions(facets.categories, 'class'),
+            family_eng: formatPlantOptions(facets.families, 'family'),
+            genus_eng: formatPlantOptions(facets.genuses, 'genus'),
           });
-          setTaxonomyOptions(plantOptions);
           setMajorGroupOptions([]);
+          setScientificNameOptions(facets.scientificNames);
+          setCommonNameChiOptions(facets.commonNamesChi);
+          setCommonNameEngOptions(facets.commonNamesEng);
           setIucnCounts({});
           return;
         }
 
         const isFungi = activeTaxaType === 'fungi';
-        const rpcName = isFungi ? 'get_fungi_species_stats' : 'get_species_filter_stats';
-
-        // 為每個層級獨立獲取統計，排除該層級自身的選取值
-        const levelPromises = levels.map(async (level) => {
-          const rpcParams: Record<string, string[] | string | boolean | null> = {
-            p_phylum_eng: level === 'phylum_eng' ? [] : selected.taxonomy.phylum_eng,
-            p_class_eng: level === 'class_eng' ? [] : selected.taxonomy.class_eng,
-            p_order_eng: level === 'order_eng' ? [] : selected.taxonomy.order_eng,
-            p_family_eng: level === 'family_eng' ? [] : selected.taxonomy.family_eng,
-            p_genus_eng: level === 'genus_eng' ? [] : selected.taxonomy.genus_eng,
-            p_informal_group_eng: level === 'informal_group_eng' ? [] : selected.taxonomy.informal_group_eng,
-            p_iucn: selected.iucn,
-            p_search: searchQuery,
-          };
-
-          if (!isFungi) {
-            rpcParams.p_taxa_group = selected.majorGroup || [];
-            rpcParams.p_is_cap170 = selected.isCap170 || null;
-            rpcParams.p_is_cap586 = selected.isCap586 || null;
-          }
-
-          let res = await supabase.rpc(rpcName, rpcParams);
-          // Fallback: 如果是真菌且 RPC 發生錯誤或無結果，直接從 fungi_species 表統計
-          if (isFungi && (res.error || !res.data || !res.data[level])) {
-            try {
-              const { data: dbData } = await supabase
-                .from('fungi_species')
-                .select(level);
-              if (dbData) {
-                const countMap = new Map<string, number>();
-                dbData.forEach((row: Record<string, unknown>) => {
-                  const val = typeof row[level] === 'string' ? row[level].trim() : '';
-                  if (val) countMap.set(val, (countMap.get(val) || 0) + 1);
-                });
-                const fakeLevelData = Array.from(countMap.entries()).map(([name, count]) => ({ name, count }));
-                res = {
-                  data: { ...(res.data || {}), [level]: fakeLevelData },
-                  error: null
-                };
-              }
-            } catch (fbErr) {
-              console.warn('Fallback failed for', level, fbErr);
-            }
-          }
-          return { level, data: res.data, error: res.error };
-        });
-
-        // Keep the other filters in the facet count, but don't filter out other IUCN choices.
-        const iucnParams: Record<string, string[] | string | boolean | null> = {
-          p_phylum_eng: selected.taxonomy.phylum_eng,
-          p_class_eng: selected.taxonomy.class_eng,
-          p_order_eng: selected.taxonomy.order_eng,
-          p_family_eng: selected.taxonomy.family_eng,
-          p_genus_eng: selected.taxonomy.genus_eng,
-          p_informal_group_eng: selected.taxonomy.informal_group_eng,
-          p_iucn: [],
-          p_search: searchQuery,
-        };
-
-        if (!isFungi) {
-          iucnParams.p_taxa_group = selected.majorGroup || [];
-          iucnParams.p_is_cap170 = selected.isCap170 || null;
-          iucnParams.p_is_cap586 = selected.isCap586 || null;
-        }
-
-        const majorGroupPromise = isFungi
-          ? Promise.resolve(null)
-          : supabase.rpc(rpcName, {
-            ...iucnParams,
-            p_taxa_group: [],
-          });
-
-        const iucnPromise = supabase.rpc(rpcName, iucnParams);
-
-        const [levelResults, iucnResult, majorGroupResult] = await Promise.all([
-          Promise.all(levelPromises),
-          iucnPromise,
-          majorGroupPromise
-        ]);
-
-        // 檢查請求是否過時 (Prevent race condition)
+        const rows = await fetchFaunaFungiFacetRows(isFungi ? 'fungi' : 'fauna');
         if (currentFetchId !== fetchIdRef.current) return;
-        setStatsTaxaType(activeTaxaType);
 
-        const newOptions: Record<TaxonomyLevel, TaxonomyOption[]> = {
-          phylum_eng: [],
-          class_eng: [],
-          order_eng: [],
-          family_eng: [],
-          genus_eng: [],
-          informal_group_eng: [],
+        const facets = computeFaunaFungiFacets(rows, selected, searchQuery, isFungi);
+        const taxonomyTaxaType = isFungi ? 'fungi' : 'fauna';
+
+        const formatTaxonomyLevel = (
+          items: { name: string; count: number }[],
+          level: TaxonomyLevel,
+        ): TaxonomyOption[] => {
+          const rank = level.replace('_eng', '');
+          return items.map(({ name, count }) => {
+            let display = name;
+            if (language === 'zh') {
+              const mappedChi = getTaxonomyChi(rank, taxonomyTaxaType, name);
+              if (mappedChi && mappedChi !== name && !mappedChi.includes('\ufffd')) {
+                display = `${mappedChi} (${name})`;
+              }
+            }
+            return { name, display, count };
+          });
         };
 
-        levelResults.forEach(({ level, data, error }) => {
-          if (!error && data) {
-            const rawData = data[level] || [];
-            const uniqueItems = new Map<string, { name: string; display: string; count: number }>();
-
-            rawData.forEach((item: StatsRow) => {
-              const name = item.name || 'Unknown';
-              const count = Number.parseInt(String(item.count ?? 0), 10) || 0;
-              
-              // 優先從 TaxonomyContext 獲取中文名稱
-              let chiName = item.chi || name;
-              if (language === 'zh') {
-                const rank = level.replace('_eng', '');
-                const mappedChi = getTaxonomyChi(rank, activeTaxaType === 'fungi' ? 'fungi' : 'fauna', name);
-                if (mappedChi && mappedChi !== name) {
-                  chiName = mappedChi;
-                }
-              }
-
-              // 專業現代化雙語顯示：當有中文時，以「中文 (英文/學名)」雙語呈現
-              const hasValidChi = language === 'zh' && chiName && chiName !== name && !chiName.includes('\ufffd');
-              const bilingualDisplay = hasValidChi ? `${chiName} (${name})` : name;
-
-              const existing = uniqueItems.get(name);
-              if (existing) {
-                existing.count += count;
-                // 如果目前的顯示名稱有亂碼，或者新名稱權重較高，則更新
-                const isCurrentGlitchy = existing.display.includes('\ufffd');
-                const isNewGlitchy = chiName.includes('\ufffd');
-                if ((isCurrentGlitchy && !isNewGlitchy) || (count > (existing.count - count) && !isNewGlitchy)) {
-                  existing.display = bilingualDisplay;
-                }
-              } else {
-                uniqueItems.set(name, {
-                  name: name,
-                  display: bilingualDisplay,
-                  count: count
-                });
-              }
-            });
-
-            // 確保「已選擇」的項目永遠保留在下拉列表中（即使被下級過濾條件關聯排除，數量計為 0）
-            const currentSelectedForLevel = selected.taxonomy[level] || [];
-            currentSelectedForLevel.forEach(selName => {
-              if (!uniqueItems.has(selName)) {
-                let chiName = selName;
-                if (language === 'zh') {
-                  const rank = level.replace('_eng', '');
-                  const mappedChi = getTaxonomyChi(rank, activeTaxaType === 'fungi' ? 'fungi' : 'fauna', selName);
-                  if (mappedChi && mappedChi !== selName) chiName = mappedChi;
-                }
-                const hasValidChi = language === 'zh' && chiName && chiName !== selName && !chiName.includes('\ufffd');
-                const bilingualDisplay = hasValidChi ? `${chiName} (${selName})` : selName;
-
-                uniqueItems.set(selName, {
-                  name: selName,
-                  display: bilingualDisplay,
-                  count: 0
-                });
-              }
-            });
-
-            newOptions[level] = Array.from(uniqueItems.values())
-              .filter(opt => opt.name !== 'Unknown' && opt.display.trim() !== '')
-              .sort((a, b) => b.count - a.count);
-          } else if (error) {
-            console.error(`RPC Error fetching stats for ${level}:`, error);
-          }
+        setStatsTaxaType(activeTaxaType);
+        setTaxonomyOptions({
+          phylum_eng: formatTaxonomyLevel(facets.taxonomy.phylum_eng, 'phylum_eng'),
+          class_eng: formatTaxonomyLevel(facets.taxonomy.class_eng, 'class_eng'),
+          order_eng: formatTaxonomyLevel(facets.taxonomy.order_eng, 'order_eng'),
+          family_eng: formatTaxonomyLevel(facets.taxonomy.family_eng, 'family_eng'),
+          genus_eng: formatTaxonomyLevel(facets.taxonomy.genus_eng, 'genus_eng'),
+          informal_group_eng: formatTaxonomyLevel(facets.taxonomy.informal_group_eng, 'informal_group_eng'),
         });
-
-        setTaxonomyOptions(newOptions);
-
-        if (majorGroupResult && !majorGroupResult.error && majorGroupResult.data) {
-          const majorGroupData = majorGroupResult.data as {
-            taxa_group?: { name?: string | null; count?: number | string | null }[];
-          };
-          const uniqueGroups = new Map<string, { name: string; display: string; count: number }>();
-          (majorGroupData.taxa_group || []).forEach(item => {
-            const name = item.name || '';
-            if (!name) return;
-            const chiName = language === 'zh'
-              ? getTaxonomyChi('taxa_group', 'fauna', name)
-              : name;
+        setMajorGroupOptions(
+          facets.majorGroup.map(({ name, count }) => {
+            const chiName = language === 'zh' ? getTaxonomyChi('taxa_group', 'fauna', name) : name;
             const display = language === 'zh' && chiName !== name && !chiName.includes('\ufffd')
               ? `${chiName} (${name})`
               : name;
-            uniqueGroups.set(name, { name, display, count: Number(item.count) || 0 });
-          });
-          (selected.majorGroup || []).forEach(name => {
-            if (!uniqueGroups.has(name)) {
-              const chiName = language === 'zh' ? getTaxonomyChi('taxa_group', 'fauna', name) : name;
-              const display = language === 'zh' && chiName !== name && !chiName.includes('\ufffd')
-                ? `${chiName} (${name})`
-                : name;
-              uniqueGroups.set(name, { name, display, count: 0 });
-            }
-          });
-          setMajorGroupOptions(Array.from(uniqueGroups.values()).sort((a, b) => b.count - a.count));
-        } else if (majorGroupResult?.error) {
-          console.error('RPC Error fetching major group stats:', majorGroupResult.error);
-        } else if (isFungi) {
-          setMajorGroupOptions([]);
-        }
-
-        if (!iucnResult.error && iucnResult.data) {
-          setIucnCounts(iucnResult.data.iucn || {});
-        }
+            return { name, display, count };
+          }),
+        );
+        setScientificNameOptions(facets.scientificNames);
+        setCommonNameChiOptions(facets.commonNamesChi);
+        setCommonNameEngOptions(facets.commonNamesEng);
+        setIucnCounts(facets.iucn);
       } catch (err) {
+        if (currentFetchId !== fetchIdRef.current) return;
         console.error('Error fetching species stats:', err);
+        setTaxonomyOptionsError(true);
       }
     }
 
@@ -547,8 +327,12 @@ export default function SidebarFilter({
 
     const levels: TaxonomyLevel[] = ['phylum_eng', 'class_eng', 'order_eng', 'family_eng', 'genus_eng'];
 
-    // 檢查是否有任何分類階次（門、綱、目、科、屬）被選取
-    const hasTaxonomySelection = levels.some(lvl => selected.taxonomy[lvl]?.length > 0);
+    const hasNameSelection = (selected.scientificNames?.length ?? 0) > 0
+      || (selected.commonNamesChi?.length ?? 0) > 0
+      || (selected.commonNamesEng?.length ?? 0) > 0;
+
+    // 檢查是否有任何分類階次（門、綱、目、科、屬）或物種名稱被選取
+    const hasTaxonomySelection = hasNameSelection || levels.some(lvl => selected.taxonomy[lvl]?.length > 0);
 
     // 物種類群 (informal_group_eng) 自動推導
     if (hasTaxonomySelection && (!selected.taxonomy.informal_group_eng || selected.taxonomy.informal_group_eng.length === 0) && activeTaxonomyOptions.informal_group_eng?.length > 0) {
@@ -561,8 +345,8 @@ export default function SidebarFilter({
     }
 
     levels.forEach((level, idx) => {
-      // 只有當「更下級的層次（idx + 1 以後）」有手動選擇時，才向上推導父級標籤
-      const hasLowerSelection = levels.slice(idx + 1).some(lowerLevel => selected.taxonomy[lowerLevel]?.length > 0);
+      // 當「更下級的層次（idx + 1 以後）」或「物種名稱」有手動選擇時，向上推導父級標籤
+      const hasLowerSelection = hasNameSelection || levels.slice(idx + 1).some(lowerLevel => selected.taxonomy[lowerLevel]?.length > 0);
 
       if (hasLowerSelection && (!selected.taxonomy[level] || selected.taxonomy[level].length === 0) && activeTaxonomyOptions[level]?.length > 0) {
         const opts = activeTaxonomyOptions[level];
@@ -575,7 +359,7 @@ export default function SidebarFilter({
     });
 
     return inferred;
-  }, [selected.taxonomy, activeTaxonomyOptions, language]);
+  }, [selected.taxonomy, selected.scientificNames, selected.commonNamesChi, selected.commonNamesEng, activeTaxonomyOptions, language]);
 
   const handleTaxonomyChange = (level: TaxonomyLevel, values: string[]) => {
     const newSelected = {
@@ -588,6 +372,15 @@ export default function SidebarFilter({
 
   const handleMajorGroupChange = (values: string[]) => {
     const newSelected = { ...selected, majorGroup: values };
+    setInternalSelected(newSelected);
+    onFilterChange(newSelected);
+  };
+
+  const handleNameFilterChange = (
+    key: 'scientificNames' | 'commonNamesChi' | 'commonNamesEng',
+    values: string[],
+  ) => {
+    const newSelected = { ...selected, [key]: values };
     setInternalSelected(newSelected);
     onFilterChange(newSelected);
   };
@@ -624,9 +417,12 @@ export default function SidebarFilter({
       ];
 
   const clearFilters = () => {
-    const reset = {
+    const reset: SelectedFilters = {
       taxonomy: { phylum_eng: [], class_eng: [], order_eng: [], family_eng: [], genus_eng: [], informal_group_eng: [] },
       majorGroup: [],
+      scientificNames: [],
+      commonNamesChi: [],
+      commonNamesEng: [],
       iucn: [],
       isCap170: null,
       isCap586: null,
@@ -639,6 +435,9 @@ export default function SidebarFilter({
 
   const activeCount = Object.values(selected.taxonomy).flat().length 
     + (selected.majorGroup?.length || 0)
+    + (selected.scientificNames?.length || 0)
+    + (selected.commonNamesChi?.length || 0)
+    + (selected.commonNamesEng?.length || 0)
     + selected.iucn.length 
     + (selected.isCap170 ? 1 : 0) 
     + (selected.isCap586 ? 1 : 0) 
@@ -647,6 +446,9 @@ export default function SidebarFilter({
       ? plantFilters.filters.categories.length
         + plantFilters.filters.families.length
         + plantFilters.filters.genuses.length
+        + (plantFilters.filters.scientificNames?.length || 0)
+        + (plantFilters.filters.commonNamesChi?.length || 0)
+        + (plantFilters.filters.commonNamesEng?.length || 0)
         + plantFilters.filters.origins.length
         + plantFilters.filters.floweringMonths.length
         + plantFilters.filters.fruitingMonths.length
@@ -887,6 +689,55 @@ export default function SidebarFilter({
                           />
                         );
                       })}
+                  </div>
+                </div>
+              </div>
+            </div>}
+
+            {!hasEmbeddedPlantFilters && <div>
+              <button
+                type="button"
+                onClick={() => toggleExpand('speciesName')}
+                className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-700 hover:text-emerald-700 transition-colors"
+                aria-expanded={expanded.speciesName}
+              >
+                {language === 'zh' ? '物種名稱' : 'Species Name'}
+                <ChevronDown className={`w-4 h-4 transition-transform duration-300 ease-in-out ${expanded.speciesName ? '' : '-rotate-90'}`} />
+              </button>
+
+              <div
+                aria-hidden={!expanded.speciesName}
+                inert={!expanded.speciesName}
+                className={`grid transition-all duration-300 ease-in-out ${expanded.speciesName ? 'mt-4 grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0'}`}
+              >
+                <div className="min-h-0 overflow-hidden">
+                  <div className="space-y-3 pt-2">
+                    <MultiSelectDropdown
+                      label={language === 'zh' ? '學名 (Scientific name)' : 'Scientific name'}
+                      options={activeScientificNameOptions}
+                      selectedValues={selected.scientificNames ?? []}
+                      onChange={(values) => handleNameFilterChange('scientificNames', values)}
+                      placeholder={language === 'zh' ? '學名 (Scientific name)' : 'Scientific name'}
+                      dropdownWidth="280px"
+                    />
+                    <MultiSelectDropdown
+                      label={language === 'zh' ? '中文名 (Chinese name)' : 'Chinese name'}
+                      options={activeCommonNameChiOptions}
+                      selectedValues={selected.commonNamesChi ?? []}
+                      onChange={(values) => handleNameFilterChange('commonNamesChi', values)}
+                      placeholder={language === 'zh' ? '中文名 (Chinese name)' : 'Chinese name'}
+                      dropdownWidth="280px"
+                      italicizeEnglish={false}
+                    />
+                    <MultiSelectDropdown
+                      label={language === 'zh' ? '英文名 (Common name)' : 'Common name'}
+                      options={activeCommonNameEngOptions}
+                      selectedValues={selected.commonNamesEng ?? []}
+                      onChange={(values) => handleNameFilterChange('commonNamesEng', values)}
+                      placeholder={language === 'zh' ? '英文名 (Common name)' : 'Common name'}
+                      dropdownWidth="280px"
+                      italicizeEnglish={false}
+                    />
                   </div>
                 </div>
               </div>

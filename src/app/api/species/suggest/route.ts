@@ -48,6 +48,9 @@ type TaxonomyLevel =
 type MapSuggestionFilters = {
   taxonomy: Partial<Record<TaxonomyLevel, string[]>>;
   majorGroup: string[];
+  scientificNames: string[];
+  commonNamesChi: string[];
+  commonNamesEng: string[];
   iucn: string[];
   isCap170: boolean;
   isCap586: boolean;
@@ -71,7 +74,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function parseMapSuggestionFilters(rawFilters: string | null): MapSuggestionFilters | null {
   if (!rawFilters) {
-    return { taxonomy: {}, majorGroup: [], iucn: [], isCap170: false, isCap586: false };
+    return {
+      taxonomy: {},
+      majorGroup: [],
+      scientificNames: [],
+      commonNamesChi: [],
+      commonNamesEng: [],
+      iucn: [],
+      isCap170: false,
+      isCap586: false,
+    };
   }
 
   try {
@@ -91,17 +103,23 @@ function parseMapSuggestionFilters(rawFilters: string | null): MapSuggestionFilt
       return candidate.filter((item): item is string => typeof item === 'string');
     };
     const majorGroup = parseStringArray(value.majorGroup);
+    const scientificNames = parseStringArray(value.scientificNames);
+    const commonNamesChi = parseStringArray(value.commonNamesChi);
+    const commonNamesEng = parseStringArray(value.commonNamesEng);
     const iucn = parseStringArray(value.iucn);
     const isCap170 = value.isCap170 === true;
     const isCap586 = value.isCap586 === true;
     if (
       !majorGroup
+      || !scientificNames
+      || !commonNamesChi
+      || !commonNamesEng
       || !iucn
       || (value.isCap170 !== undefined && value.isCap170 !== null && typeof value.isCap170 !== 'boolean')
       || (value.isCap586 !== undefined && value.isCap586 !== null && typeof value.isCap586 !== 'boolean')
     ) return null;
 
-    return { taxonomy, majorGroup, iucn, isCap170, isCap586 };
+    return { taxonomy, majorGroup, scientificNames, commonNamesChi, commonNamesEng, iucn, isCap170, isCap586 };
   } catch {
     return null;
   }
@@ -161,6 +179,9 @@ export async function GET(req: NextRequest) {
           if (values?.length) faunaQuery = faunaQuery.in(level, values);
         }
         if (mapFilters.majorGroup.length) faunaQuery = faunaQuery.in('taxa_group', mapFilters.majorGroup);
+        if (mapFilters.scientificNames.length) faunaQuery = faunaQuery.in('scientific_name', mapFilters.scientificNames);
+        if (mapFilters.commonNamesChi.length) faunaQuery = faunaQuery.in('common_name_chi', mapFilters.commonNamesChi);
+        if (mapFilters.commonNamesEng.length) faunaQuery = faunaQuery.in('common_name_eng', mapFilters.commonNamesEng);
         if (mapFilters.iucn.length) faunaQuery = faunaQuery.in('iucn', mapFilters.iucn);
         if (mapFilters.isCap170) faunaQuery = faunaQuery.eq('cap170', 'Y');
         if (mapFilters.isCap586) faunaQuery = faunaQuery.eq('cap586', 'Y');
@@ -198,6 +219,9 @@ export async function GET(req: NextRequest) {
           const values = mapFilters.taxonomy[level];
           if (values?.length) floraQuery = floraQuery.in(level, values);
         }
+        if (mapFilters.scientificNames.length) floraQuery = floraQuery.in('scientific_name', mapFilters.scientificNames);
+        if (mapFilters.commonNamesChi.length) floraQuery = floraQuery.in('common_name_chi', mapFilters.commonNamesChi);
+        if (mapFilters.commonNamesEng.length) floraQuery = floraQuery.in('common_name_eng', mapFilters.commonNamesEng);
         if (mapFilters.isCap586) floraQuery = floraQuery.eq('is_cap586', 'Y');
       }
 
@@ -237,6 +261,9 @@ export async function GET(req: NextRequest) {
           for (const [level, values] of Object.entries(mapFilters.taxonomy)) {
             if (values?.length) fungiQuery = fungiQuery.in(level, values);
           }
+          if (mapFilters.scientificNames.length) fungiQuery = fungiQuery.in('scientific_name', mapFilters.scientificNames);
+          if (mapFilters.commonNamesChi.length) fungiQuery = fungiQuery.in('common_name_chi', mapFilters.commonNamesChi);
+          if (mapFilters.commonNamesEng.length) fungiQuery = fungiQuery.in('common_name_eng', mapFilters.commonNamesEng);
           if (mapFilters.iucn.length) fungiQuery = fungiQuery.in('iucn', mapFilters.iucn);
         }
 
