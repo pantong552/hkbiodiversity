@@ -36,7 +36,7 @@ interface MultiSelectDropdownProps {
 interface DesktopDropdownOptionProps {
   option: Option;
   displayLabel: ReactNode;
-  matchedAlias?: string;
+  matchedAlias?: ReactNode;
   isSelected: boolean;
   italicizeEnglish: boolean;
   onToggle: (name: string) => void;
@@ -498,12 +498,15 @@ export default function MultiSelectDropdown({
                     {filteredOptions.slice(0, 500).map(({ option: opt, matchedAlias }) => {
                       const isScientific = label.toLowerCase().includes('scientific name') || label.includes('學名');
                       const displayLabel = isScientific ? formatScientificName(opt.display) : opt.display;
+                      const formattedAlias = matchedAlias && isScientific
+                        ? formatScientificName(matchedAlias)
+                        : matchedAlias;
                       return (
                         <DesktopDropdownOption
                           key={opt.name}
                           option={opt}
                           displayLabel={displayLabel}
-                          matchedAlias={matchedAlias}
+                          matchedAlias={formattedAlias}
                           isSelected={localSelected.includes(opt.name)}
                           italicizeEnglish={italicizeEnglish}
                           onToggle={toggleOption}
@@ -657,7 +660,7 @@ export default function MultiSelectDropdown({
                         })()}
                         {matchedAlias && (
                           <span className="truncate max-w-full text-[11px] font-medium text-emerald-600/80">
-                            ≈ {matchedAlias}
+                            ≈ {isScientific ? formatScientificName(matchedAlias) : matchedAlias}
                           </span>
                         )}
                         </div>

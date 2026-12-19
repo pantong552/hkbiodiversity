@@ -86,12 +86,12 @@ const TAXONOMY_LEVELS: TaxonomyLevel[] = [
   'informal_group_eng',
 ];
 
-// 將以逗號、頓號、分號或換行分隔的別名字串拆分為陣列
+// 將以逗號、頓號、分號、斜線或換行分隔的別名字串拆分為陣列
 export function splitAliasNames(raw: string | null | undefined): string[] {
   if (!raw || typeof raw !== 'string') return [];
   const seen = new Set<string>();
   const aliases: string[] = [];
-  for (const part of raw.split(/[,，、;；/\n]+/)) {
+  for (const part of raw.split(/[,，、;；/\\\r\n]+/)) {
     const cleaned = part.trim();
     if (!cleaned) continue;
     const key = cleaned.toLowerCase();

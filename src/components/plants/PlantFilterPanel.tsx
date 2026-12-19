@@ -197,7 +197,7 @@ export default function PlantFilterPanel({
                     (filters.searchQuery.length > 0 ? 1 : 0);
 
   return (
-    <div className="w-full space-y-6 animate-in fade-in slide-in-from-left-4 duration-500">
+    <div className="w-full space-y-2.5 animate-in fade-in slide-in-from-left-4 duration-500">
       
       {/* Title */}
       {!hideTitle && (
@@ -237,16 +237,21 @@ export default function PlantFilterPanel({
       )}
 
       {/* Family & Genus (Custom Dropdown) */}
-      <div className="space-y-4">
+      <div className="border-t border-slate-100 pt-2.5 space-y-2">
         <button
+          type="button"
           onClick={() => toggleExpand('classification')}
-          className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-400 hover:text-emerald-700 transition-colors"
+          className="group -mx-1.5 flex w-[calc(100%+0.75rem)] cursor-pointer items-center justify-between rounded-lg px-1.5 py-1 text-[13px] font-extrabold uppercase tracking-[0.1em] text-slate-700 transition-colors hover:bg-emerald-50/70 hover:text-emerald-800"
+          aria-expanded={expanded.classification}
         >
-          {language === 'zh' ? '物種分類層級' : 'Classification'}
-          {expanded.classification ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+          <span className="flex items-center gap-2">
+            <span className="h-3 w-1 shrink-0 rounded-full bg-emerald-500/80 transition-colors group-hover:bg-emerald-600" aria-hidden="true" />
+            {language === 'zh' ? '物種分類層級' : 'Classification'}
+          </span>
+          <ChevronDown className={`h-3.5 w-3.5 text-slate-500 transition-transform duration-300 ease-in-out group-hover:text-emerald-700 ${expanded.classification ? '' : '-rotate-90'}`} />
         </button>
         {expanded.classification && (
-          <div className="space-y-3">
+          <div className="space-y-2 pt-0.5">
               <MultiSelectDropdown 
                   label={t.family}
                   options={availableFamilies}
@@ -270,18 +275,21 @@ export default function PlantFilterPanel({
       </div>
 
       {/* 物種名稱 (Species Name) */}
-      <div className="space-y-4">
+      <div className="border-t border-slate-100 pt-2.5 space-y-2">
         <button
           type="button"
           onClick={() => toggleExpand('speciesName')}
-          className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-700 hover:text-emerald-700 transition-colors"
+          className="group -mx-1.5 flex w-[calc(100%+0.75rem)] cursor-pointer items-center justify-between rounded-lg px-1.5 py-1 text-[13px] font-extrabold uppercase tracking-[0.1em] text-slate-700 transition-colors hover:bg-emerald-50/70 hover:text-emerald-800"
           aria-expanded={expanded.speciesName}
         >
-          {language === 'zh' ? '物種名稱' : 'Species Name'}
-          {expanded.speciesName ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+          <span className="flex items-center gap-2">
+            <span className="h-3 w-1 shrink-0 rounded-full bg-emerald-500/80 transition-colors group-hover:bg-emerald-600" aria-hidden="true" />
+            {language === 'zh' ? '物種名稱' : 'Species Name'}
+          </span>
+          <ChevronDown className={`h-3.5 w-3.5 text-slate-500 transition-transform duration-300 ease-in-out group-hover:text-emerald-700 ${expanded.speciesName ? '' : '-rotate-90'}`} />
         </button>
         {expanded.speciesName && (
-          <div className="space-y-3">
+          <div className="space-y-2 pt-0.5">
             <MultiSelectDropdown
               label={language === 'zh' ? '學名 (Scientific name)' : 'Scientific name'}
               options={availableScientificNames}
@@ -313,13 +321,18 @@ export default function PlantFilterPanel({
       </div>
 
       {/* Origin Filter */}
-      <div className="space-y-4">
+      <div className="border-t border-slate-100 pt-2.5 space-y-2">
         <button
+          type="button"
           onClick={() => toggleExpand('origin')}
-          className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-400 hover:text-emerald-700 transition-colors"
+          className="group -mx-1.5 flex w-[calc(100%+0.75rem)] cursor-pointer items-center justify-between rounded-lg px-1.5 py-1 text-[13px] font-extrabold uppercase tracking-[0.1em] text-slate-700 transition-colors hover:bg-emerald-50/70 hover:text-emerald-800"
+          aria-expanded={expanded.origin}
         >
-          {t.origin}
-          {expanded.origin ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+          <span className="flex items-center gap-2">
+            <span className="h-3 w-1 shrink-0 rounded-full bg-emerald-500/80 transition-colors group-hover:bg-emerald-600" aria-hidden="true" />
+            {t.origin}
+          </span>
+          <ChevronDown className={`h-3.5 w-3.5 text-slate-500 transition-transform duration-300 ease-in-out group-hover:text-emerald-700 ${expanded.origin ? '' : '-rotate-90'}`} />
         </button>
         {expanded.origin && (
           <div className="flex gap-3">
@@ -352,16 +365,21 @@ export default function PlantFilterPanel({
       </div>
 
       {/* Protection & Rarity Status */}
-      <div className="space-y-4">
+      <div className="border-t border-slate-100 pt-2.5 space-y-2">
         <button
+          type="button"
           onClick={() => toggleExpand('protection')}
-          className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-400 hover:text-emerald-700 transition-colors"
+          className="group -mx-1.5 flex w-[calc(100%+0.75rem)] cursor-pointer items-center justify-between rounded-lg px-1.5 py-1 text-[13px] font-extrabold uppercase tracking-[0.1em] text-slate-700 transition-colors hover:bg-emerald-50/70 hover:text-emerald-800"
+          aria-expanded={expanded.protection}
         >
-          {t.protection} & {t.rarity}
-          {expanded.protection ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+          <span className="flex items-center gap-2">
+            <span className="h-3 w-1 shrink-0 rounded-full bg-emerald-500/80 transition-colors group-hover:bg-emerald-600" aria-hidden="true" />
+            {t.protection} & {t.rarity}
+          </span>
+          <ChevronDown className={`h-3.5 w-3.5 text-slate-500 transition-transform duration-300 ease-in-out group-hover:text-emerald-700 ${expanded.protection ? '' : '-rotate-90'}`} />
         </button>
         {expanded.protection && (
-          <div className="pt-2">
+          <div className="pt-0.5">
             {/* Desktop Grid with Icons */}
             <div className="hidden min-[1101px]:grid grid-cols-2 gap-2">
               {[
@@ -421,18 +439,20 @@ export default function PlantFilterPanel({
       </div>
 
       {/* Months Area */}
-      <div className="space-y-6">
+      <div className="space-y-2.5">
           {/* Flowering Months */}
-          <div className="space-y-4">
+          <div className="border-t border-slate-100 pt-2.5 space-y-2">
             <button
+              type="button"
               onClick={() => toggleExpand('flowering')}
-              className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-400 hover:text-emerald-700 transition-colors"
+              className="group -mx-1.5 flex w-[calc(100%+0.75rem)] cursor-pointer items-center justify-between rounded-lg px-1.5 py-1 text-[13px] font-extrabold uppercase tracking-[0.1em] text-slate-700 transition-colors hover:bg-emerald-50/70 hover:text-emerald-800"
+              aria-expanded={expanded.flowering}
             >
-              <div className="flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-pink-500" />
+              <span className="flex items-center gap-2">
+                <Calendar className="h-3.5 w-3.5 text-pink-500" />
                 {t.flowering}
-              </div>
-              {expanded.flowering ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+              </span>
+              <ChevronDown className={`h-3.5 w-3.5 text-slate-500 transition-transform duration-300 ease-in-out group-hover:text-emerald-700 ${expanded.flowering ? '' : '-rotate-90'}`} />
             </button>
             {expanded.flowering && (
               <div className="grid grid-cols-4 gap-1.5">
@@ -454,16 +474,18 @@ export default function PlantFilterPanel({
           </div>
 
           {/* Fruiting Months */}
-          <div className="space-y-4">
+          <div className="border-t border-slate-100 pt-2.5 space-y-2">
             <button
+              type="button"
               onClick={() => toggleExpand('fruiting')}
-              className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-400 hover:text-emerald-700 transition-colors"
+              className="group -mx-1.5 flex w-[calc(100%+0.75rem)] cursor-pointer items-center justify-between rounded-lg px-1.5 py-1 text-[13px] font-extrabold uppercase tracking-[0.1em] text-slate-700 transition-colors hover:bg-emerald-50/70 hover:text-emerald-800"
+              aria-expanded={expanded.fruiting}
             >
-              <div className="flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-purple-500" />
+              <span className="flex items-center gap-2">
+                <Calendar className="h-3.5 w-3.5 text-purple-500" />
                 {t.fruiting}
-              </div>
-              {expanded.fruiting ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+              </span>
+              <ChevronDown className={`h-3.5 w-3.5 text-slate-500 transition-transform duration-300 ease-in-out group-hover:text-emerald-700 ${expanded.fruiting ? '' : '-rotate-90'}`} />
             </button>
             {expanded.fruiting && (
               <div className="grid grid-cols-4 gap-1.5">

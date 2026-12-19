@@ -572,7 +572,7 @@ export default function SidebarFilter({
             selectionMode={isMapPage ? 'map' : 'default'}
             suggestionFilters={suggestionFilters}
             onSpeciesSelect={onSpeciesSelect}
-            className="mb-6"
+            className="mb-4"
           />
           {isMapPage && taxonomyOptionsError && (
             <p role="alert" className="mb-4 rounded-xl bg-rose-50 px-3 py-2 text-xs leading-relaxed text-rose-800">
@@ -582,25 +582,28 @@ export default function SidebarFilter({
             </p>
           )}
 
-          <div className="space-y-6">
+          <div className="space-y-2.5">
             <div>
               <button
                 type="button"
                 onClick={() => toggleExpand('taxaGroup')}
-                className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-700 hover:text-emerald-700 transition-colors"
+                className="group -mx-1.5 flex w-[calc(100%+0.75rem)] cursor-pointer items-center justify-between rounded-lg px-1.5 py-1 text-[13px] font-extrabold uppercase tracking-[0.1em] text-slate-700 transition-colors hover:bg-emerald-50/70 hover:text-emerald-800"
                 aria-expanded={expanded.taxaGroup}
               >
-                {language === 'zh' ? '生物分類群' : 'Biota Group'}
-                <ChevronDown className={`w-4 h-4 transition-transform duration-300 ease-in-out ${expanded.taxaGroup ? '' : '-rotate-90'}`} />
+                <span className="flex items-center gap-2">
+                  <span className="h-3 w-1 shrink-0 rounded-full bg-emerald-500/80 transition-colors group-hover:bg-emerald-600" aria-hidden="true" />
+                  {language === 'zh' ? '生物分類群' : 'Biota Group'}
+                </span>
+                <ChevronDown className={`h-3.5 w-3.5 text-slate-500 transition-transform duration-300 ease-in-out group-hover:text-emerald-700 ${expanded.taxaGroup ? '' : '-rotate-90'}`} />
               </button>
 
               <div
                 aria-hidden={!expanded.taxaGroup}
                 inert={!expanded.taxaGroup}
-                className={`grid transition-all duration-300 ease-in-out ${expanded.taxaGroup ? 'mt-4 grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0'}`}
+                className={`grid transition-all duration-300 ease-in-out ${expanded.taxaGroup ? 'mt-1.5 grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0'}`}
               >
                 <div className={`min-h-0 ${expanded.taxaGroup ? 'overflow-visible' : 'overflow-hidden'}`}>
-                  <div className="space-y-3 pt-2">
+                  <div className="space-y-2 pt-0.5">
                     {activeTaxaType && onTaxaChange && (
                       <TaxaGroupSwitcher
                         activeType={activeTaxaType}
@@ -648,24 +651,27 @@ export default function SidebarFilter({
               </div>
             </div>
 
-            {!hasEmbeddedPlantFilters && <div>
+            {!hasEmbeddedPlantFilters && <div className="border-t border-slate-100 pt-2.5">
               <button
                 type="button"
                 onClick={() => toggleExpand('taxonomy')}
-                className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-700 hover:text-emerald-700 transition-colors"
+                className="group -mx-1.5 flex w-[calc(100%+0.75rem)] cursor-pointer items-center justify-between rounded-lg px-1.5 py-1 text-[13px] font-extrabold uppercase tracking-[0.1em] text-slate-700 transition-colors hover:bg-emerald-50/70 hover:text-emerald-800"
                 aria-expanded={expanded.taxonomy}
               >
-                {t('filter.taxonomy')}
-                <ChevronDown className={`w-4 h-4 transition-transform duration-300 ease-in-out ${expanded.taxonomy ? '' : '-rotate-90'}`} />
+                <span className="flex items-center gap-2">
+                  <span className="h-3 w-1 shrink-0 rounded-full bg-emerald-500/80 transition-colors group-hover:bg-emerald-600" aria-hidden="true" />
+                  {t('filter.taxonomy')}
+                </span>
+                <ChevronDown className={`h-3.5 w-3.5 text-slate-500 transition-transform duration-300 ease-in-out group-hover:text-emerald-700 ${expanded.taxonomy ? '' : '-rotate-90'}`} />
               </button>
 
               <div
                 aria-hidden={!expanded.taxonomy}
                 inert={!expanded.taxonomy}
-                className={`grid transition-all duration-300 ease-in-out ${expanded.taxonomy ? 'mt-4 grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0'}`}
+                className={`grid transition-all duration-300 ease-in-out ${expanded.taxonomy ? 'mt-1.5 grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0'}`}
               >
                 <div className="min-h-0 overflow-hidden">
-                  <div className="space-y-3 pt-2">
+                  <div className="space-y-2 pt-0.5">
                     {(Object.keys(TAXONOMY_LABELS) as TaxonomyLevel[])
                       .filter(level => level !== 'informal_group_eng')
                       .filter(level => !isMapPage || activeTaxaType !== 'flora' || level === 'family_eng' || level === 'genus_eng')
@@ -694,24 +700,27 @@ export default function SidebarFilter({
               </div>
             </div>}
 
-            {!hasEmbeddedPlantFilters && <div>
+            {!hasEmbeddedPlantFilters && <div className="border-t border-slate-100 pt-2.5">
               <button
                 type="button"
                 onClick={() => toggleExpand('speciesName')}
-                className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-700 hover:text-emerald-700 transition-colors"
+                className="group -mx-1.5 flex w-[calc(100%+0.75rem)] cursor-pointer items-center justify-between rounded-lg px-1.5 py-1 text-[13px] font-extrabold uppercase tracking-[0.1em] text-slate-700 transition-colors hover:bg-emerald-50/70 hover:text-emerald-800"
                 aria-expanded={expanded.speciesName}
               >
-                {language === 'zh' ? '物種名稱' : 'Species Name'}
-                <ChevronDown className={`w-4 h-4 transition-transform duration-300 ease-in-out ${expanded.speciesName ? '' : '-rotate-90'}`} />
+                <span className="flex items-center gap-2">
+                  <span className="h-3 w-1 shrink-0 rounded-full bg-emerald-500/80 transition-colors group-hover:bg-emerald-600" aria-hidden="true" />
+                  {language === 'zh' ? '物種名稱' : 'Species Name'}
+                </span>
+                <ChevronDown className={`h-3.5 w-3.5 text-slate-500 transition-transform duration-300 ease-in-out group-hover:text-emerald-700 ${expanded.speciesName ? '' : '-rotate-90'}`} />
               </button>
 
               <div
                 aria-hidden={!expanded.speciesName}
                 inert={!expanded.speciesName}
-                className={`grid transition-all duration-300 ease-in-out ${expanded.speciesName ? 'mt-4 grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0'}`}
+                className={`grid transition-all duration-300 ease-in-out ${expanded.speciesName ? 'mt-1.5 grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0'}`}
               >
                 <div className="min-h-0 overflow-hidden">
-                  <div className="space-y-3 pt-2">
+                  <div className="space-y-2 pt-0.5">
                     <MultiSelectDropdown
                       label={language === 'zh' ? '學名 (Scientific name)' : 'Scientific name'}
                       options={activeScientificNameOptions}
@@ -753,27 +762,30 @@ export default function SidebarFilter({
             )}
 
             {!hasEmbeddedPlantFilters && (
-              <div className="space-y-4">
+              <div className="space-y-2.5">
                 {/* 法律保護 (Cap. 170 & Cap. 586) - 僅在 Fauna 顯示，Fungi 依需求隱藏 */}
                 {(!isMapPage && activeTaxaType !== 'fungi' || isMapPage && (activeTaxaType === 'fauna' || activeTaxaType === 'flora')) && (
-                  <div>
+                  <div className="border-t border-slate-100 pt-2.5">
                     <button
                       type="button"
                       onClick={() => toggleExpand('protection')}
-                      className="w-full flex items-center justify-between text-sm font-black uppercase tracking-widest text-slate-700 hover:text-emerald-700 transition-colors"
+                      className="group -mx-1.5 flex w-[calc(100%+0.75rem)] cursor-pointer items-center justify-between rounded-lg px-1.5 py-1 text-[13px] font-extrabold uppercase tracking-[0.1em] text-slate-700 transition-colors hover:bg-emerald-50/70 hover:text-emerald-800"
                       aria-expanded={expanded.protection}
                     >
-                      {language === 'zh' ? '法律保護' : 'Protection'}
-                      <ChevronDown className={`w-4 h-4 transition-transform duration-300 ease-in-out ${expanded.protection ? '' : '-rotate-90'}`} />
+                      <span className="flex items-center gap-2">
+                        <span className="h-3 w-1 shrink-0 rounded-full bg-emerald-500/80 transition-colors group-hover:bg-emerald-600" aria-hidden="true" />
+                        {language === 'zh' ? '法律保護' : 'Protection'}
+                      </span>
+                      <ChevronDown className={`h-3.5 w-3.5 text-slate-500 transition-transform duration-300 ease-in-out group-hover:text-emerald-700 ${expanded.protection ? '' : '-rotate-90'}`} />
                     </button>
 
                     <div
                       aria-hidden={!expanded.protection}
                       inert={!expanded.protection}
-                      className={`grid transition-all duration-300 ease-in-out ${expanded.protection ? 'mt-4 grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0'}`}
+                      className={`grid transition-all duration-300 ease-in-out ${expanded.protection ? 'mt-1.5 grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0'}`}
                     >
                       <div className="min-h-0 overflow-hidden">
-                        <div className="flex flex-wrap gap-2 pt-2 pb-2">
+                        <div className="flex flex-wrap gap-2 py-1">
                           {protectionOptions.map(({ id, label }) => {
                             const isSelected = selected[id] === true;
                             return (
@@ -799,47 +811,48 @@ export default function SidebarFilter({
                 )}
 
                 {(!isMapPage || activeTaxaType !== 'flora') && (
-                  <div>
-                    <div className="flex items-center justify-between text-sm font-black uppercase tracking-widest">
-                      <div className="flex items-center gap-1">
+                  <div className="border-t border-slate-100 pt-2.5">
+                    <div className="group -mx-1.5 flex w-[calc(100%+0.75rem)] items-center justify-between rounded-lg px-1.5 py-0.5 text-[13px] font-extrabold uppercase tracking-[0.1em] transition-colors hover:bg-emerald-50/70">
+                      <div className="flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => toggleExpand('iucn')}
-                          className="text-slate-700 transition-colors hover:text-emerald-700"
+                          className="flex cursor-pointer items-center gap-2 py-0.5 text-slate-700 transition-colors hover:text-emerald-800"
                           aria-expanded={expanded.iucn}
                         >
+                          <span className="h-3 w-1 shrink-0 rounded-full bg-emerald-500/80 transition-colors group-hover:bg-emerald-600" aria-hidden="true" />
                           {language === 'zh' ? 'IUCN 狀態' : 'IUCN STATUS'}
                         </button>
                         <button
                           type="button"
                           onClick={() => setIsIUCNInfoOpen(true)}
-                          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-emerald-50 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+                          className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-emerald-100/70 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-1"
                           aria-label={language === 'zh' ? '查看 IUCN 類別說明' : 'View IUCN category explanations'}
                           aria-haspopup="dialog"
                         >
-                          <Info className="h-4 w-4" aria-hidden="true" />
+                          <Info className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                       </div>
                       <button
                         type="button"
                         onClick={() => toggleExpand('iucn')}
-                        className="inline-flex h-8 w-11 items-center justify-end text-slate-700 transition-colors hover:text-emerald-700"
+                        className="inline-flex h-6 w-8 cursor-pointer items-center justify-end text-slate-500 transition-colors hover:text-emerald-700 group-hover:text-emerald-700"
                         aria-expanded={expanded.iucn}
                         aria-label={language === 'zh'
                           ? `${expanded.iucn ? '收起' : '展開'} IUCN 狀態`
                           : `${expanded.iucn ? 'Collapse' : 'Expand'} IUCN status`}
                       >
-                        <ChevronDown className={`h-4 w-4 transition-transform duration-300 ease-in-out ${expanded.iucn ? '' : '-rotate-90'}`} />
+                        <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-300 ease-in-out ${expanded.iucn ? '' : '-rotate-90'}`} />
                       </button>
                     </div>
 
                     <div
                       aria-hidden={!expanded.iucn}
                       inert={!expanded.iucn}
-                      className={`grid transition-all duration-300 ease-in-out ${expanded.iucn ? 'mt-4 grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0'}`}
+                      className={`grid transition-all duration-300 ease-in-out ${expanded.iucn ? 'mt-1.5 grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0'}`}
                     >
                       <div className="min-h-0 overflow-hidden">
-                        <div className="flex flex-wrap gap-2 pt-2 pb-2">
+                        <div className="flex flex-wrap gap-2 py-1">
                           {IUCN_STATUSES.map((status) => {
                             const count = activeIucnCounts[status] || 0;
                             const isSelected = selected.iucn.includes(status);
