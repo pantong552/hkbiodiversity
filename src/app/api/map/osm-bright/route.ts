@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import osmBrightStyle from '../../../../../public/map-styles/osm-bright/style.json';
 
-const GPX_TILEJSON_URL = 'https://tiles.gpx.studio';
-const TILE_SOURCE_IDS = new Set(['openmaptiles']);
+const HK_PMTILES_URL =
+  process.env.NEXT_PUBLIC_HK_PMTILES_URL || 'https://tiles.hkbiodiversity.org/hk.pmtiles';
+const HK_PMTILES_BOUNDS: [number, number, number, number] = [113.7, 22.1, 114.6, 22.65];
 
 type JsonRecord = Record<string, unknown>;
 
@@ -82,8 +83,8 @@ export async function GET(request: Request) {
     if (!isRecord(style.sources.openmaptiles)) {
       throw new Error('OpenMapTiles OSM Bright style is missing its vector tile source');
     }
-    style.sources.openmaptiles.url = `${GPX_TILEJSON_URL}/openmaptiles.json`;
     const styleAttribution = '<a href="https://openmaptiles.org/styles/osm-bright/" target="_blank" rel="noopener">OSM Bright style</a> © MapTiler';
+    const dataAttribution = '© OpenMapTiles © OpenStreetMap contributors';
 
     for (const layer of style.layers) {
       if (
@@ -96,49 +97,19 @@ export async function GET(request: Request) {
       }
     }
 
-    const sources = style.sources;
     const origin = new URL(request.url).origin;
-    await Promise.all(Object.entries(sources).map(async ([id, rawSource]) => {
-      if (!isRecord(rawSource) || typeof rawSource.url !== 'string') return;
-
-      const sourceUrl = new URL(rawSource.url);
-      const sourceId = sourceUrl.pathname.split('/').filter(Boolean).at(-1)?.replace(/\.json$/, '');
-      if (sourceUrl.origin !== GPX_TILEJSON_URL || !sourceId || !TILE_SOURCE_IDS.has(sourceId)) {
-        throw new Error(`Unexpected GPX Studio tile source for ${id}`);
-      }
-
-      const tileJsonResponse = await fetch(sourceUrl, { next: { revalidate: 86400 } });
-      if (!tileJsonResponse.ok) {
-        throw new Error(`GPX Studio tile metadata request failed for ${sourceId}: ${tileJsonResponse.status}`);
-      }
-
-      const tileJson: unknown = await tileJsonResponse.json();
-      if (!isRecord(tileJson) || !Array.isArray(tileJson.tiles) || !tileJson.tiles.every((tile) => typeof tile === 'string')) {
-        throw new Error(`Invalid GPX Studio tile metadata for ${sourceId}`);
-      }
-
-      const source = Object.fromEntries(Object.entries(rawSource).filter(([key]) => key !== 'url'));
-      sources[id] = {
-        ...source,
-        tiles: tileJson.tiles.map((tile) => {
-          const tileUrl = new URL(tile);
-          if (tileUrl.origin !== GPX_TILEJSON_URL || !tileUrl.pathname.startsWith(`/${sourceId}/`)) {
-            throw new Error(`Unexpected GPX Studio tile URL for ${sourceId}`);
-          }
-          return tileUrl.href
-            .replace(`${GPX_TILEJSON_URL}/${sourceId}/`, `${origin}/api/map/tiles/${sourceId}/`)
-            .replace(/%7B/gi, '{')
-            .replace(/%7D/gi, '}');
-        }),
-        minzoom: tileJson.minzoom,
-        maxzoom: tileJson.maxzoom,
-        bounds: tileJson.bounds,
-        attribution: [
-          typeof tileJson.attribution === 'string' ? tileJson.attribution : '',
-          styleAttribution,
-        ].filter(Boolean).join(' | '),
-      };
-    }));
+    const rawOpenMapTiles = Object.fromEntries(
+      Object.entries(style.sources.openmaptiles).filter(([key]) => key !== 'url' && key !== 'tiles'),
+    );
+    style.sources.openmaptiles = {
+      ...rawOpenMapTiles,
+      type: 'vector',
+      url: `pmtiles://${HK_PMTILES_URL}`,
+      minzoom: 0,
+      maxzoom: 15,
+      bounds: HK_PMTILES_BOUNDS,
+      attribution: `${dataAttribution} | ${styleAttribution}`,
+    };
 
     style.glyphs = `${origin}/api/map/fonts/{fontstack}/{range}.pbf`;
     style.sprite = `${origin}/map-styles/osm-bright/sprite`;

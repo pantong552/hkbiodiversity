@@ -80,6 +80,9 @@ import {
   WeatherTimelineFloatingDock,
 } from '@/components/map/WeatherMapOverlay';
 import { useHongKongWeather } from '@/hooks/useHongKongWeather';
+import { useOfflineBasemap } from '@/hooks/useOfflineBasemap';
+import { OfflineBasemapControl } from '@/components/map/OfflineBasemapControl';
+import { ensurePmtilesProtocol } from '@/utils/offlineBasemapStore';
 import type { SelectedWeatherFeature } from '@/types/weather';
 import CustomWaypointMarker, {
   type CustomWaypoint,
@@ -2675,6 +2678,7 @@ function initializeArcgisHillshadeProtocol() {
 }
 
 initializeArcgisHillshadeProtocol();
+ensurePmtilesProtocol(addProtocol);
 
 function updateTileZoomForAllSources(map: MapLibreMap, enabled: boolean) {
   const { sources } = map.getStyle();
@@ -3384,6 +3388,7 @@ export default function MapPageClient() {
   const { isAccountOpen, setIsAccountOpen } = useSpeciesPanel();
   const prefersReducedMotion = useReducedMotion();
   const offlineRouting = useOfflineRouting();
+  const offlineBasemap = useOfflineBasemap();
   const calculateOfflineRoute = offlineRouting.calculateRoute;
   const [selectedSpeciesGrids, setSelectedSpeciesGrids] = useState<SelectedSpeciesGrid[]>([]);
   const [speciesGridStates, setSpeciesGridStates] = useState<
@@ -9364,6 +9369,7 @@ export default function MapPageClient() {
                   {language === 'zh' ? '選擇地圖底圖' : 'Choose a basemap'}
                 </h2>
               </div>
+              <OfflineBasemapControl language={language} state={offlineBasemap} />
               <div className="custom-scrollbar max-h-[min(60vh,30rem)] space-y-3.5 overflow-y-auto p-1">
                 {BASEMAP_CATEGORIES.map((category) => {
                   const categoryBasemaps = BASEMAPS.filter((basemap) => basemap.category === category.id);
