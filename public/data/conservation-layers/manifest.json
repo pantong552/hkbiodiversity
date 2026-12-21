@@ -1,0 +1,63 @@
+{
+  "downloadedAt": "2026-12-04T08:35:07.852Z",
+  "source": "Local /api/map/protected-areas API (BGIS ArcGIS MapServer)",
+  "scope": "all",
+  "toleranceMeters": 100,
+  "coverage": {
+    "west": 113.5,
+    "south": 21.5,
+    "east": 115,
+    "north": 23
+  },
+  "note": "Boundaries reference HKBIS and are redrawn/simplified for identification and reference; they are not statutory boundaries.",
+  "layers": [
+    {
+      "id": "ramsar-site",
+      "file": "ramsar-site.geojson",
+      "featureCount": 2,
+      "bytes": 1184
+    },
+    {
+      "id": "sssis",
+      "file": "sssis.geojson",
+      "featureCount": 67,
+      "bytes": 38420
+    },
+    {
+      "id": "conservation-areas",
+      "file": "conservation-areas.geojson",
+      "featureCount": 234,
+      "bytes": 125088
+    },
+    {
+      "id": "priority-sites",
+      "file": "priority-sites.geojson",
+      "featureCount": 12,
+      "bytes": 8105
+    },
+    {
+      "id": "coastal-protection-areas",
+      "file": "coastal-protection-areas.geojson",
+      "featureCount": 179,
+      "bytes": 90576
+    },
+    {
+      "id": "country-parks",
+      "file": "country-parks.geojson",
+      "featureCount": 25,
+      "bytes": 53889
+    },
+    {
+      "id": "special-areas",
+      "file": "special-areas.geojson",
+      "featureCount": 22,
+      "bytes": 16067
+    },
+    {
+      "id": "marine-parks-reserve",
+      "file": "marine-parks-reserve.geojson",
+      "featureCount": 9,
+      "bytes": 16802
+    }
+  ]
+}

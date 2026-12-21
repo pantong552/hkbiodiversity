@@ -1,0 +1,32 @@
+{
+    "chat.tools.terminal.autoApprove": {
+        "npx eslint": true,
+        "npx tsc": true
+Developer: Reload Window    },
+    "files.watcherExclude": {
+        "**/.next/**": true,
+        "**/out/**": true,
+        "**/.venv/**": true,
+        "**/.venv-1/**": true,
+        "**/database/**": true,
+        "**/android/app/build/**": true,
+        "**/android/.gradle/**": true,
+        "**/android/build/**": true,
+        "**/android/app/src/main/assets/public/**": true
+    },
+    "search.exclude": {
+        "**/.next": true,
+        "**/out": true,
+        "**/.venv": true,
+        "**/.venv-1": true,
+        "**/database": true,
+        "**/android/app/build": true,
+        "**/android/.gradle": true,
+        "**/android/build": true,
+        "**/android/app/src/main/assets/public": true
+    },
+    "java.autobuild.enabled": false,
+    "java.import.gradle.enabled": false,
+    "gradle.autoDetect": "off",
+    "gradle.nestedProjects": false
+}

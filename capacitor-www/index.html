@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>HKBC</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #083344;
+        color: #f8fafc;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        text-align: center;
+        padding: 24px;
+        box-sizing: border-box;
+      }
+      .card {
+        max-width: 320px;
+      }
+      h1 {
+        font-size: 20px;
+        margin: 0 0 8px;
+      }
+      p {
+        font-size: 14px;
+        line-height: 1.5;
+        color: #cbd5e1;
+        margin: 0 0 20px;
+      }
+      button {
+        border: 0;
+        border-radius: 9999px;
+        background: #10b981;
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: 600;
+        padding: 10px 20px;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>無法連線至伺服器</h1>
+      <p>請確認網路連線正常，或開發模式下已執行 <code>next dev</code> 與 <code>adb reverse tcp:3000 tcp:3000</code>。</p>
+      <button onclick="location.reload()">重新連線</button>
+    </div>
+  </body>
+</html>

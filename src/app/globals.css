@@ -1,0 +1,384 @@
+@import "tailwindcss";
+
+@keyframes route-loading {
+  0% { left: -40%; }
+  100% { left: 100%; }
+}
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+@theme inline {
+  --color-background: #f8fafc;
+  --color-foreground: #020617;
+  
+  /* Nature Theme Colors (Extracted from Logo) */
+  --color-emerald-50: #f4fbf1;
+  --color-emerald-100: #e8f5e3;
+  --color-emerald-200: #d1eac6;
+  --color-emerald-400: #8eb45a; /* Logo Light Green */
+  --color-emerald-500: #74a366;
+  --color-emerald-600: #679758; /* Logo Primary Green */
+  --color-emerald-700: #3e8157; /* Logo Dark Green */
+  --color-emerald-900: #2a5a3c;
+  
+  --color-sky-500: #0ea5e9;
+  --color-amber-500: #f59e0b;
+  
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --animate-filter-in: filter-in 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  --animate-grid-fade: grid-fade 0.5s ease-out forwards;
+  --animate-spin-reverse: spin-reverse 1.5s linear infinite;
+  
+  --shadow-card: 0 12px 20px -3px rgba(103, 151, 88, 0.08); /* 使用品牌色陰影 */
+  --shadow-card-hover: 0 40px 80px -15px rgba(62, 129, 87, 0.15);
+  --shadow-premium: 0 20px 25px -5px rgba(0, 0, 0, 5%), 0 8px 10px -6px rgba(0, 0, 0, 5%);
+
+  @keyframes filter-in {
+    from { opacity: 0; transform: translateY(10px) scale(0.95); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  @keyframes grid-fade {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes spin-reverse {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(-360deg); }
+  }
+}
+
+.glass-header {
+  @apply sticky top-4 z-50 rounded-[2rem] border border-slate-200/60 transition-all duration-300;
+}
+
+.map-page .maplibregl-ctrl-attrib,
+.map-page .maplibregl-ctrl-attrib a {
+  color: #64748b;
+}
+
+.map-page .maplibregl-ctrl-attrib:not(.maplibregl-compact) {
+  max-width: min(17.5rem, 32vw);
+}
+
+.map-page .maplibregl-ctrl-attrib:not(.maplibregl-compact) .maplibregl-ctrl-attrib-inner {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-page .maplibregl-ctrl-attrib:not(.maplibregl-compact).maplibregl-attrib-truncated .maplibregl-ctrl-attrib-inner {
+  cursor: pointer;
+}
+
+.map-page .maplibregl-ctrl-attrib:not(.maplibregl-compact).maplibregl-attrib-expanded {
+  max-width: min(36rem, calc(100vw - 3rem));
+}
+
+.map-page .maplibregl-ctrl-attrib:not(.maplibregl-compact).maplibregl-attrib-expanded .maplibregl-ctrl-attrib-inner {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  text-align: right;
+}
+
+.map-page .maplibregl-ctrl-cursor-coordinates,
+.map-page .maplibregl-ctrl-scale {
+  font-family: var(--font-work-sans), sans-serif;
+}
+
+.map-page .map-location-search input {
+  cursor: text !important;
+}
+
+.map-page .map-location-search button {
+  cursor: pointer !important;
+}
+
+.map-page .maplibregl-ctrl-bottom-left:has(> .maplibregl-ctrl-cursor-coordinates) {
+  display: flex;
+  align-items: flex-end;
+}
+
+.map-page .maplibregl-ctrl-bottom-left > .maplibregl-ctrl-cursor-coordinates {
+  margin: 0 10px 10px 10px;
+}
+  
+.map-page .maplibregl-ctrl-bottom-left:has(> .maplibregl-ctrl-cursor-coordinates) > .maplibregl-ctrl-scale {
+  margin: 0 0 10px;
+}
+
+.map-page .habitat-tooltip-popup .maplibregl-popup-content {
+  padding: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.map-page .habitat-tooltip-popup {
+  pointer-events: none;
+}
+
+.map-page .habitat-tooltip-popup .maplibregl-popup-tip {
+  display: none;
+}
+
+.map-page .maplibregl-popup.weather-station-popup,
+.map-page .weather-station-popup {
+  z-index: 100 !important;
+}
+
+.map-page .weather-station-popup .maplibregl-popup-content {
+  padding: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+}
+
+.map-page .weather-station-popup .maplibregl-popup-tip {
+  display: none !important;
+}
+
+@media (max-width: 639px) {
+  .map-page .maplibregl-ctrl-attrib,
+  .map-page .maplibregl-ctrl-attrib * {
+    color: #64748b !important;
+  }
+
+  .map-page .maplibregl-ctrl-attrib.maplibregl-compact {
+    margin-top: 2px;
+  }
+}
+
+.map-page .maplibregl-user-location-dot,
+.map-page .maplibregl-user-location-dot:before {
+  background-color: #2563eb;
+}
+
+.map-page .maplibregl-user-location-dot {
+  position: relative;
+}
+
+.map-page .maplibregl-user-location-dot:before {
+  box-shadow: 0 0 18px rgb(37 99 235 / 60%);
+}
+
+.map-page .maplibregl-user-location-dot:after {
+  box-shadow: 0 0 8px rgb(37 99 235 / 45%);
+}
+
+.map-page .maplibregl-user-location-dot.maplibregl-user-location-dot-stale,
+.map-page .maplibregl-user-location-dot.maplibregl-user-location-dot-stale:before {
+  background-color: #94a3b8;
+}
+
+.map-page .maplibregl-user-location-dot.maplibregl-user-location-dot-stale:before {
+  box-shadow: 0 0 18px rgb(148 163 184 / 60%);
+}
+
+.map-page .maplibregl-user-location-dot.maplibregl-user-location-dot-stale:after {
+  display: none;
+}
+
+.map-page .maplibregl-user-location-direction-marker {
+  width: 88px;
+  height: 88px;
+  pointer-events: none;
+}
+
+.map-page .maplibregl-user-location-direction {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.map-page .maplibregl-user-location-accuracy-circle {
+  background-color: rgb(37 99 235 / 16%);
+  border: 1px solid rgb(37 99 235 / 16%);
+  box-shadow: 0 0 28px rgb(37 99 235 / 24%);
+  transition: width 300ms ease, height 300ms ease, background-color 300ms ease, border-color 300ms ease, box-shadow 300ms ease;
+}
+
+.map-page .maplibregl-user-location-accuracy-circle-stale {
+  background-color: rgb(148 163 184 / 16%);
+  border-color: rgb(148 163 184 / 16%);
+  box-shadow: 0 0 28px rgb(148 163 184 / 24%);
+}
+
+body {
+  background-color: #f8fafc;
+  background-image: radial-gradient(circle at top right, #f0fdf4 0%, #f8fafc 100%);
+  color: #020617;
+  font-family: inherit;
+  min-height: 100vh;
+}
+
+/* Custom Scrollbar Styles */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+::-webkit-scrollbar-button:single-button {
+  display: none;
+  height: 0;
+  width: 0;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.03);
+  border-radius: 6px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #064e3b; /* emerald-900 */
+  border-radius: 6px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+  transition: all 0.3s;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #065f46; /* emerald-800 */
+}
+
+/* Sidebar scrollbars stay unobtrusive until the sidebar is hovered. */
+.sidebar-scrollbar {
+  scrollbar-gutter: stable;
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar-scrollbar-search::-webkit-scrollbar-track {
+  margin: 12px 0;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar-thumb {
+  background: transparent;
+  border: 3px solid transparent;
+  border-radius: 6px;
+  background-clip: content-box;
+}
+
+.sidebar-scrollbar:hover::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+.sidebar-scrollbar:hover::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar-button {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: 0 !important;
+  max-height: 0 !important;
+  visibility: hidden !important;
+  -webkit-appearance: none !important;
+  background: none !important;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .sidebar-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  .sidebar-scrollbar:hover {
+    scrollbar-color: #cbd5e1 transparent;
+  }
+
+  @media (hover: none) {
+    .sidebar-scrollbar {
+      scrollbar-color: #cbd5e1 transparent;
+    }
+  }
+}
+
+@media (hover: none) {
+  .sidebar-scrollbar::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+}
+
+/* FireFox Support */
+* {
+  scrollbar-width: auto;
+  scrollbar-color: #064e3b transparent;
+}
+/* Custom Scrollbar Utility */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 5px;
+  height: 4px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+  margin: 0 10px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1; /* slate-300 */
+  border-radius: 9999px;
+  border: none;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: #74a366; /* brand-green */
+}
+
+/* Hide scrollbar utility */
+@utility no-scrollbar {
+  &::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+  }
+  -ms-overflow-style: none !important;
+  scrollbar-width: none !important;
+}
+/* News Content Link Styles */
+.news-content a {
+  @apply text-emerald-600 font-bold underline decoration-emerald-500/30 decoration-[3px] underline-offset-[3px] transition-all duration-200;
+}
+
+.news-content a:hover {
+  @apply text-emerald-700 decoration-emerald-600 bg-emerald-50/50 rounded-sm -mx-0.5 px-0.5;
+}
+/* News Content List Styles */
+.news-content ul {
+  list-style-type: disc !important;
+  list-style-position: outside !important;
+  @apply pl-8 mb-4;
+}
+.news-content ol {
+  list-style-type: decimal !important;
+  list-style-position: outside !important;
+  @apply pl-8 mb-4;
+}
+.news-content li {
+  @apply mb-2 leading-relaxed;
+}
