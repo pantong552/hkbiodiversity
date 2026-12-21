@@ -2,17 +2,17 @@ import { NextResponse } from 'next/server';
 import landsdVectorStyle from '../../../../../public/map-styles/landsd-vector/root.json';
 
 const LANDSD_API_ROOT = 'https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/vt';
-const BASEMAP_STYLE_URL = `${LANDSD_API_ROOT}/basemap/wgs84/resources/styles/root.json`;
-const BASEMAP_TILE_URL = `${LANDSD_API_ROOT}/basemap/wgs84/tile/{z}/{y}/{x}.pbf`;
+const BASEMAP_STYLE_URL = `${LANDSD_API_ROOT}/basemap/WGS84/resources/styles/root.json`;
+const BASEMAP_TILE_URL = `${LANDSD_API_ROOT}/basemap/WGS84/tile/{z}/{y}/{x}.pbf`;
 const LANDSD_API_STYLE_ROOT = 'https://api.hkmapservice.gov.hk/ags/map';
 const RASTER_BASEMAPS = {
   'hk-vector': {
     sourceId: 'hk-vector-base',
-    tiles: 'https://mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/basemap/wgs84/{z}/{x}/{y}.png',
+    tiles: 'https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/basemap/WGS84/{z}/{x}/{y}.png',
   },
   'hk-imagery': {
     sourceId: 'hk-imagery-base',
-    tiles: 'https://mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/imagery/wgs84/{z}/{x}/{y}.png',
+    tiles: 'https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/imagery/WGS84/{z}/{x}/{y}.png',
   },
 } as const;
 type RasterBasemapId = keyof typeof RASTER_BASEMAPS;
