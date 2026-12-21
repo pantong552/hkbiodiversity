@@ -11,18 +11,21 @@ import {
 export interface OfflineBasemapControlState {
   isChecking: boolean;
   isAvailable: boolean;
+  isEnabled: boolean;
   isDownloading: boolean;
   downloadProgress: number | null;
   metadata: OfflineBasemapMetadata | null;
   error: string | null;
   download: () => Promise<boolean>;
   remove: () => Promise<void>;
+  setEnabled: (enabled: boolean) => void;
   refreshStatus: () => Promise<void>;
 }
 
 export function useOfflineBasemap(): OfflineBasemapControlState {
   const [isChecking, setIsChecking] = useState(true);
   const [metadata, setMetadata] = useState<OfflineBasemapMetadata | null>(null);
+  const [isEnabled, setIsEnabledState] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -33,8 +36,12 @@ export function useOfflineBasemap(): OfflineBasemapControlState {
     try {
       const meta = await getOfflineBasemapMetadata();
       setMetadata(meta);
+      if (!meta) {
+        setIsEnabledState(false);
+      }
     } catch {
       setMetadata(null);
+      setIsEnabledState(false);
     } finally {
       setIsChecking(false);
     }
@@ -46,6 +53,10 @@ export function useOfflineBasemap(): OfflineBasemapControlState {
       abortControllerRef.current?.abort();
     };
   }, [refreshStatus]);
+
+  const setEnabled = useCallback((next: boolean) => {
+    setIsEnabledState(next);
+  }, []);
 
   const download = useCallback(async (): Promise<boolean> => {
     if (isDownloading) return false;
@@ -81,17 +92,20 @@ export function useOfflineBasemap(): OfflineBasemapControlState {
     setError(null);
     await deleteOfflineBasemap();
     setMetadata(null);
+    setIsEnabledState(false);
   }, []);
 
   return {
     isChecking,
     isAvailable: metadata !== null,
+    isEnabled: metadata !== null && isEnabled,
     isDownloading,
     downloadProgress,
     metadata,
     error,
     download,
     remove,
+    setEnabled,
     refreshStatus,
   };
 }

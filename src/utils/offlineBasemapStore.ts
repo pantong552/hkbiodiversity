@@ -15,8 +15,8 @@ const IDB_META_KEY = 'hk-pmtiles-meta';
 
 const STYLE_CACHE_NAME = 'hkbiodiversity-offline-osm-bright-v1';
 const STYLE_CACHE_URLS = [
-  '/api/map/osm-bright?language=zh',
-  '/api/map/osm-bright?language=en',
+  '/api/map/osm-bright?language=zh&source=offline',
+  '/api/map/osm-bright?language=en&source=offline',
   '/map-styles/osm-bright/sprite.json',
   '/map-styles/osm-bright/sprite.png',
   '/map-styles/osm-bright/sprite@2x.json',

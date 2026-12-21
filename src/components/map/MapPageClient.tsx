@@ -2716,9 +2716,14 @@ function getLocalizedStyleUrl(url: string, language: 'zh' | 'en') {
 function getBasemapStyle(
   basemap: (typeof BASEMAPS)[number],
   language: 'zh' | 'en',
+  useOfflineOsm = false,
 ): string | StyleSpecification {
   if (basemap.styleUrl) {
-    return getLocalizedStyleUrl(basemap.styleUrl, language);
+    const localizedUrl = getLocalizedStyleUrl(basemap.styleUrl, language);
+    if (basemap.id === 'openmaptiles-bright' && useOfflineOsm) {
+      return `${localizedUrl}&source=offline`;
+    }
+    return localizedUrl;
   }
   if (!basemap.style) {
     throw new Error(`Basemap ${basemap.id} does not have a style`);
@@ -4752,6 +4757,7 @@ export default function MapPageClient() {
   ));
   const appliedBasemapId = useRef(DEFAULT_BASEMAP_ID);
   const appliedLocalizedBasemapLanguage = useRef(language);
+  const appliedOfflineOsmMode = useRef(false);
 
   useEffect(() => {
     const requests = speciesGridRequestsRef.current;
@@ -6240,15 +6246,19 @@ export default function MapPageClient() {
       map.once('style.load', () => {
         isStyleReadyRef.current = true;
       });
-      map.setStyle(getBasemapStyle(currentBasemap, language), {
+      map.setStyle(getBasemapStyle(currentBasemap, language, offlineBasemap.isEnabled), {
         diff: !is3DModeEnabled,
         transformStyle: (previousStyle, nextStyle) => preserveTerrainLayers(previousStyle, nextStyle),
       });
     };
 
-    if (appliedBasemapId.current !== currentStyleId) {
+    if (
+      appliedBasemapId.current !== currentStyleId
+      || (currentStyleId === 'openmaptiles-bright' && appliedOfflineOsmMode.current !== offlineBasemap.isEnabled)
+    ) {
       appliedBasemapId.current = currentStyleId;
       appliedLocalizedBasemapLanguage.current = language;
+      appliedOfflineOsmMode.current = offlineBasemap.isEnabled;
       if (is3DModeEnabled && isStyleReadyRef.current && map.getTerrain()) {
         map.setTerrain(null);
       }
@@ -6293,7 +6303,7 @@ export default function MapPageClient() {
       active = false;
       map.off('style.load', updateLabels);
     };
-  }, [currentBasemap, currentStyleId, is3DModeEnabled, language, mapReady]);
+  }, [currentBasemap, currentStyleId, is3DModeEnabled, language, mapReady, offlineBasemap.isEnabled]);
 
   useEffect(() => {
     const map = mapRef.current?.getMap();
@@ -9369,7 +9379,11 @@ export default function MapPageClient() {
                   {language === 'zh' ? '選擇地圖底圖' : 'Choose a basemap'}
                 </h2>
               </div>
-              <OfflineBasemapControl language={language} state={offlineBasemap} />
+              <OfflineBasemapControl
+                language={language}
+                state={offlineBasemap}
+                onEnableOffline={() => setCurrentStyleId('openmaptiles-bright')}
+              />
               <div className="custom-scrollbar max-h-[min(60vh,30rem)] space-y-3.5 overflow-y-auto p-1">
                 {BASEMAP_CATEGORIES.map((category) => {
                   const categoryBasemaps = BASEMAPS.filter((basemap) => basemap.category === category.id);

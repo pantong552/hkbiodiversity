@@ -6,7 +6,7 @@ import type { OfflineBasemapControlState } from '@/hooks/useOfflineBasemap';
 interface OfflineBasemapControlProps {
   language: 'zh' | 'en';
   state: OfflineBasemapControlState;
-  onUpdated?: () => void;
+  onEnableOffline?: () => void;
 }
 
 function formatBytes(bytes: number): string {
@@ -17,33 +17,39 @@ function formatBytes(bytes: number): string {
 export function OfflineBasemapControl({
   language,
   state,
-  onUpdated,
+  onEnableOffline,
 }: OfflineBasemapControlProps) {
   const {
     isChecking,
     isAvailable,
+    isEnabled,
     isDownloading,
     downloadProgress,
     metadata,
     error,
     download,
     remove,
+    setEnabled,
   } = state;
 
   const isZh = language === 'zh';
 
   const handleDownload = async () => {
-    const ok = await download();
-    if (ok) onUpdated?.();
+    await download();
   };
 
-  const handleRemove = async () => {
-    await remove();
-    onUpdated?.();
+  const handleToggleOffline = () => {
+    const next = !isEnabled;
+    setEnabled(next);
+    if (next) onEnableOffline?.();
   };
 
   return (
-    <div className="mb-3 rounded-2xl border border-slate-200/90 bg-slate-50/90 p-2.5">
+    <div className={`mb-3 rounded-2xl border p-2.5 transition ${
+      isEnabled
+        ? 'border-emerald-200 bg-emerald-50/80'
+        : 'border-slate-200/90 bg-slate-50/90'
+    }`}>
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <span
@@ -67,10 +73,14 @@ export function OfflineBasemapControl({
                     ? `${isZh ? '下載中' : 'Downloading'} ${downloadProgress}%`
                     : (isZh ? '下載中…' : 'Downloading…'))
                   : isAvailable && metadata
-                    ? (isZh
-                      ? `已離線儲存（${formatBytes(metadata.sizeBytes)}）`
-                      : `Saved offline (${formatBytes(metadata.sizeBytes)})`)
-                    : (isZh ? 'OpenMapTiles 向量（約 63 MB）' : 'OpenMapTiles vector (~63 MB)')}
+                    ? (isEnabled
+                      ? (isZh
+                        ? `離線模式使用中（${formatBytes(metadata.sizeBytes)}）`
+                        : `Using offline (${formatBytes(metadata.sizeBytes)})`)
+                      : (isZh
+                        ? `已快取 ${formatBytes(metadata.sizeBytes)}（線上預設）`
+                        : `Cached ${formatBytes(metadata.sizeBytes)} (online default)`))
+                    : (isZh ? '平時走線上 API・離線約 63 MB' : 'Online API default · ~63 MB offline')}
             </p>
           </div>
         </div>
@@ -78,6 +88,22 @@ export function OfflineBasemapControl({
         <div className="flex shrink-0 items-center gap-1">
           {!isChecking && isAvailable && !isDownloading && (
             <>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isEnabled}
+                onClick={handleToggleOffline}
+                title={isEnabled
+                  ? (isZh ? '切回線上 API' : 'Switch back to online API')
+                  : (isZh ? '切換為離線底圖' : 'Switch to offline map')}
+                className={`relative h-5 w-9 shrink-0 cursor-pointer rounded-full transition ${
+                  isEnabled ? 'bg-emerald-600' : 'bg-slate-300'
+                }`}
+              >
+                <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition ${
+                  isEnabled ? 'left-[18px]' : 'left-0.5'
+                }`} />
+              </button>
               <button
                 type="button"
                 onClick={handleDownload}
@@ -89,7 +115,7 @@ export function OfflineBasemapControl({
               </button>
               <button
                 type="button"
-                onClick={handleRemove}
+                onClick={remove}
                 title={isZh ? '刪除離線底圖' : 'Delete offline map'}
                 aria-label={isZh ? '刪除離線底圖' : 'Delete offline map'}
                 className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
