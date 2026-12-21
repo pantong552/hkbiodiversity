@@ -6888,7 +6888,13 @@ export default function MapPageClient() {
           initialViewState={INITIAL_VIEW_STATE}
           mapStyle={initialStyle}
           attributionControl={false}
-          maxZoom={currentStyleId === 'landsd-vector' ? 18.9 : 18}
+          maxZoom={
+            currentStyleId === 'landsd-vector'
+            || currentStyleId === 'openmaptiles-bright'
+            || currentStyleId === 'arcgis-vector'
+              ? 18.9
+              : 18
+          }
           minZoom={3}
           reuseMaps
           interactiveLayerIds={[
@@ -9374,12 +9380,8 @@ export default function MapPageClient() {
               className={`pointer-events-auto absolute right-full top-0 mr-3 w-[min(20rem,calc(100vw-6rem))] overflow-hidden rounded-3xl border border-white/70 bg-white/95 p-3 shadow-2xl backdrop-blur-xl ${isBasemapPickerOpen ? '' : 'pointer-events-none'
                 }`}
             >
-              <div className="mb-2 flex items-center justify-between gap-2 px-2 py-1">
-                <h2 className="text-sm font-black text-slate-900">
-                  {language === 'zh' ? '選擇地圖底圖' : 'Choose a basemap'}
-                </h2>
-              </div>
               <OfflineBasemapControl
+                title={language === 'zh' ? '選擇地圖底圖' : 'Choose a basemap'}
                 language={language}
                 state={offlineBasemap}
                 onEnableOffline={() => setCurrentStyleId('openmaptiles-bright')}
