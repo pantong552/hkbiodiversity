@@ -20,7 +20,30 @@ export interface OfflineBasemapControlState {
   download: () => Promise<boolean>;
   remove: () => Promise<void>;
   setEnabled: (enabled: boolean) => void;
+  autoEnableIfAvailable: () => void;
+  reportError: (message: string | null) => void;
   refreshStatus: () => Promise<void>;
+}
+
+async function isEffectivelyOffline(): Promise<boolean> {
+  if (typeof navigator === 'undefined') return false;
+  if (!navigator.onLine) return true;
+  // 部分 Android WebView 在飛航模式下仍會回報 navigator.onLine = true，
+  // 透過 1.5 秒逾時的輕量探測確認是否處於真實離線狀態。
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 1500);
+  try {
+    const res = await fetch('/api/offline-manifest', {
+      method: 'GET',
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    return !res.ok;
+  } catch {
+    return true;
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 export function useOfflineBasemap(): OfflineBasemapControlState {
@@ -43,10 +66,12 @@ export function useOfflineBasemap(): OfflineBasemapControlState {
         return;
       }
       // 離線開啟 GIS 時，若已下載離線底圖則預設自動啟用（並先確保 PMTiles 本機來源就緒）
-      const isOfflineNow = typeof navigator !== 'undefined' && !navigator.onLine;
-      if (isOfflineNow && !hasAutoEnabledRef.current) {
+      if (!hasAutoEnabledRef.current && (await isEffectivelyOffline())) {
         hasAutoEnabledRef.current = true;
-        await syncPmtilesSource();
+        const synced = await syncPmtilesSource();
+        if (!synced) {
+          setError('找不到本機離線底圖檔案，請重新下載');
+        }
         setIsEnabledState(true);
       }
     } catch {
@@ -73,14 +98,34 @@ export function useOfflineBasemap(): OfflineBasemapControlState {
 
   const setEnabled = useCallback((next: boolean) => {
     hasAutoEnabledRef.current = true;
+    setError(null);
     if (!next) {
       setIsEnabledState(false);
       return;
     }
     // 先確保 PMTiles protocol 已綁定本機離線檔，避免切換 style 時誤走遠端網路
-    void syncPmtilesSource().finally(() => {
+    void syncPmtilesSource().then((synced) => {
+      if (!synced) {
+        setError('找不到本機離線底圖檔案，請重新下載');
+      }
       setIsEnabledState(true);
     });
+  }, []);
+
+  const autoEnableIfAvailable = useCallback(() => {
+    if (hasAutoEnabledRef.current || !metadata) return;
+    hasAutoEnabledRef.current = true;
+    setError(null);
+    void syncPmtilesSource().then((synced) => {
+      if (!synced) {
+        setError('找不到本機離線底圖檔案，請重新下載');
+      }
+      setIsEnabledState(true);
+    });
+  }, [metadata]);
+
+  const reportError = useCallback((message: string | null) => {
+    setError(message);
   }, []);
 
   const download = useCallback(async (): Promise<boolean> => {
@@ -131,6 +176,8 @@ export function useOfflineBasemap(): OfflineBasemapControlState {
     download,
     remove,
     setEnabled,
+    autoEnableIfAvailable,
+    reportError,
     refreshStatus,
   };
 }

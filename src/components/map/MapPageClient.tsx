@@ -84,9 +84,9 @@ import { useOfflineBasemap } from '@/hooks/useOfflineBasemap';
 import { OfflineBasemapControl } from '@/components/map/OfflineBasemapControl';
 import {
   ensurePmtilesProtocol,
-  loadCachedOfflineOsmStyle,
   syncPmtilesSource,
 } from '@/utils/offlineBasemapStore';
+import { buildOfflineOsmBrightStyle } from '@/utils/offlineOsmBrightStyle';
 import type { SelectedWeatherFeature } from '@/types/weather';
 import CustomWaypointMarker, {
   type CustomWaypoint,
@@ -3521,12 +3521,10 @@ export default function MapPageClient() {
   const offlineBasemap = useOfflineBasemap();
   const hasAutoSwitchedOfflineBasemapRef = useRef(false);
 
-  // 離線開啟 GIS 且已自動啟用離線底圖時，同步切換至支援離線 PMTiles 的 OpenMapTiles 底圖
+  // 離線底圖啟用時，確保同步切換至支援離線 PMTiles 的 OpenMapTiles 底圖（不依賴 navigator.onLine）
   useEffect(() => {
     if (
       offlineBasemap.isEnabled
-      && typeof navigator !== 'undefined'
-      && !navigator.onLine
       && !hasAutoSwitchedOfflineBasemapRef.current
     ) {
       hasAutoSwitchedOfflineBasemapRef.current = true;
@@ -6620,6 +6618,7 @@ export default function MapPageClient() {
     let cancelled = false;
 
     const applyBasemapStyle = async () => {
+      const hadReadyStyle = isStyleReadyRef.current;
       isStyleReadyRef.current = false;
       let styleInput: string | StyleSpecification = getBasemapStyle(
         currentBasemap,
@@ -6628,11 +6627,13 @@ export default function MapPageClient() {
       );
 
       if (isOfflineOsmMode) {
-        await syncPmtilesSource();
-        const cachedOfflineStyle = await loadCachedOfflineOsmStyle(language);
-        if (cachedOfflineStyle) {
-          styleInput = cachedOfflineStyle;
+        const synced = await syncPmtilesSource();
+        if (!synced) {
+          offlineBasemap.reportError('無法載入本機 hk.pmtiles 檔案，請重新下載');
+        } else {
+          offlineBasemap.reportError(null);
         }
+        styleInput = buildOfflineOsmBrightStyle(window.location.origin, language);
       }
 
       if (cancelled) return;
@@ -6645,11 +6646,15 @@ export default function MapPageClient() {
 
       map.setStyle(styleInput, {
         // 切換離線 PMTiles 底圖時關閉 diff，避免遠端 tiles source 與 pmtiles:// source 混用殘留
-        diff: !is3DModeEnabled && !isOfflineOsmMode,
-        transformStyle: (previousStyle, nextStyle) => {
-          if (!previousStyle || !previousStyle.sources) return nextStyle;
-          return preserveTerrainLayers(previousStyle, nextStyle);
-        },
+        diff: !is3DModeEnabled && !isOfflineOsmMode && hadReadyStyle,
+        ...(hadReadyStyle
+          ? {
+              transformStyle: (previousStyle, nextStyle) => {
+                if (!previousStyle || !previousStyle.sources) return nextStyle;
+                return preserveTerrainLayers(previousStyle, nextStyle);
+              },
+            }
+          : {}),
       });
     };
 
@@ -7692,6 +7697,22 @@ export default function MapPageClient() {
             setHoveredRouteWaypointIndex(null);
             setHoveredSpeciesGrid(null);
             mapRef.current?.getMap().getCanvas().style.removeProperty('cursor');
+          }}
+          onError={(event) => {
+            const errMessage = event?.error?.message || '';
+            // 若線上底圖載入失敗且本機已有離線底圖，自動切換啟用離線底圖
+            if (!offlineBasemap.isEnabled && offlineBasemap.isAvailable) {
+              offlineBasemap.autoEnableIfAvailable();
+              return;
+            }
+            // 若啟用離線底圖仍出現非字體類錯誤，顯示簡短原因協助除錯
+            if (
+              offlineBasemap.isEnabled
+              && errMessage
+              && !errMessage.includes('/api/map/fonts/')
+            ) {
+              offlineBasemap.reportError(errMessage);
+            }
           }}
           onLoad={() => {
             initializeContourDemSources();
