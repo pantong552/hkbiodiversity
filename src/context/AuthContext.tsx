@@ -10,17 +10,54 @@ import { Profile } from '@/types/comments';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ShieldAlert } from 'lucide-react';
 import AuthReminderModal from '@/components/ui/AuthReminderModal';
+import {
+  checkOfflineLease,
+  clearOfflineLease,
+  requestOfflineLeaseFromServer,
+  type OfflineLeasePayload,
+  type OfflineLeaseStatus,
+} from '@/utils/offlineLease';
 
 interface AuthContextType {
   user: User | null;
   profile: Profile | null;
   isLoading: boolean;
   isAuthorized: boolean;
+  isOfflineAuthorized: boolean;
+  offlineLeaseStatus: OfflineLeaseStatus;
+  offlineLeaseExpiresAt: number | null;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
+  revalidateOfflineLease: () => Promise<OfflineLeaseStatus>;
   requireAuth: (onSuccess?: () => void, featureName?: string) => boolean;
   openAuthReminder: (featureName?: string) => void;
   closeAuthReminder: () => void;
+}
+
+function buildOfflineUser(lease: OfflineLeasePayload): User {
+  return {
+    id: lease.userId,
+    email: lease.email ?? undefined,
+    app_metadata: {},
+    user_metadata: {
+      full_name: lease.username ?? undefined,
+      avatar_url: lease.avatarUrl ?? undefined,
+    },
+    aud: 'authenticated',
+    created_at: new Date(lease.issuedAt).toISOString(),
+  } as User;
+}
+
+function buildOfflineProfile(lease: OfflineLeasePayload): Profile {
+  return {
+    id: lease.userId,
+    username: lease.username ?? lease.email?.split('@')[0] ?? 'User',
+    avatar_url: lease.avatarUrl,
+    role: lease.role as Profile['role'],
+    status: 'active',
+    updated_at: new Date(lease.issuedAt).toISOString(),
+    last_online_at: new Date(lease.issuedAt).toISOString(),
+  } as Profile;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -30,6 +67,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [profile, setProfile] = useState<Profile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [showBlockedModal, setShowBlockedModal] = useState(false);
+  const [offlineLeaseStatus, setOfflineLeaseStatus] = useState<OfflineLeaseStatus>('none');
+  const [offlineLeaseExpiresAt, setOfflineLeaseExpiresAt] = useState<number | null>(null);
+  const [isOfflineAuthorized, setIsOfflineAuthorized] = useState(false);
 
   // Auth Reminder Modal States
   const [showReminderModal, setShowReminderModal] = useState(false);
@@ -83,11 +123,61 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [supabase]);
 
   const signOut = useCallback(async () => {
+    await clearOfflineLease();
+    setOfflineLeaseStatus('none');
+    setOfflineLeaseExpiresAt(null);
+    setIsOfflineAuthorized(false);
     await supabase.auth.signOut();
     setUser(null);
     setProfile(null);
     setShowBlockedModal(false);
   }, [supabase]);
+
+  const applyOfflineLeaseFallback = useCallback(async (fallbackUser?: User | null): Promise<OfflineLeaseStatus> => {
+    const result = await checkOfflineLease();
+    setOfflineLeaseStatus(result.status);
+    setOfflineLeaseExpiresAt(result.lease?.expiresAt ?? null);
+
+    if (result.status === 'valid' && result.lease) {
+      setIsOfflineAuthorized(true);
+      setUser((prev) => prev ?? fallbackUser ?? buildOfflineUser(result.lease!));
+      setProfile((prev) => prev ?? buildOfflineProfile(result.lease!));
+      return 'valid';
+    }
+
+    setIsOfflineAuthorized(false);
+    return result.status;
+  }, []);
+
+  const syncOnlineLease = useCallback(async (): Promise<OfflineLeaseStatus> => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return applyOfflineLeaseFallback();
+    }
+    const res = await requestOfflineLeaseFromServer();
+    if (res.ok && res.lease) {
+      setOfflineLeaseStatus('valid');
+      setOfflineLeaseExpiresAt(res.lease.expiresAt);
+      setIsOfflineAuthorized(true);
+      return 'valid';
+    }
+    if (res.revoked) {
+      setOfflineLeaseStatus('none');
+      setOfflineLeaseExpiresAt(null);
+      setIsOfflineAuthorized(false);
+      await supabase.auth.signOut();
+      setUser(null);
+      setProfile(null);
+      return 'none';
+    }
+    return applyOfflineLeaseFallback();
+  }, [applyOfflineLeaseFallback, supabase]);
+
+  const revalidateOfflineLease = useCallback(async (): Promise<OfflineLeaseStatus> => {
+    if (typeof navigator !== 'undefined' && navigator.onLine) {
+      return syncOnlineLease();
+    }
+    return applyOfflineLeaseFallback();
+  }, [applyOfflineLeaseFallback, syncOnlineLease]);
 
   useEffect(() => {
     let mounted = true;
@@ -95,7 +185,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const safetyTimeout = setTimeout(() => {
       if (mounted && !authEventTriggered) {
-        setIsLoading(false);
+        void applyOfflineLeaseFallback().finally(() => {
+          if (mounted) setIsLoading(false);
+        });
       }
     }, 3500);
 
@@ -105,12 +197,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       clearTimeout(safetyTimeout);
 
       const currentUser = session?.user ?? null;
-      setUser(currentUser);
+      const online = typeof navigator === 'undefined' || navigator.onLine;
 
       if (currentUser) {
+        if (!online) {
+          setUser(currentUser);
+          await applyOfflineLeaseFallback(currentUser);
+          if (mounted) setIsLoading(false);
+          return;
+        }
+
+        setUser(currentUser);
         const profileData = await fetchProfile(currentUser.id, currentUser);
-        
+
         if (profileData?.status === 'blocked') {
+          await clearOfflineLease();
+          setOfflineLeaseStatus('none');
+          setOfflineLeaseExpiresAt(null);
+          setIsOfflineAuthorized(false);
           await supabase.auth.signOut();
           if (mounted) {
             setUser(null);
@@ -121,12 +225,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return;
         }
 
-        if (mounted) setProfile(profileData);
-        updateLastOnline(currentUser.id);
+        if (profileData) {
+          if (mounted) setProfile(profileData);
+          void updateLastOnline(currentUser.id);
+          void syncOnlineLease();
+        } else {
+          // 網路不穩或查詢失敗時，改用本機離線憑證判斷（超過 1 天即鎖定）
+          await applyOfflineLeaseFallback(currentUser);
+        }
       } else {
-        if (mounted) setProfile(null);
+        if (!online) {
+          await applyOfflineLeaseFallback(null);
+        } else {
+          // 在線且無 session：同步檢查並清理狀態
+          setProfile(null);
+          setUser(null);
+          setIsOfflineAuthorized(false);
+          setOfflineLeaseStatus('none');
+          setOfflineLeaseExpiresAt(null);
+          void clearOfflineLease();
+        }
       }
-      
+
       if (mounted) setIsLoading(false);
     };
 
@@ -137,26 +257,56 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const secondaryCheck = setTimeout(async () => {
       if (mounted && !authEventTriggered) {
         const { data: { session } } = await supabase.auth.getSession();
-        if (session) handleSession(session);
+        if (session) {
+          void handleSession(session);
+        } else if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          authEventTriggered = true;
+          clearTimeout(safetyTimeout);
+          await applyOfflineLeaseFallback(null);
+          if (mounted) setIsLoading(false);
+        }
       }
     }, 500);
 
     const handleFocus = async () => {
-      if (mounted) {
-        const { data: sessionData } = await supabase.auth.getSession();
-        if (sessionData?.session) handleSession(sessionData.session);
+      if (!mounted) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        await applyOfflineLeaseFallback();
+        return;
+      }
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (sessionData?.session) {
+        void handleSession(sessionData.session);
       }
     };
+
+    const handleOnline = async () => {
+      if (!mounted) return;
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (sessionData?.session) {
+        void handleSession(sessionData.session);
+      }
+    };
+
+    const handleOffline = () => {
+      if (!mounted) return;
+      void applyOfflineLeaseFallback();
+    };
+
     window.addEventListener('focus', handleFocus);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
 
     return () => {
       mounted = false;
       clearTimeout(safetyTimeout);
       clearTimeout(secondaryCheck);
       window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
       subscription.unsubscribe();
     };
-  }, [fetchProfile, updateLastOnline, supabase.auth]);
+  }, [applyOfflineLeaseFallback, fetchProfile, syncOnlineLease, updateLastOnline, supabase.auth]);
 
   // Capacitor APK：處理 Google OAuth Chrome Custom Tab 回調 Deep Link (org.hkbiodiversity.app://auth/callback)
   useEffect(() => {
@@ -249,7 +399,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const isAuthorized = Boolean(user && profile && profile.status === 'active');
+  const isOnline = typeof navigator === 'undefined' || navigator.onLine;
+  const isAuthorized = Boolean(
+    isOnline
+      ? user && profile && profile.status === 'active'
+      : isOfflineAuthorized && offlineLeaseStatus === 'valid' && user && profile?.status === 'active',
+  );
 
   const openAuthReminder = (featureName?: string) => {
     setReminderFeatureName(featureName);
@@ -276,8 +431,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       profile, 
       isLoading, 
       isAuthorized,
+      isOfflineAuthorized,
+      offlineLeaseStatus,
+      offlineLeaseExpiresAt,
       signOut, 
       refreshProfile,
+      revalidateOfflineLease,
       requireAuth,
       openAuthReminder,
       closeAuthReminder
