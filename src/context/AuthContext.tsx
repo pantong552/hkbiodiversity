@@ -149,11 +149,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return result.status;
   }, []);
 
-  const syncOnlineLease = useCallback(async (): Promise<OfflineLeaseStatus> => {
+  const syncOnlineLease = useCallback(async (accessToken?: string): Promise<OfflineLeaseStatus> => {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       return applyOfflineLeaseFallback();
     }
-    const res = await requestOfflineLeaseFromServer();
+    let token = accessToken;
+    if (!token) {
+      const { data } = await supabase.auth.getSession();
+      token = data.session?.access_token;
+    }
+    const res = await requestOfflineLeaseFromServer(token);
     if (res.ok && res.lease) {
       setOfflineLeaseStatus('valid');
       setOfflineLeaseExpiresAt(res.lease.expiresAt);
@@ -167,6 +172,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await supabase.auth.signOut();
       setUser(null);
       setProfile(null);
+      setShowBlockedModal(true);
       return 'none';
     }
     return applyOfflineLeaseFallback();
@@ -191,7 +197,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }, 3500);
 
-    const handleSession = async (session: Session | null) => {
+    const handleSession = async (session: Session | null, event?: AuthChangeEvent) => {
       if (!mounted) return;
       authEventTriggered = true;
       clearTimeout(safetyTimeout);
@@ -228,30 +234,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (profileData) {
           if (mounted) setProfile(profileData);
           void updateLastOnline(currentUser.id);
-          void syncOnlineLease();
+          void syncOnlineLease(session?.access_token);
         } else {
           // 網路不穩或查詢失敗時，改用本機離線憑證判斷（超過 1 天即鎖定）
           await applyOfflineLeaseFallback(currentUser);
         }
+      } else if (event === 'SIGNED_OUT') {
+        // 僅在明確登出事件時清除離線憑證，避免離線冷啟動時誤清
+        setProfile(null);
+        setUser(null);
+        setIsOfflineAuthorized(false);
+        setOfflineLeaseStatus('none');
+        setOfflineLeaseExpiresAt(null);
+        if (online) {
+          void clearOfflineLease();
+        }
       } else {
-        if (!online) {
-          await applyOfflineLeaseFallback(null);
-        } else {
-          // 在線且無 session：同步檢查並清理狀態
+        // 離線冷啟動或 Android WebView 短暫誤報 navigator.onLine 時，優先嘗試本機 1 天離線憑證
+        const leaseStatus = await applyOfflineLeaseFallback(null);
+        if (leaseStatus !== 'valid' && mounted) {
           setProfile(null);
           setUser(null);
-          setIsOfflineAuthorized(false);
-          setOfflineLeaseStatus('none');
-          setOfflineLeaseExpiresAt(null);
-          void clearOfflineLease();
         }
       }
 
       if (mounted) setIsLoading(false);
     };
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event: AuthChangeEvent, session: Session | null) => {
-      handleSession(session);
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event: AuthChangeEvent, session: Session | null) => {
+      void handleSession(session, event);
     });
 
     const secondaryCheck = setTimeout(async () => {

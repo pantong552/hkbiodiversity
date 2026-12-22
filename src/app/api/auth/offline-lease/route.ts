@@ -40,14 +40,22 @@ function signLease(payload: OfflineLeasePayload, secret: string): string {
 /**
  * 核發 / 續期離線授權憑證（預設有效期 1 天）。
  * 僅限已登入且 profiles.status === 'active' 的使用者取得。
+ * 同時支援 Cookie 與 Authorization: Bearer <access_token>（確保 APK WebView 穩定驗證）。
  */
-export async function POST() {
+export async function POST(request: Request) {
   try {
     const supabase = await createClient();
+    const authHeader = request.headers.get('authorization');
+    const bearerToken = authHeader?.toLowerCase().startsWith('bearer ')
+      ? authHeader.slice(7).trim()
+      : null;
+
     const {
       data: { user },
       error: authError,
-    } = await supabase.auth.getUser();
+    } = bearerToken
+      ? await supabase.auth.getUser(bearerToken)
+      : await supabase.auth.getUser();
 
     if (authError || !user) {
       return NextResponse.json(
@@ -71,7 +79,7 @@ export async function POST() {
 
     if (!profile || profile.status !== 'active') {
       return NextResponse.json(
-        { error: '帳號已被封鎖或尚未啟用' },
+        { error: '帳號已被封鎖或尚未啟用', blocked: true },
         { status: 403, headers: { 'Cache-Control': 'no-store' } },
       );
     }

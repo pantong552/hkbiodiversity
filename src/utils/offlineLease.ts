@@ -256,9 +256,10 @@ export async function checkOfflineLease(): Promise<OfflineLeaseCheckResult> {
 
 /**
  * 向伺服器申請或續期離線授權憑證（Online 時呼叫）。
- * 若伺服器明確回傳 401/403，會回傳 revoked: true 供呼叫端立即登出與清除憑證。
+ * 僅在伺服器明確回傳 403（帳號封鎖／未啟用）時回傳 revoked: true 並清除本機憑證，
+ * 避免因短暫 cookie/token 同步延遲造成誤登出。
  */
-export async function requestOfflineLeaseFromServer(): Promise<{
+export async function requestOfflineLeaseFromServer(accessToken?: string): Promise<{
   ok: boolean;
   revoked?: boolean;
   lease?: OfflineLeasePayload;
@@ -266,13 +267,19 @@ export async function requestOfflineLeaseFromServer(): Promise<{
   error?: string;
 }> {
   try {
+    const headers: Record<string, string> = {};
+    if (accessToken) {
+      headers.Authorization = `Bearer ${accessToken}`;
+    }
+
     const response = await fetch('/api/auth/offline-lease', {
       method: 'POST',
       credentials: 'include',
       cache: 'no-store',
+      headers,
     });
 
-    if (response.status === 401 || response.status === 403) {
+    if (response.status === 403) {
       await clearOfflineLease();
       return { ok: false, revoked: true, error: `HTTP ${response.status}` };
     }
