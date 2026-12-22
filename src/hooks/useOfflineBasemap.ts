@@ -59,7 +59,14 @@ export function useOfflineBasemap(): OfflineBasemapControlState {
 
   useEffect(() => {
     void refreshStatus();
+    const handleOffline = () => {
+      if (!hasAutoEnabledRef.current) {
+        void refreshStatus();
+      }
+    };
+    window.addEventListener('offline', handleOffline);
     return () => {
+      window.removeEventListener('offline', handleOffline);
       abortControllerRef.current?.abort();
     };
   }, [refreshStatus]);

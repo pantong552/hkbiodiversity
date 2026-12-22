@@ -82,7 +82,11 @@ import {
 import { useHongKongWeather } from '@/hooks/useHongKongWeather';
 import { useOfflineBasemap } from '@/hooks/useOfflineBasemap';
 import { OfflineBasemapControl } from '@/components/map/OfflineBasemapControl';
-import { ensurePmtilesProtocol } from '@/utils/offlineBasemapStore';
+import {
+  ensurePmtilesProtocol,
+  loadCachedOfflineOsmStyle,
+  syncPmtilesSource,
+} from '@/utils/offlineBasemapStore';
 import type { SelectedWeatherFeature } from '@/types/weather';
 import CustomWaypointMarker, {
   type CustomWaypoint,
@@ -6595,20 +6599,57 @@ export default function MapPageClient() {
     })
     : undefined;
 
+  const [offlineMapAttachTick, setOfflineMapAttachTick] = useState(0);
+
   useEffect(() => {
     const map = mapRef.current?.getMap();
-    if (!mapReady || !map) return;
+    const isOfflineOsmMode = currentStyleId === 'openmaptiles-bright' && offlineBasemap.isEnabled;
+    if (!map) {
+      if (isOfflineOsmMode) {
+        const timer = window.setTimeout(() => {
+          setOfflineMapAttachTick((tick) => tick + 1);
+        }, 150);
+        return () => window.clearTimeout(timer);
+      }
+      return;
+    }
+    // 離線開啟時，首次線上 initialStyle 會失敗導致 mapReady 維持 false；
+    // 啟用離線底圖時不應被 !mapReady 死鎖，允許直接以離線 style 喚醒地圖。
+    if (!mapReady && !isOfflineOsmMode) return;
 
-    const applyBasemapStyle = () => {
+    let cancelled = false;
+
+    const applyBasemapStyle = async () => {
       isStyleReadyRef.current = false;
+      let styleInput: string | StyleSpecification = getBasemapStyle(
+        currentBasemap,
+        language,
+        offlineBasemap.isEnabled,
+      );
+
+      if (isOfflineOsmMode) {
+        await syncPmtilesSource();
+        const cachedOfflineStyle = await loadCachedOfflineOsmStyle(language);
+        if (cachedOfflineStyle) {
+          styleInput = cachedOfflineStyle;
+        }
+      }
+
+      if (cancelled) return;
+
       map.once('style.load', () => {
+        if (cancelled) return;
         isStyleReadyRef.current = true;
+        setMapReady(true);
       });
-      const styleInput = getBasemapStyle(currentBasemap, language, offlineBasemap.isEnabled);
+
       map.setStyle(styleInput, {
         // 切換離線 PMTiles 底圖時關閉 diff，避免遠端 tiles source 與 pmtiles:// source 混用殘留
-        diff: !is3DModeEnabled && !(currentStyleId === 'openmaptiles-bright' && offlineBasemap.isEnabled),
-        transformStyle: (previousStyle, nextStyle) => preserveTerrainLayers(previousStyle, nextStyle),
+        diff: !is3DModeEnabled && !isOfflineOsmMode,
+        transformStyle: (previousStyle, nextStyle) => {
+          if (!previousStyle || !previousStyle.sources) return nextStyle;
+          return preserveTerrainLayers(previousStyle, nextStyle);
+        },
       });
     };
 
@@ -6622,8 +6663,10 @@ export default function MapPageClient() {
       if (is3DModeEnabled && isStyleReadyRef.current && map.getTerrain()) {
         map.setTerrain(null);
       }
-      applyBasemapStyle();
-      return;
+      void applyBasemapStyle();
+      return () => {
+        cancelled = true;
+      };
     }
 
     if (
@@ -6634,14 +6677,21 @@ export default function MapPageClient() {
       if (is3DModeEnabled && isStyleReadyRef.current && map.getTerrain()) {
         map.setTerrain(null);
       }
-      applyBasemapStyle();
-      return;
+      void applyBasemapStyle();
+      return () => {
+        cancelled = true;
+      };
     }
 
     if (
-      currentStyleId !== 'openmaptiles-bright'
+      !mapReady
+      || currentStyleId !== 'openmaptiles-bright'
       || appliedLocalizedBasemapLanguage.current === language
-    ) return;
+    ) {
+      return () => {
+        cancelled = true;
+      };
+    }
 
     let active = true;
     const updateLabels = async () => {
@@ -6660,10 +6710,11 @@ export default function MapPageClient() {
     }
 
     return () => {
+      cancelled = true;
       active = false;
       map.off('style.load', updateLabels);
     };
-  }, [currentBasemap, currentStyleId, is3DModeEnabled, language, mapReady, offlineBasemap.isEnabled]);
+  }, [currentBasemap, currentStyleId, is3DModeEnabled, language, mapReady, offlineBasemap.isEnabled, offlineMapAttachTick]);
 
   useEffect(() => {
     const map = mapRef.current?.getMap();

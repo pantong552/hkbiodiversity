@@ -1,3 +1,4 @@
+import type { StyleSpecification } from 'maplibre-gl';
 import { FileSource, PMTiles, Protocol, type RangeResponse, type Source } from 'pmtiles';
 
 export const HK_PMTILES_URL =
@@ -14,6 +15,7 @@ const IDB_FILE_KEY = 'hk-pmtiles';
 const IDB_META_KEY = 'hk-pmtiles-meta';
 
 const STYLE_CACHE_NAME = 'hkbiodiversity-offline-osm-bright-v1';
+const SW_STATIC_CACHE_NAME = 'hkbc-static-v1';
 const STYLE_CACHE_URLS = [
   '/api/map/osm-bright?language=zh&source=offline',
   '/api/map/osm-bright?language=en&source=offline',
@@ -22,6 +24,39 @@ const STYLE_CACHE_URLS = [
   '/map-styles/osm-bright/sprite@2x.json',
   '/map-styles/osm-bright/sprite@2x.png',
 ];
+
+/**
+ * 直接從 Cache API 讀取已快取的離線 OSM Bright StyleSpecification，
+ * 讓離線冷啟動時即使 Service Worker 尚未接管也能直接渲染離線底圖。
+ */
+export async function loadCachedOfflineOsmStyle(
+  language: 'zh' | 'en',
+): Promise<StyleSpecification | null> {
+  if (typeof caches === 'undefined') return null;
+  const candidateUrls = [
+    `/api/map/osm-bright?language=${language}&source=offline`,
+    `/api/map/osm-bright?language=${language === 'zh' ? 'en' : 'zh'}&source=offline`,
+  ];
+  const cacheNames = [STYLE_CACHE_NAME, SW_STATIC_CACHE_NAME];
+
+  for (const cacheName of cacheNames) {
+    try {
+      const cache = await caches.open(cacheName);
+      for (const url of candidateUrls) {
+        const res = await cache.match(url);
+        if (res && res.ok) {
+          const parsed = (await res.json()) as StyleSpecification;
+          if (parsed && typeof parsed === 'object' && parsed.version === 8) {
+            return parsed;
+          }
+        }
+      }
+    } catch {
+      // 忽略單一快取讀取失敗，繼續嘗試下一個快取
+    }
+  }
+  return null;
+}
 
 export interface OfflineBasemapMetadata {
   url: string;

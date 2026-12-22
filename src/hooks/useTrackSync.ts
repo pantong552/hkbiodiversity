@@ -180,6 +180,8 @@ export function useTrackSync({
   const [trackSyncStates, setTrackSyncStates] = useState<Record<string, TrackItemSyncStatus>>({});
 
   const hydratedUserIdRef = useRef<string | null>(null);
+  const isHydratingRef = useRef(false);
+  const pendingHydratedRoutesRef = useRef<SyncableTrack[] | null>(null);
   const routesRef = useRef<SyncableTrack[]>(routes);
   const lastSyncedMapRef = useRef<Map<string, string>>(new Map());
   const pendingUpsertIdsRef = useRef<Set<string>>(new Set());
@@ -190,10 +192,6 @@ export function useTrackSync({
   const isSyncingRef = useRef(false);
   const queuedResyncRef = useRef(false);
   const lastPulledAtRef = useRef(0);
-
-  useEffect(() => {
-    routesRef.current = routes;
-  }, [routes]);
 
   const clearRetryTimer = useCallback(() => {
     if (retryTimerRef.current !== null) {
@@ -274,8 +272,11 @@ export function useTrackSync({
     ]);
   }, []);
 
-  const flushSync = useCallback(async () => {
+  const flushSync = useCallback(async (options?: { allowDuringHydration?: boolean }) => {
     if (!enabled || !userId || hydratedUserIdRef.current !== userId) return;
+    if (!options?.allowDuringHydration && (isHydratingRef.current || pendingHydratedRoutesRef.current !== null)) {
+      return;
+    }
     if (debounceTimerRef.current !== null) {
       window.clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = null;
@@ -404,7 +405,15 @@ export function useTrackSync({
   }, [clearRetryTimer, computeDiff, enabled, persistOutbox, supabase, userId]);
 
   const scheduleSync = useCallback(() => {
-    if (!enabled || !userId || hydratedUserIdRef.current !== userId) return;
+    if (
+      !enabled
+      || !userId
+      || hydratedUserIdRef.current !== userId
+      || isHydratingRef.current
+      || pendingHydratedRoutesRef.current !== null
+    ) {
+      return;
+    }
     const { toUpsert, toDeleteIds } = computeDiff(routesRef.current);
     if (toUpsert.length === 0 && toDeleteIds.length === 0) return;
 
@@ -434,6 +443,7 @@ export function useTrackSync({
       return;
     }
 
+    isHydratingRef.current = true;
     setSyncStatus('loading');
     setSyncError(null);
 
@@ -460,7 +470,6 @@ export function useTrackSync({
       }
       lastSyncedMapRef.current = syncedMap;
       lastPulledAtRef.current = Date.now();
-      hydratedUserIdRef.current = userId;
 
       const editingById = new Map<string, SyncableTrack>();
       for (const track of routesRef.current) {
@@ -512,6 +521,8 @@ export function useTrackSync({
       const finalRoutes = [...merged, ...localOnly];
       if (finalRoutes.length > 0) {
         routesRef.current = finalRoutes;
+        pendingHydratedRoutesRef.current = finalRoutes;
+        hydratedUserIdRef.current = userId;
         setRoutes(finalRoutes);
         setActiveRouteId((currentId) => (
           finalRoutes.some((track) => track.id === currentId) ? currentId : finalRoutes[0].id
@@ -533,8 +544,11 @@ export function useTrackSync({
           useOfflineRouting: false,
           createdAt: Date.now(),
         };
-        routesRef.current = [emptyPlaceholder];
-        setRoutes([emptyPlaceholder]);
+        const nextEmpty = [emptyPlaceholder];
+        routesRef.current = nextEmpty;
+        pendingHydratedRoutesRef.current = nextEmpty;
+        hydratedUserIdRef.current = userId;
+        setRoutes(nextEmpty);
         setActiveRouteId(emptyPlaceholder.id);
       }
 
@@ -567,7 +581,7 @@ export function useTrackSync({
 
       const hasPendingChanges = pendingUpserts.size > 0 || tombstones.size > 0 || localOnly.length > 0;
       if (hasPendingChanges) {
-        await flushSync();
+        await flushSync({ allowDuringHydration: true });
       } else {
         setSyncStatus('synced');
       }
@@ -575,6 +589,8 @@ export function useTrackSync({
       console.error('Failed to load tracks from Supabase:', error);
       setSyncError(error instanceof Error ? error.message : 'Unable to load cloud tracks');
       setSyncStatus('error');
+    } finally {
+      isHydratingRef.current = false;
     }
   }, [enabled, flushSync, setActiveRouteId, setRoutes, supabase, userId]);
 
@@ -582,6 +598,8 @@ export function useTrackSync({
   useEffect(() => {
     if (!enabled || !userId) {
       hydratedUserIdRef.current = null;
+      isHydratingRef.current = false;
+      pendingHydratedRoutesRef.current = null;
       lastSyncedMapRef.current = new Map();
       pendingUpsertIdsRef.current = new Set();
       pendingDeleteIdsRef.current = new Set();
@@ -601,71 +619,91 @@ export function useTrackSync({
 
     let cancelled = false;
     const hydrate = async () => {
+      isHydratingRef.current = true;
       setSyncStatus('loading');
-      const [offlineRows, tombstoneRows] = await Promise.all([
-        loadOfflineTracks(userId),
-        loadOfflineTombstones(userId),
-      ]);
-      if (cancelled) return;
+      try {
+        const [offlineRows, tombstoneRows] = await Promise.all([
+          loadOfflineTracks(userId),
+          loadOfflineTombstones(userId),
+        ]);
+        if (cancelled) return;
 
-      const tombstoneSet = new Set(tombstoneRows.map((row) => row.trackId));
-      const pendingUpsertSet = new Set<string>();
-      const syncedMap = new Map<string, string>();
-      const restoredRoutes: SyncableTrack[] = [];
-      const initialItemStates: Record<string, TrackItemSyncStatus> = {};
+        const tombstoneSet = new Set(tombstoneRows.map((row) => row.trackId));
+        const pendingUpsertSet = new Set<string>();
+        const syncedMap = new Map<string, string>();
+        const restoredRoutes: SyncableTrack[] = [];
+        const initialItemStates: Record<string, TrackItemSyncStatus> = {};
 
-      for (const row of offlineRows) {
-        if (tombstoneSet.has(row.id)) continue;
-        if (row.samples && row.samples.length > 0) {
-          saveTrackSamples(row.id, row.samples);
+        for (const row of offlineRows) {
+          if (tombstoneSet.has(row.id)) continue;
+          if (row.samples && row.samples.length > 0) {
+            saveTrackSamples(row.id, row.samples);
+          }
+          restoredRoutes.push(row.track);
+          if (row.syncState === 'pending_upsert') {
+            pendingUpsertSet.add(row.id);
+            initialItemStates[row.id] = 'pending';
+          } else {
+            syncedMap.set(row.id, getTrackSignature(row.track));
+            initialItemStates[row.id] = 'synced';
+          }
         }
-        restoredRoutes.push(row.track);
-        if (row.syncState === 'pending_upsert') {
-          pendingUpsertSet.add(row.id);
-          initialItemStates[row.id] = 'pending';
+
+        pendingDeleteIdsRef.current = tombstoneSet;
+        pendingUpsertIdsRef.current = pendingUpsertSet;
+        lastSyncedMapRef.current = syncedMap;
+        setTrackSyncStates(initialItemStates);
+
+        if (restoredRoutes.length > 0) {
+          const offlineById = new Set(restoredRoutes.map((track) => track.id));
+          const currentUnsaved = routesRef.current.filter(
+            (track) => isPersistableTrack(track) && !offlineById.has(track.id) && !tombstoneSet.has(track.id),
+          );
+          const initialMerged = [...restoredRoutes, ...currentUnsaved];
+          routesRef.current = initialMerged;
+          pendingHydratedRoutesRef.current = initialMerged;
+          hydratedUserIdRef.current = userId;
+          setRoutes(initialMerged);
+          setActiveRouteId((currentId) => (
+            initialMerged.some((track) => track.id === currentId) ? currentId : initialMerged[0].id
+          ));
         } else {
-          syncedMap.set(row.id, getTrackSignature(row.track));
-          initialItemStates[row.id] = 'synced';
+          hydratedUserIdRef.current = userId;
+        }
+
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          const hasPending = pendingUpsertSet.size > 0 || tombstoneSet.size > 0;
+          setSyncStatus(hasPending ? 'pending' : 'synced');
+          return;
+        }
+
+        await pullFromCloud(true);
+      } finally {
+        if (!cancelled) {
+          isHydratingRef.current = false;
         }
       }
-
-      pendingDeleteIdsRef.current = tombstoneSet;
-      pendingUpsertIdsRef.current = pendingUpsertSet;
-      lastSyncedMapRef.current = syncedMap;
-      hydratedUserIdRef.current = userId;
-      setTrackSyncStates(initialItemStates);
-
-      if (restoredRoutes.length > 0) {
-        const offlineById = new Set(restoredRoutes.map((track) => track.id));
-        const currentUnsaved = routesRef.current.filter(
-          (track) => isPersistableTrack(track) && !offlineById.has(track.id) && !tombstoneSet.has(track.id),
-        );
-        const initialMerged = [...restoredRoutes, ...currentUnsaved];
-        routesRef.current = initialMerged;
-        setRoutes(initialMerged);
-        setActiveRouteId((currentId) => (
-          initialMerged.some((track) => track.id === currentId) ? currentId : initialMerged[0].id
-        ));
-      }
-
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        const hasPending = pendingUpsertSet.size > 0 || tombstoneSet.size > 0;
-        setSyncStatus(hasPending ? 'pending' : 'synced');
-        return;
-      }
-
-      await pullFromCloud(true);
     };
 
     void hydrate();
     return () => {
       cancelled = true;
+      isHydratingRef.current = false;
     };
   }, [clearRetryTimer, enabled, pullFromCloud, setActiveRouteId, setRoutes, userId]);
 
-  // 路線變更且非計算中時，先寫入 IndexedDB 並啟動防抖同步
+  // 同步 routesRef 並在確認 React state 已 commit hydrated 結果後才啟動防抖同步，避免以舊的空 routes 誤刪雲端軌跡
   useEffect(() => {
-    if (!enabled || !userId || hydratedUserIdRef.current !== userId) return;
+    if (pendingHydratedRoutesRef.current !== null) {
+      if (routes === pendingHydratedRoutesRef.current) {
+        routesRef.current = routes;
+        pendingHydratedRoutesRef.current = null;
+      }
+      return;
+    }
+
+    routesRef.current = routes;
+    if (!enabled || !userId || hydratedUserIdRef.current !== userId || isHydratingRef.current) return;
     scheduleSync();
   }, [enabled, routes, scheduleSync, userId]);
 
