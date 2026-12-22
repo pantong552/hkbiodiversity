@@ -609,6 +609,85 @@ function ensureRouteDirectionImage(map: MapLibreMap) {
     { pixelRatio: 2 },
   );
 }
+
+/**
+ * 依路線顏色與編號動態產生「圓點／膠囊 + 數字」合為一體的 2x Retina sprite。
+ * 直接繪製在同一張圖片上可避免 MapLibre symbol layer 先畫全部 icon 再畫全部 text 所造成的數字穿透疊字問題。
+ */
+function getRouteWaypointBadgeImageId(color: string, label: string): string {
+  const safeColor = color.replace(/[^a-zA-Z0-9]/g, '');
+  return `route-wp-num-${safeColor}-${label}`;
+}
+
+function ensureRouteWaypointNumberImages(map: MapLibreMap, color: string, count: number) {
+  if (count <= 0) return;
+  const pixelRatio = 2;
+  const pad = 2;
+  const safeColor = color.replace(/[^a-zA-Z0-9]/g, '');
+
+  for (let i = 1; i <= count; i += 1) {
+    const label = String(i);
+    const id = `route-wp-num-${safeColor}-${label}`;
+    if (map.hasImage(id)) continue;
+
+    const widthCss = label.length >= 4 ? 30 : label.length === 3 ? 25 : 20;
+    const heightCss = 20;
+    const canvasW = (widthCss + pad * 2) * pixelRatio;
+    const canvasH = (heightCss + pad * 2) * pixelRatio;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvasW;
+    canvas.height = canvasH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) continue;
+
+    const strokeW = 1.5 * pixelRatio;
+    const x = pad * pixelRatio + strokeW / 2;
+    const y = pad * pixelRatio + strokeW / 2;
+    const w = widthCss * pixelRatio - strokeW;
+    const h = heightCss * pixelRatio - strokeW;
+    const r = h / 2;
+
+    // 柔和陰影
+    ctx.save();
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.45)';
+    ctx.shadowBlur = 2.5 * pixelRatio;
+    ctx.shadowOffsetY = 0.8 * pixelRatio;
+
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.restore();
+
+    // 白色外框 + 微細深色環邊（還原 border-[1.5px] border-white ring-1 ring-slate-900/20）
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.lineWidth = strokeW;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.roundRect(
+      x - strokeW * 0.5,
+      y - strokeW * 0.5,
+      w + strokeW,
+      h + strokeW,
+      (h + strokeW) / 2,
+    );
+    ctx.lineWidth = 0.75 * pixelRatio;
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.22)';
+    ctx.stroke();
+
+    // 清晰置中編號文字（與底圖同一層繪製，確保重疊時遮擋順序正確、絕不疊字）
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `700 ${9 * pixelRatio}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, canvasW / 2, canvasH / 2 + 0.5 * pixelRatio);
+
+    map.addImage(id, ctx.getImageData(0, 0, canvasW, canvasH), { pixelRatio });
+  }
+}
 const DEFAULT_BASEMAP_ID = 'openmaptiles-bright';
 const BASEMAP_PREVIEW_TILE_ZOOM = 13;
 const BASEMAP_PREVIEW_TILE_X = 6694;
@@ -954,11 +1033,15 @@ function getRouteErrorMessage(error: string, language: 'zh' | 'en') {
   return '路線計算失敗，請檢查途經點或稍後再試。';
 }
 
-function closestRoutePoint(point: RoutePoint, route: RouteCoordinate[]): RoutePoint {
-  if (route.length === 0) return point;
+function closestRouteSegment(
+  point: RoutePoint,
+  route: RouteCoordinate[],
+): { point: RoutePoint; segmentIndex: number } {
+  if (route.length === 0) return { point, segmentIndex: 0 };
   const latitudeScale = Math.cos((point[1] * Math.PI) / 180);
-  if (route.length === 1) return [route[0][0], route[0][1]];
+  if (route.length === 1) return { point: [route[0][0], route[0][1]], segmentIndex: 0 };
   let closest: RoutePoint = [route[0][0], route[0][1]];
+  let closestSegmentIndex = 0;
   let closestDistance = Number.POSITIVE_INFINITY;
   for (let index = 0; index < route.length - 1; index++) {
     const start = route[index];
@@ -980,10 +1063,15 @@ function closestRoutePoint(point: RoutePoint, route: RouteCoordinate[]): RoutePo
     const distance = dx * dx + dy * dy;
     if (distance < closestDistance) {
       closest = candidate;
+      closestSegmentIndex = index;
       closestDistance = distance;
     }
   }
-  return closest;
+  return { point: closest, segmentIndex: closestSegmentIndex };
+}
+
+function closestRoutePoint(point: RoutePoint, route: RouteCoordinate[]): RoutePoint {
+  return closestRouteSegment(point, route).point;
 }
 
 function haveSameRoutePoints(first: RoutePoint[], second: RoutePoint[]): boolean {
@@ -1010,13 +1098,46 @@ function closestRouteIndex(point: RoutePoint, route: ReadonlyArray<ReadonlyArray
   return closestIndex;
 }
 
-function getRouteInsertionIndex(point: RoutePoint, anchors: RoutePoint[], coordinates: RouteCoordinate[]) {
-  const routeIndex = closestRouteIndex(point, coordinates);
-  const anchorRouteIndices = anchors.map((anchor) => closestRouteIndex(anchor, coordinates));
+function getRouteInsertionIndex(
+  point: RoutePoint,
+  anchors: RoutePoint[],
+  coordinates: RouteCoordinate[],
+  knownSegmentIndex?: number,
+) {
+  if (coordinates.length === anchors.length && knownSegmentIndex !== undefined) {
+    return Math.min(anchors.length, Math.max(1, knownSegmentIndex + 1));
+  }
+  const routeSegmentIndex = knownSegmentIndex !== undefined
+    ? knownSegmentIndex
+    : closestRouteSegment(point, coordinates).segmentIndex;
+  // 若為原始 1:1 點列，直接依最近線段索引回傳，避免平行／折返路段誤吸到較近的頂點
+  if (coordinates.length === anchors.length) {
+    return Math.min(anchors.length, Math.max(1, routeSegmentIndex + 1));
+  }
+  // 尋路折線情況：依序（單調遞增）找每個 anchor 對應的座標索引
+  const anchorRouteIndices: number[] = [];
+  let searchFrom = 0;
+  for (let i = 0; i < anchors.length; i++) {
+    const anchor = anchors[i];
+    const latScale = Math.cos((anchor[1] * Math.PI) / 180);
+    let bestIdx = searchFrom;
+    let bestDist = Number.POSITIVE_INFINITY;
+    for (let j = searchFrom; j < coordinates.length; j++) {
+      const dx = (coordinates[j][0] - anchor[0]) * latScale;
+      const dy = coordinates[j][1] - anchor[1];
+      const dist = dx * dx + dy * dy;
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = j;
+      }
+    }
+    anchorRouteIndices.push(bestIdx);
+    searchFrom = bestIdx;
+  }
   for (let index = 0; index < anchorRouteIndices.length - 1; index++) {
-    const startIndex = Math.min(anchorRouteIndices[index], anchorRouteIndices[index + 1]);
-    const endIndex = Math.max(anchorRouteIndices[index], anchorRouteIndices[index + 1]);
-    if (routeIndex >= startIndex && routeIndex <= endIndex) return index + 1;
+    const startIndex = anchorRouteIndices[index];
+    const endIndex = anchorRouteIndices[index + 1];
+    if (routeSegmentIndex >= startIndex && routeSegmentIndex < endIndex) return index + 1;
   }
   return anchors.length;
 }
@@ -4211,6 +4332,8 @@ export default function MapPageClient() {
   const [routeProfileHover, setRouteProfileHover] = useState<{ coordinate: RoutePoint; distance: number; elevation: number } | null>(null);
   const [waypointMenu, setWaypointMenu] = useState<WaypointMenuState | null>(null);
   const [selectedRouteWaypointIndex, setSelectedRouteWaypointIndex] = useState<number | null>(null);
+  const [hoveredRouteWaypointIndex, setHoveredRouteWaypointIndex] = useState<number | null>(null);
+  const [isWaypointDetailZoom, setIsWaypointDetailZoom] = useState(false);
   const recordedTrackIdsRef = useRef<Set<string>>(new Set());
   const waypointMenuRef = useRef<HTMLDivElement>(null);
 
@@ -4741,6 +4864,7 @@ export default function MapPageClient() {
   const routeRequestId = useRef(0);
   const snappedRouteAnchorsRef = useRef<{ routeId: string; anchors: RoutePoint[] } | null>(null);
   const ignoreNextRouteMapClickRef = useRef(false);
+  const isDraggingRouteWaypointRef = useRef(false);
   const ignoreNextRouteMapClickTimerRef = useRef<number | null>(null);
   const suppressWaypointContextMenuRef = useRef<{ index: number; createdAt: number } | null>(null);
   const routeMarkersRef = useRef<MapLibreMarker[]>([]);
@@ -5813,38 +5937,287 @@ export default function MapPageClient() {
     setSelectedRouteWaypointIndex(null);
   }, [activeRouteId]);
 
+  const shouldShowRouteWaypoints = areTracksVisible
+    && (isRouting || !isActiveRouteRecordedOrGpx)
+    && routeAnchors.length > 0;
+
+  const routeWaypointsGeoJson = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(() => {
+    if (!shouldShowRouteWaypoints) {
+      return { type: 'FeatureCollection', features: [] };
+    }
+    const useSnapped = haveSameRoutePoints(routeAnchors, routedAnchors) && routeCoordinates.length > 1;
+    const lastIndex = routeAnchors.length - 1;
+    return {
+      type: 'FeatureCollection',
+      features: routeAnchors.map((anchor, index) => {
+        const position = useSnapped
+          ? closestRoutePoint(anchor, routeCoordinates)
+          : anchor;
+        const label = String(index + 1);
+        // 起點與終點優先顯示，其餘依索引排序
+        const sortKey = index === 0 ? 0 : index === lastIndex ? 1 : index + 2;
+        return {
+          type: 'Feature',
+          id: index,
+          properties: {
+            index,
+            label,
+            badgeImageId: getRouteWaypointBadgeImageId(activeRouteColor, label),
+            sortKey,
+          },
+          geometry: {
+            type: 'Point',
+            coordinates: position,
+          },
+        };
+      }),
+    };
+  }, [activeRouteColor, routeAnchors, routeCoordinates, routedAnchors, shouldShowRouteWaypoints]);
+
+  // 確保目前路線顏色的途經點「圓點 + 數字」sprite 已註冊至 MapLibre（包含切換底圖後重建）
   useEffect(() => {
     const map = mapRef.current?.getMap();
-    if (!mapReady || !map) return;
-    routeMarkersRef.current.forEach((marker) => marker.remove());
-    if (!areTracksVisible || (!isRouting && isActiveRouteRecordedOrGpx)) {
-      routeMarkersRef.current = [];
-      return;
+    if (!mapReady || !map || !shouldShowRouteWaypoints) return;
+    ensureRouteWaypointNumberImages(map, activeRouteColor, routeAnchors.length);
+  }, [activeRouteColor, currentStyleId, mapReady, routeAnchors.length, shouldShowRouteWaypoints]);
+
+  // 僅於跨過縮放門檻時更新狀態：zoom < 18 自動避讓，zoom >= 19 強制顯示所有途經點（18~19 保留遲滯避免閃爍）
+  useEffect(() => {
+    const map = mapRef.current?.getMap();
+    if (!mapReady || !map || !shouldShowRouteWaypoints) return;
+    const syncDetailZoom = () => {
+      const z = map.getZoom();
+      setIsWaypointDetailZoom((prev) => {
+        if (z >= 19) return true;
+        if (z < 18) return false;
+        return prev;
+      });
+    };
+    syncDetailZoom();
+    map.on('zoomend', syncDetailZoom);
+    return () => {
+      map.off('zoomend', syncDetailZoom);
+    };
+  }, [mapReady, shouldShowRouteWaypoints]);
+
+  // 確保所有路線方向箭頭圖層永遠位於途經點編號 icon 下方，避免箭頭遮住數字
+  useEffect(() => {
+    const map = mapRef.current?.getMap();
+    if (!mapReady || !map || !shouldShowRouteWaypoints) return;
+    if (!map.getLayer('route-waypoints-symbol')) return;
+    for (const route of routes) {
+      const arrowLayerId = `planned-route-arrows-${route.id}`;
+      if (map.getLayer(arrowLayerId)) {
+        try {
+          map.moveLayer(arrowLayerId, 'route-waypoints-symbol');
+        } catch {
+          // ignore if style is reloading
+        }
+      }
     }
-    routeMarkersRef.current = Array.from({ length: routeAnchors.length }, (_, index) => {
-      const element = document.createElement('div');
-      element.className = `flex h-[22px] w-[22px] select-none items-center justify-center rounded-full border-[2.5px] border-white text-[10px] font-bold leading-none text-white shadow-[0_1px_5px_rgba(15,23,42,0.55)] ring-1 ring-slate-900/25 ${
-        isRouting ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
-      }`;
-      element.style.backgroundColor = activeRouteColor;
-      element.textContent = String(index + 1);
-      element.dataset.routeWaypointMarker = 'true';
-      element.setAttribute('aria-label', `${language === 'zh' ? '途經點' : 'Waypoint'} ${index + 1}`);
-      let waypointLongPressTimer: number | null = null;
-      let waypointTouchStart: { x: number; y: number } | null = null;
-      const clearWaypointLongPress = () => {
-        if (waypointLongPressTimer !== null) window.clearTimeout(waypointLongPressTimer);
-        waypointLongPressTimer = null;
-        waypointTouchStart = null;
-      };
-      element.addEventListener('touchstart', (event) => {
-        if (!isRouting || !isMobileViewport || event.touches.length !== 1) return;
-        clearWaypointLongPress();
-        const touch = event.touches[0];
-        waypointTouchStart = { x: touch.clientX, y: touch.clientY };
-        waypointLongPressTimer = window.setTimeout(() => {
-          waypointLongPressTimer = null;
-          if (!waypointTouchStart) return;
+  }, [currentStyleId, mapReady, routeDirectionImageStyleId, routes, shouldShowRouteWaypoints]);
+
+  const allowAllWaypointsOverlap = routeAnchors.length <= 30 || isWaypointDetailZoom;
+
+  // 方案 1（進階）：全程零 DOM Marker。
+  // 直接透過 MapLibre pointer 事件支援「一按即拖」，拖曳期間直接呼叫 GeoJSON source.setData
+  // 即時更新途經點與相連的 track line（繞過 React re-render 維持 60fps），放開後才寫回 React state。
+  useEffect(() => {
+    const map = mapRef.current?.getMap();
+    const canvasContainer = map?.getCanvasContainer();
+    if (!mapReady || !map || !canvasContainer) return;
+    routeMarkersRef.current.forEach((marker) => marker.remove());
+    routeMarkersRef.current = [];
+    if (!shouldShowRouteWaypoints || !isRouting) return;
+
+    let draggingIndex: number | null = null;
+    let dragStartClient: { x: number; y: number } | null = null;
+    let hasMoved = false;
+    let latestLngLat: [number, number] | null = null;
+    let longPressTimer: number | null = null;
+    let touchStartClient: { x: number; y: number } | null = null;
+    let draftAnchors: RoutePoint[] | null = null;
+    let draftWaypointFeatures: GeoJSON.Feature<GeoJSON.Point>[] | null = null;
+
+    const clearLongPress = () => {
+      if (longPressTimer !== null) window.clearTimeout(longPressTimer);
+      longPressTimer = null;
+      touchStartClient = null;
+    };
+
+    const getHitWaypointIndex = (clientX: number, clientY: number): number | null => {
+      if (!map.getLayer('route-waypoints-symbol')) return null;
+      const bounds = canvasContainer.getBoundingClientRect();
+      const mapPoint: [number, number] = [
+        clientX - bounds.left,
+        clientY - bounds.top,
+      ];
+      const hit = map.queryRenderedFeatures(mapPoint, { layers: ['route-waypoints-symbol'] })[0];
+      if (!hit) return null;
+      const rawIndex = hit.properties?.index;
+      const idx = typeof rawIndex === 'number' ? rawIndex : Number(rawIndex);
+      return Number.isInteger(idx) && idx >= 0 && idx < routeAnchors.length ? idx : null;
+    };
+
+    const applyLivePreview = (index: number, lngLat: [number, number]) => {
+      if (!draftAnchors) {
+        draftAnchors = routeAnchors.map((pt) => [pt[0], pt[1]] as RoutePoint);
+      }
+      draftAnchors[index] = lngLat;
+
+      if (!draftWaypointFeatures) {
+        draftWaypointFeatures = routeWaypointsGeoJson.features.map((f) => ({
+          ...f,
+          geometry: { type: 'Point', coordinates: [...f.geometry.coordinates] },
+        }));
+      }
+      const targetFeature = draftWaypointFeatures[index];
+      if (targetFeature) {
+        targetFeature.geometry = { type: 'Point', coordinates: lngLat };
+      }
+
+      const wpSource = map.getSource('route-waypoints') as GeoJSONSource | undefined;
+      if (wpSource && typeof wpSource.setData === 'function') {
+        wpSource.setData({
+          type: 'FeatureCollection',
+          features: draftWaypointFeatures,
+        });
+      }
+
+      // 即時更新連接的 track line（繞過 React re-render 直接更新 WebGL line source）
+      if (draftAnchors.length >= 2) {
+        const routeSource = map.getSource(`planned-route-${activeRoute.id}`) as GeoJSONSource | undefined;
+        if (routeSource && typeof routeSource.setData === 'function') {
+          routeSource.setData({
+            type: 'Feature',
+            properties: { routeId: activeRoute.id },
+            geometry: {
+              type: 'LineString',
+              coordinates: draftAnchors.map(([lng, lat]) => [lng, lat]),
+            },
+          });
+        }
+      }
+
+      if (targetFeature) {
+        const activeSource = map.getSource('route-waypoints-active') as GeoJSONSource | undefined;
+        if (activeSource && typeof activeSource.setData === 'function') {
+          activeSource.setData({
+            type: 'FeatureCollection',
+            features: [targetFeature],
+          });
+        }
+      }
+    };
+
+    const startDrag = (index: number, clientX: number, clientY: number) => {
+      draggingIndex = index;
+      isDraggingRouteWaypointRef.current = true;
+      dragStartClient = { x: clientX, y: clientY };
+      hasMoved = false;
+      latestLngLat = null;
+      draftAnchors = null;
+      draftWaypointFeatures = null;
+      setWaypointMenu(null);
+      setRouteInsertPreview(null);
+      setSelectedRouteWaypointIndex(index);
+      setHoveredRouteWaypointIndex(index);
+      const initialActiveFeature = routeWaypointsGeoJson.features[index];
+      if (initialActiveFeature) {
+        const activeSource = map.getSource('route-waypoints-active') as GeoJSONSource | undefined;
+        if (activeSource && typeof activeSource.setData === 'function') {
+          activeSource.setData({
+            type: 'FeatureCollection',
+            features: [initialActiveFeature],
+          });
+        }
+      }
+      map.dragPan.disable();
+      map.getCanvas().style.setProperty('cursor', 'grab');
+    };
+
+    const moveDrag = (clientX: number, clientY: number) => {
+      if (draggingIndex === null || !dragStartClient) return;
+      if (!hasMoved && Math.hypot(clientX - dragStartClient.x, clientY - dragStartClient.y) > 3) {
+        hasMoved = true;
+        clearLongPress();
+      }
+      if (!hasMoved) return;
+      const bounds = canvasContainer.getBoundingClientRect();
+      const { lng, lat } = map.unproject([clientX - bounds.left, clientY - bounds.top]);
+      latestLngLat = [lng, lat];
+      applyLivePreview(draggingIndex, latestLngLat);
+    };
+
+    const finishDrag = () => {
+      clearLongPress();
+      isDraggingRouteWaypointRef.current = false;
+      if (draggingIndex === null) return;
+      const finalIndex = draggingIndex;
+      const finalLngLat = latestLngLat;
+      const didMove = hasMoved;
+      draggingIndex = null;
+      dragStartClient = null;
+      hasMoved = false;
+      latestLngLat = null;
+      draftAnchors = null;
+      draftWaypointFeatures = null;
+      map.dragPan.enable();
+      map.getCanvas().style.removeProperty('cursor');
+
+      if (didMove && finalLngLat) {
+        // 抑制拖曳結束瞬間觸發的地圖 click，避免誤新增額外途經點
+        ignoreNextRouteMapClickRef.current = true;
+        if (ignoreNextRouteMapClickTimerRef.current !== null) {
+          window.clearTimeout(ignoreNextRouteMapClickTimerRef.current);
+        }
+        ignoreNextRouteMapClickTimerRef.current = window.setTimeout(() => {
+          ignoreNextRouteMapClickRef.current = false;
+          ignoreNextRouteMapClickTimerRef.current = null;
+        }, 250);
+        setRouteAnchors((points) => points.map((point, pointIndex) => (
+          pointIndex === finalIndex ? finalLngLat : point
+        )));
+      }
+    };
+
+    const onMouseDown = (event: MouseEvent) => {
+      if (event.button !== 0) return;
+      const hitIndex = getHitWaypointIndex(event.clientX, event.clientY);
+      if (hitIndex === null) return;
+      event.preventDefault();
+      event.stopPropagation();
+      startDrag(hitIndex, event.clientX, event.clientY);
+    };
+
+    const onMouseMove = (event: MouseEvent) => {
+      if (draggingIndex === null) return;
+      event.preventDefault();
+      moveDrag(event.clientX, event.clientY);
+    };
+
+    const onMouseUp = () => {
+      finishDrag();
+    };
+
+    const onTouchStart = (event: TouchEvent) => {
+      if (event.touches.length !== 1) {
+        finishDrag();
+        return;
+      }
+      const touch = event.touches[0];
+      const hitIndex = getHitWaypointIndex(touch.clientX, touch.clientY);
+      if (hitIndex === null) return;
+      clearLongPress();
+      touchStartClient = { x: touch.clientX, y: touch.clientY };
+      startDrag(hitIndex, touch.clientX, touch.clientY);
+
+      if (isMobileViewport) {
+        longPressTimer = window.setTimeout(() => {
+          longPressTimer = null;
+          if (!touchStartClient || hasMoved) return;
+          const menuPos = touchStartClient;
+          finishDrag();
           ignoreNextRouteMapClickRef.current = true;
           if (ignoreNextRouteMapClickTimerRef.current !== null) {
             window.clearTimeout(ignoreNextRouteMapClickTimerRef.current);
@@ -5853,120 +6226,91 @@ export default function MapPageClient() {
             ignoreNextRouteMapClickRef.current = false;
             ignoreNextRouteMapClickTimerRef.current = null;
           }, 1200);
-          setSelectedRouteWaypointIndex(index);
           setWaypointMenu({
             type: 'waypoint',
-            index,
-            x: waypointTouchStart.x,
-            y: waypointTouchStart.y,
+            index: hitIndex,
+            x: menuPos.x,
+            y: menuPos.y,
           });
         }, 550);
-      });
-      element.addEventListener('touchmove', (event) => {
-        if (!waypointTouchStart || event.touches.length !== 1) {
-          clearWaypointLongPress();
-          return;
-        }
-        const touch = event.touches[0];
-        if (Math.hypot(touch.clientX - waypointTouchStart.x, touch.clientY - waypointTouchStart.y) > 12) {
-          clearWaypointLongPress();
-        }
-      });
-      element.addEventListener('touchend', clearWaypointLongPress);
-      element.addEventListener('touchcancel', clearWaypointLongPress);
-      element.addEventListener('contextmenu', (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!isRouting) return;
-        const suppressedMenu = suppressWaypointContextMenuRef.current;
-        if (
-          suppressedMenu?.index === index
-          && Date.now() - suppressedMenu.createdAt < 1500
-        ) {
-          suppressWaypointContextMenuRef.current = null;
-          return;
-        }
-        setSelectedRouteWaypointIndex(index);
-        setWaypointMenu({ type: 'waypoint', index, x: event.clientX, y: event.clientY });
-      });
-      element.addEventListener('click', (event) => {
-        event.stopPropagation();
-        if (isRouting) setSelectedRouteWaypointIndex(index);
-      });
-      element.addEventListener('mousedown', (event) => {
-        if (event.button === 2) event.stopPropagation();
-      });
-      const initialAnchor = routeAnchors[index] ?? [0, 0];
-      const marker = new MapLibreMarkerConstructor({
-        element,
-        draggable: isRouting,
-        anchor: 'center',
-        subpixelPositioning: true,
-      })
-        .setOpacity(1, 1)
-        .setLngLat(initialAnchor)
-        .addTo(map);
-      let lastRouteUpdate = 0;
-      let pendingRouteUpdate: number | null = null;
-      const updateAnchor = () => {
-        const { lng, lat } = marker.getLngLat();
-        setRouteAnchors((points) => points.map((point, pointIndex) => (
-          pointIndex === index ? [lng, lat] : point
-        )));
-      };
-      marker.on('dragstart', () => {
-        setWaypointMenu(null);
-        if (isRouting) setSelectedRouteWaypointIndex(index);
-      });
-      marker.on('drag', () => {
-        if (!isRouting || !activeRoute.useOfflineRouting) return;
-        const now = Date.now();
-        if (now - lastRouteUpdate >= 200) {
-          lastRouteUpdate = now;
-          updateAnchor();
-        } else if (pendingRouteUpdate === null) {
-          pendingRouteUpdate = window.setTimeout(() => {
-            pendingRouteUpdate = null;
-            lastRouteUpdate = Date.now();
-            updateAnchor();
-          }, 200 - (now - lastRouteUpdate));
-        }
-      });
-      marker.on('dragend', () => {
-        if (!isRouting) return;
-        if (pendingRouteUpdate !== null) window.clearTimeout(pendingRouteUpdate);
-        pendingRouteUpdate = null;
-        setSelectedRouteWaypointIndex(index);
-        updateAnchor();
-      });
-      return marker;
-    });
-    return () => {
-      routeMarkersRef.current.forEach((marker) => marker.remove());
-      routeMarkersRef.current = [];
+      }
     };
-  }, [activeRoute.id, activeRoute.useOfflineRouting, activeRouteColor, areTracksVisible, isActiveRouteRecordedOrGpx, isMobileViewport, isRouting, language, mapReady, routeAnchors.length, setRouteAnchors]);
 
+    const onTouchMove = (event: TouchEvent) => {
+      if (draggingIndex === null || event.touches.length !== 1) {
+        finishDrag();
+        return;
+      }
+      const touch = event.touches[0];
+      if (touchStartClient && Math.hypot(touch.clientX - touchStartClient.x, touch.clientY - touchStartClient.y) > 8) {
+        clearLongPress();
+      }
+      event.preventDefault();
+      moveDrag(touch.clientX, touch.clientY);
+    };
+
+    const onTouchEnd = () => {
+      finishDrag();
+    };
+
+    canvasContainer.addEventListener('mousedown', onMouseDown, { capture: true });
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+    window.addEventListener('blur', onMouseUp);
+    canvasContainer.addEventListener('touchstart', onTouchStart, { capture: true, passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('touchend', onTouchEnd);
+    window.addEventListener('touchcancel', onTouchEnd);
+
+    return () => {
+      finishDrag();
+      canvasContainer.removeEventListener('mousedown', onMouseDown, { capture: true });
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+      window.removeEventListener('blur', onMouseUp);
+      canvasContainer.removeEventListener('touchstart', onTouchStart, { capture: true });
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, [activeRoute.id, isMobileViewport, isRouting, mapReady, routeAnchors, routeWaypointsGeoJson, setRouteAnchors, shouldShowRouteWaypoints]);
+
+  // 桌面版右鍵點擊 WebGL 途經點圓點時直接選取並開啟選項選單
   useEffect(() => {
-    if (!mapReady) return;
-    routeMarkersRef.current.forEach((marker, index) => {
-      const anchor = routeAnchors[index];
-      if (!anchor) return;
-      const markerPosition = haveSameRoutePoints(routeAnchors, routedAnchors) && routeCoordinates.length > 1
-        ? closestRoutePoint(anchor, routeCoordinates)
-        : anchor;
-      marker.setLngLat(markerPosition);
-      const element = marker.getElement();
-      const expectedLabel = String(index + 1);
-      if (element.textContent !== expectedLabel) {
-        element.textContent = expectedLabel;
+    const map = mapRef.current?.getMap();
+    const canvasContainer = map?.getCanvasContainer();
+    if (!mapReady || !map || !canvasContainer || !shouldShowRouteWaypoints || !isRouting) return;
+
+    const onContextMenu = (event: MouseEvent) => {
+      const bounds = canvasContainer.getBoundingClientRect();
+      const mapPoint: [number, number] = [
+        event.clientX - bounds.left,
+        event.clientY - bounds.top,
+      ];
+      if (!map.getLayer('route-waypoints-symbol')) return;
+      const hit = map.queryRenderedFeatures(mapPoint, { layers: ['route-waypoints-symbol'] })[0];
+      const rawIndex = hit?.properties?.index;
+      const index = typeof rawIndex === 'number' ? rawIndex : Number(rawIndex);
+      if (!Number.isInteger(index) || index < 0 || index >= routeAnchors.length) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const suppressedMenu = suppressWaypointContextMenuRef.current;
+      if (
+        suppressedMenu?.index === index
+        && Date.now() - suppressedMenu.createdAt < 1500
+      ) {
+        suppressWaypointContextMenuRef.current = null;
+        return;
       }
-      const expectedAriaLabel = `${language === 'zh' ? '途經點' : 'Waypoint'} ${index + 1}`;
-      if (element.getAttribute('aria-label') !== expectedAriaLabel) {
-        element.setAttribute('aria-label', expectedAriaLabel);
-      }
-    });
-  }, [activeRoute.id, activeRouteColor, isMobileViewport, isRouting, language, mapReady, routeAnchors, routeCoordinates, routedAnchors]);
+      setSelectedRouteWaypointIndex(index);
+      setWaypointMenu({ type: 'waypoint', index, x: event.clientX, y: event.clientY });
+    };
+
+    canvasContainer.addEventListener('contextmenu', onContextMenu);
+    return () => {
+      canvasContainer.removeEventListener('contextmenu', onContextMenu);
+    };
+  }, [isRouting, mapReady, routeAnchors.length, shouldShowRouteWaypoints]);
 
   useEffect(() => {
     const map = mapRef.current?.getMap();
@@ -6010,8 +6354,8 @@ export default function MapPageClient() {
         if (!map.queryRenderedFeatures(mapPoint, { layers: [routeLayerId] }).length) return;
 
         const { lng, lat } = map.unproject(mapPoint);
-        const point = closestRoutePoint([lng, lat], routeCoordinates);
-        const insertionIndex = getRouteInsertionIndex(point, routeAnchors, routeCoordinates);
+        const { point, segmentIndex } = closestRouteSegment([lng, lat], routeCoordinates);
+        const insertionIndex = getRouteInsertionIndex(point, routeAnchors, routeCoordinates, segmentIndex);
         suppressWaypointContextMenuRef.current = { index: insertionIndex, createdAt: Date.now() };
         ignoreNextRouteMapClickRef.current = true;
         if (ignoreNextRouteMapClickTimerRef.current !== null) {
@@ -6536,6 +6880,9 @@ export default function MapPageClient() {
     };
     const onStyleLoad = () => {
       ensureRouteDirectionImage(map);
+      if (shouldShowRouteWaypoints) {
+        ensureRouteWaypointNumberImages(map, activeRouteColor, routeAnchors.length);
+      }
       setRouteDirectionImageStyleId(currentStyleId);
       syncHillshadeBeforeId();
     };
@@ -6892,12 +7239,13 @@ export default function MapPageClient() {
             currentStyleId === 'landsd-vector'
             || currentStyleId === 'openmaptiles-bright'
             || currentStyleId === 'arcgis-vector'
-              ? 18.9
+              ? 20
               : 18
           }
           minZoom={3}
           reuseMaps
           interactiveLayerIds={[
+            ...(shouldShowRouteWaypoints ? ['route-waypoints-symbol'] : []),
             ...(areTracksVisible
               ? routes
                 .filter((route) => route.coordinates.length > 1)
@@ -7031,6 +7379,19 @@ export default function MapPageClient() {
               clearSelectedPolygon();
             }
             if (isRouting) {
+              if (isDraggingRouteWaypointRef.current) return;
+              const clickedWaypointFeature = event.features?.find(
+                (feature) => feature.layer.id === 'route-waypoints-symbol',
+              );
+              if (clickedWaypointFeature) {
+                const rawIndex = clickedWaypointFeature.properties?.index;
+                const waypointIndex = typeof rawIndex === 'number' ? rawIndex : Number(rawIndex);
+                if (Number.isInteger(waypointIndex) && waypointIndex >= 0 && waypointIndex < routeAnchors.length) {
+                  setSelectedRouteWaypointIndex(waypointIndex);
+                  setRouteInsertPreview(null);
+                  return;
+                }
+              }
               const clickedRoute = event.features?.some((feature) => feature.layer.id === `planned-route-line-${activeRouteId}`);
               if (clickedRoute && routeInsertPreview) {
                 setRouteAnchors((points) => [
@@ -7231,19 +7592,37 @@ export default function MapPageClient() {
               }
             }
 
+            if (isDraggingRouteWaypointRef.current) {
+              setRouteInsertPreview(null);
+              mapRef.current?.getMap().getCanvas().style.setProperty('cursor', 'grab');
+              return;
+            }
+            const hoveredWaypointFeature = event.features?.find((feature) => feature.layer.id === 'route-waypoints-symbol');
+            if (hoveredWaypointFeature) {
+              const rawIndex = hoveredWaypointFeature.properties?.index;
+              const wpIndex = typeof rawIndex === 'number' ? rawIndex : Number(rawIndex);
+              const nextHovered = Number.isInteger(wpIndex) && wpIndex >= 0 ? wpIndex : null;
+              setHoveredRouteWaypointIndex((prev) => (prev === nextHovered ? prev : nextHovered));
+              mapRef.current?.getMap().getCanvas().style.setProperty('cursor', 'pointer');
+              setRouteInsertPreview(null);
+              return;
+            }
+            setHoveredRouteWaypointIndex((prev) => (prev === null ? prev : null));
             const overRoute = event.features?.some((feature) => feature.layer.id === `planned-route-line-${activeRouteId}`);
             if (!isRouting || !overRoute || routeAnchors.length < 2 || routeCoordinates.length < 2) {
               setRouteInsertPreview(null);
               return;
             }
-            const point: RoutePoint = closestRoutePoint([event.lngLat.lng, event.lngLat.lat], routeCoordinates);
+            const { point, segmentIndex } = closestRouteSegment([event.lngLat.lng, event.lngLat.lat], routeCoordinates);
             setRouteInsertPreview({
               point,
-              index: getRouteInsertionIndex(point, routeAnchors, routeCoordinates),
+              index: getRouteInsertionIndex(point, routeAnchors, routeCoordinates, segmentIndex),
             });
           }}
           onMouseLeave={() => {
+            if (isDraggingRouteWaypointRef.current) return;
             setRouteInsertPreview(null);
+            setHoveredRouteWaypointIndex(null);
             setHoveredSpeciesGrid(null);
             mapRef.current?.getMap().getCanvas().style.removeProperty('cursor');
           }}
@@ -7597,6 +7976,50 @@ export default function MapPageClient() {
                   'line-opacity': 0.98,
                 }}
                 layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+              />
+            </Source>
+          )}
+          {shouldShowRouteWaypoints && (
+            <Source id="route-waypoints" type="geojson" data={routeWaypointsGeoJson}>
+              <Layer
+                id="route-waypoints-symbol"
+                type="symbol"
+                layout={{
+                  'icon-image': ['get', 'badgeImageId'],
+                  'icon-anchor': 'center',
+                  'icon-size': 1,
+                  'icon-allow-overlap': allowAllWaypointsOverlap,
+                  'icon-ignore-placement': allowAllWaypointsOverlap,
+                  'icon-padding': 0,
+                  'symbol-sort-key': ['get', 'sortKey'],
+                  'symbol-placement': 'point',
+                }}
+              />
+            </Source>
+          )}
+          {shouldShowRouteWaypoints && (
+            <Source
+              id="route-waypoints-active"
+              type="geojson"
+              data={{
+                type: 'FeatureCollection',
+                features: hoveredRouteWaypointIndex !== null
+                  && routeWaypointsGeoJson.features[hoveredRouteWaypointIndex]
+                  ? [routeWaypointsGeoJson.features[hoveredRouteWaypointIndex]]
+                  : [],
+              }}
+            >
+              <Layer
+                id="route-waypoints-hover-symbol"
+                type="symbol"
+                layout={{
+                  'icon-image': ['get', 'badgeImageId'],
+                  'icon-anchor': 'center',
+                  'icon-size': 1.24,
+                  'icon-allow-overlap': true,
+                  'icon-ignore-placement': true,
+                  'symbol-placement': 'point',
+                }}
               />
             </Source>
           )}

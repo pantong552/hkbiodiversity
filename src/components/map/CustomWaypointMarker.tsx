@@ -129,7 +129,7 @@ export default function CustomWaypointMarker({
           {isSelected && (
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute -bottom-1.5 h-5 w-5 animate-ping rounded-full opacity-45"
+              className="pointer-events-none absolute -bottom-1 h-4 w-4 animate-ping rounded-full opacity-45"
               style={{ backgroundColor: waypoint.color }}
             />
           )}
@@ -137,15 +137,15 @@ export default function CustomWaypointMarker({
           {/* 地面投影 */}
           <span
             aria-hidden="true"
-            className={`pointer-events-none absolute -bottom-1 h-2 rounded-full bg-slate-900/25 blur-[2px] transition-all duration-150 ${
-              isDragging ? 'w-3.5 opacity-40' : 'w-5 opacity-70 group-hover:w-6'
+            className={`pointer-events-none absolute -bottom-0.5 h-1.5 rounded-full bg-slate-900/25 blur-[2px] transition-all duration-150 ${
+              isDragging ? 'w-2.5 opacity-40' : 'w-4 opacity-70 group-hover:w-5'
             }`}
           />
 
           {/* 現代化幾何水滴 Pin SVG */}
           <svg
-            width="36"
-            height="44"
+            width="26"
+            height="32"
             viewBox="0 0 36 44"
             fill="none"
             xmlns="http://www.w3.org/2000/svg"
