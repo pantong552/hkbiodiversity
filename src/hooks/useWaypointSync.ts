@@ -125,6 +125,25 @@ function writeWaypointSyncMeta(metaKey: string, meta: WaypointSyncMeta): void {
   }
 }
 
+async function ensureActiveCloudSession(
+  supabase: ReturnType<typeof createClient>,
+  expectedUserId: string,
+): Promise<boolean> {
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    const isNearExpiry = Boolean(
+      session?.expires_at && session.expires_at * 1000 < Date.now() + 30_000,
+    );
+    if (session && session.user.id === expectedUserId && !isNearExpiry) {
+      return true;
+    }
+    const { data: refreshed } = await supabase.auth.refreshSession();
+    return Boolean(refreshed.session && refreshed.session.user.id === expectedUserId);
+  } catch {
+    return false;
+  }
+}
+
 export function useWaypointSync({
   userId,
   enabled,
@@ -280,6 +299,13 @@ export function useWaypointSync({
     setSyncError(null);
 
     try {
+      const hasValidSession = await ensureActiveCloudSession(supabase, userId);
+      if (!hasValidSession) {
+        setSyncError('登入憑證已失效，請重新登入以同步雲端標記點');
+        setSyncStatus('error');
+        return;
+      }
+
       if (toUpsert.length > 0) {
         const rows = toUpsert.map((wp) => waypointToRow(wp, userId));
         const { error: upsertError } = await supabase
@@ -367,6 +393,14 @@ export function useWaypointSync({
     setSyncError(null);
 
     try {
+      // 確認持有有效 Supabase Session 才拉取，避免 RLS 靜默回傳空陣列清空本機畫面
+      const hasValidSession = await ensureActiveCloudSession(supabase, userId);
+      if (!hasValidSession) {
+        setSyncError('登入憑證已失效，請重新登入以同步雲端標記點');
+        setSyncStatus('error');
+        return;
+      }
+
       const { data, error } = await supabase
         .from('user_waypoints')
         .select('id, user_id, name, note, longitude, latitude, color, created_at, updated_at')

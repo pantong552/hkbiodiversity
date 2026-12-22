@@ -161,6 +161,25 @@ function isPersistableTrack(track: SyncableTrack): boolean {
   return !track.busy && !track.enabled && track.coordinates.length > 1;
 }
 
+async function ensureActiveCloudSession(
+  supabase: ReturnType<typeof createClient>,
+  expectedUserId: string,
+): Promise<boolean> {
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    const isNearExpiry = Boolean(
+      session?.expires_at && session.expires_at * 1000 < Date.now() + 30_000,
+    );
+    if (session && session.user.id === expectedUserId && !isNearExpiry) {
+      return true;
+    }
+    const { data: refreshed } = await supabase.auth.refreshSession();
+    return Boolean(refreshed.session && refreshed.session.user.id === expectedUserId);
+  } catch {
+    return false;
+  }
+}
+
 export function useTrackSync({
   userId,
   enabled,
@@ -319,6 +338,13 @@ export function useTrackSync({
     }
 
     try {
+      const hasValidSession = await ensureActiveCloudSession(supabase, userId);
+      if (!hasValidSession) {
+        setSyncError('登入憑證已失效，請重新登入以同步雲端軌跡');
+        setSyncStatus('error');
+        return;
+      }
+
       if (toUpsert.length > 0) {
         const rows = toUpsert.map((track) => trackToRow(track, userId));
         const { error: upsertError } = await supabase
@@ -448,6 +474,14 @@ export function useTrackSync({
     setSyncError(null);
 
     try {
+      // 確認持有有效 Supabase Session 才拉取，避免 RLS 靜默回傳空陣列清空本機畫面
+      const hasValidSession = await ensureActiveCloudSession(supabase, userId);
+      if (!hasValidSession) {
+        setSyncError('登入憑證已失效，請重新登入以同步雲端軌跡');
+        setSyncStatus('error');
+        return;
+      }
+
       const { data, error } = await supabase
         .from('user_tracks')
         .select('id, user_id, name, color, profile, allow_private_roads, polyline, elevations, timestamps, anchors_polyline, distance_m, elevation_gain_m, point_count, created_at, updated_at')

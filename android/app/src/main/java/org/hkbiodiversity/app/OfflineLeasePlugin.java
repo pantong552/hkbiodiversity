@@ -3,6 +3,7 @@ package org.hkbiodiversity.app;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.SystemClock;
+import android.webkit.CookieManager;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -44,6 +45,9 @@ public class OfflineLeasePlugin extends Plugin {
             .putLong(KEY_ISSUED_ELAPSED_MS, elapsedMs)
             .putLong(KEY_MAX_SEEN_WALL_MS, nextMaxWall)
             .apply();
+
+        // 登入核發離線憑證當下同步 flush WebView Cookie，確保 Supabase Session 立即落盤
+        CookieManager.getInstance().flush();
 
         JSObject result = new JSObject();
         result.put("saved", true);
