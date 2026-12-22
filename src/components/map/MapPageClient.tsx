@@ -6481,9 +6481,29 @@ export default function MapPageClient() {
     }
 
     if (isMobileViewport) {
-      attribution?.classList.remove('maplibregl-compact-show', 'maplibregl-attrib-expanded', 'maplibregl-attrib-truncated');
-      attribution?.removeAttribute('open');
+      let userToggledAttribution = false;
+      const collapseMobileAttribution = () => {
+        if (userToggledAttribution || !attribution) return;
+        attribution.classList.remove('maplibregl-compact-show', 'maplibregl-attrib-expanded', 'maplibregl-attrib-truncated');
+        attribution.removeAttribute('open');
+      };
+
+      const toggleButton = attribution?.querySelector<HTMLElement>('summary.maplibregl-ctrl-attrib-button');
+      const onUserToggle = () => {
+        userToggledAttribution = true;
+      };
+      toggleButton?.addEventListener('pointerdown', onUserToggle);
+
+      collapseMobileAttribution();
+      const rafId = window.requestAnimationFrame(collapseMobileAttribution);
+      map.on('styledata', collapseMobileAttribution);
+      map.on('sourcedata', collapseMobileAttribution);
+
       return () => {
+        window.cancelAnimationFrame(rafId);
+        toggleButton?.removeEventListener('pointerdown', onUserToggle);
+        map.off('styledata', collapseMobileAttribution);
+        map.off('sourcedata', collapseMobileAttribution);
         map.removeControl(attributionControl);
       };
     }

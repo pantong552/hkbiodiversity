@@ -59,9 +59,9 @@ export default function GisAccessGate({ children }: GisAccessGateProps) {
 
   if (isLoading) {
     return (
-      <div className="min-h-[calc(100vh-64px)] w-full flex flex-col items-center justify-center bg-slate-950 text-slate-100 px-6">
+      <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950 text-slate-100 px-6">
         <LoaderCircle className="w-8 h-8 animate-spin text-emerald-400 mb-3" />
-        <p className="text-sm font-medium text-slate-300">正在驗證 GIS 授權狀態…</p>
+        <p className="text-sm font-medium text-slate-300">正在驗證用戶登入狀態…</p>
       </div>
     );
   }
@@ -100,7 +100,7 @@ export default function GisAccessGate({ children }: GisAccessGateProps) {
     }
 
     return (
-      <div className="min-h-[calc(100vh-64px)] w-full flex items-center justify-center bg-slate-950 text-slate-100 px-6 py-12">
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950 text-slate-100 px-6 py-12 overflow-y-auto">
         <div className="w-full max-w-md rounded-3xl border border-white/10 bg-slate-900/90 p-7 text-center shadow-2xl backdrop-blur-xl">
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-white/5 ring-1 ring-white/10">
             {icon}
