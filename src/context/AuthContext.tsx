@@ -55,6 +55,7 @@ function buildOfflineProfile(lease: OfflineLeasePayload): Profile {
     avatar_url: lease.avatarUrl,
     role: lease.role as Profile['role'],
     status: 'active',
+    map_cloud_sync_enabled: Boolean(lease.mapCloudSyncEnabled),
     updated_at: new Date(lease.issuedAt).toISOString(),
     last_online_at: new Date(lease.issuedAt).toISOString(),
   } as Profile;
@@ -291,12 +292,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     };
 
+    let onlineRetryTimer: number | null = null;
     const handleOnline = async () => {
       if (!mounted) return;
-      const { data: sessionData } = await supabase.auth.getSession();
-      if (sessionData?.session) {
-        void handleSession(sessionData.session);
+      if (onlineRetryTimer !== null) {
+        window.clearTimeout(onlineRetryTimer);
       }
+      // 飛航模式剛切回在線時裝置網路介面與 DNS 尚未完全就緒，稍候再刷新 session 與 profile
+      onlineRetryTimer = window.setTimeout(async () => {
+        onlineRetryTimer = null;
+        if (!mounted || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+        const { data: sessionData } = await supabase.auth.getSession();
+        let activeSession = sessionData?.session ?? null;
+        if (!activeSession) {
+          const refreshed = await supabase.auth.refreshSession().catch(() => null);
+          activeSession = refreshed?.data?.session ?? null;
+        }
+        if (activeSession) {
+          void handleSession(activeSession);
+        }
+      }, 800);
     };
 
     const handleOffline = () => {
@@ -312,6 +327,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       mounted = false;
       clearTimeout(safetyTimeout);
       clearTimeout(secondaryCheck);
+      if (onlineRetryTimer !== null) {
+        window.clearTimeout(onlineRetryTimer);
+      }
       window.removeEventListener('focus', handleFocus);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);

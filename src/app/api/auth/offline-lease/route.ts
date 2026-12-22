@@ -66,7 +66,7 @@ export async function POST(request: Request) {
 
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
-      .select('id, username, avatar_url, role, status')
+      .select('id, username, avatar_url, role, status, map_cloud_sync_enabled')
       .eq('id', user.id)
       .maybeSingle();
 
@@ -93,6 +93,7 @@ export async function POST(request: Request) {
       avatarUrl: profile.avatar_url ?? user.user_metadata?.avatar_url ?? null,
       role: profile.role ?? 'guest',
       status: 'active',
+      mapCloudSyncEnabled: Boolean(profile.map_cloud_sync_enabled),
       issuedAt: now,
       expiresAt: now + ttlMs,
       ttlMs,

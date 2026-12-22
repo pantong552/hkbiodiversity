@@ -16,6 +16,7 @@ export interface OfflineLeasePayload {
   avatarUrl: string | null;
   role: string;
   status: 'active';
+  mapCloudSyncEnabled?: boolean;
   issuedAt: number;
   expiresAt: number;
   ttlMs: number;

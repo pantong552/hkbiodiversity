@@ -739,20 +739,32 @@ export function useTrackSync({
       }
     };
 
+    let onlineSyncTimer: number | null = null;
     const handleOnline = () => {
-      retryAttemptRef.current = 0;
-      const { toUpsert, toDeleteIds } = computeDiff(routesRef.current);
-      if (toUpsert.length > 0 || toDeleteIds.length > 0) {
-        void flushSync();
-      } else if (hydratedUserIdRef.current === userId) {
-        void pullFromCloud(false);
+      if (onlineSyncTimer !== null) {
+        window.clearTimeout(onlineSyncTimer);
       }
+      // 稍候裝置網路與 Supabase session 就緒後再同步／拉取，避免飛航模式剛關閉即請求失敗
+      onlineSyncTimer = window.setTimeout(() => {
+        onlineSyncTimer = null;
+        if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+        retryAttemptRef.current = 0;
+        const { toUpsert, toDeleteIds } = computeDiff(routesRef.current);
+        if (hydratedUserIdRef.current === userId && (toUpsert.length > 0 || toDeleteIds.length > 0)) {
+          void flushSync();
+        } else {
+          void pullFromCloud(true);
+        }
+      }, 900);
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('pagehide', handlePageHide);
     window.addEventListener('online', handleOnline);
     return () => {
+      if (onlineSyncTimer !== null) {
+        window.clearTimeout(onlineSyncTimer);
+      }
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('pagehide', handlePageHide);
       window.removeEventListener('online', handleOnline);
