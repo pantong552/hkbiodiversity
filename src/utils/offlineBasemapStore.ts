@@ -15,7 +15,7 @@ const IDB_FILE_KEY = 'hk-pmtiles';
 const IDB_META_KEY = 'hk-pmtiles-meta';
 
 const STYLE_CACHE_NAME = 'hkbiodiversity-offline-osm-bright-v1';
-const SW_STATIC_CACHE_NAME = 'hkbc-static-v1';
+const SW_STATIC_CACHE_NAMES = ['hkbc-static-v2', 'hkbc-static-v1'];
 const STYLE_CACHE_URLS = [
   '/api/map/osm-bright?language=zh&source=offline',
   '/api/map/osm-bright?language=en&source=offline',
@@ -37,7 +37,7 @@ export async function loadCachedOfflineOsmStyle(
     `/api/map/osm-bright?language=${language}&source=offline`,
     `/api/map/osm-bright?language=${language === 'zh' ? 'en' : 'zh'}&source=offline`,
   ];
-  const cacheNames = [STYLE_CACHE_NAME, SW_STATIC_CACHE_NAME];
+  const cacheNames = [STYLE_CACHE_NAME, ...SW_STATIC_CACHE_NAMES];
 
   for (const cacheName of cacheNames) {
     try {

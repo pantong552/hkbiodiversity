@@ -387,9 +387,9 @@ export default function AccountModule() {
               <div className={openSpeciesIds.length > 0 ? 'h-32' : 'h-10'} />
             </div>
 
-            {/* Footer - 登出按鈕 */}
-            {!isLoading && user && (
-              <div className="p-4 sm:p-6 bg-white border-t border-slate-100">
+            {/* Footer - 登出按鈕與 Web App 版本時間 */}
+            <div className="p-4 sm:p-6 bg-white border-t border-slate-100 space-y-3">
+              {!isLoading && user && (
                 <button
                   type="button"
                   onClick={handleLogout}
@@ -398,8 +398,25 @@ export default function AccountModule() {
                   <LogOut className="w-4 h-4" />
                   {t('auth.logout')}
                 </button>
-              </div>
-            )}
+              )}
+              <p className="text-center text-[11px] font-medium text-slate-400">
+                {language === 'zh' ? 'Web App 最後更新：' : 'Web App Updated: '}
+                {process.env.NEXT_PUBLIC_APP_BUILD_TIME
+                  ? new Date(process.env.NEXT_PUBLIC_APP_BUILD_TIME).toLocaleString(
+                      language === 'zh' ? 'zh-HK' : 'en-GB',
+                      {
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                        hour12: false,
+                      },
+                    )
+                  : 'Dev'}
+              </p>
+            </div>
           </motion.div>
         </>
       )}

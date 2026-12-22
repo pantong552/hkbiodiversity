@@ -1,7 +1,7 @@
-const SHELL_CACHE_NAME = 'hkbc-shell-v1';
-const STATIC_CACHE_NAME = 'hkbc-static-v1';
+const SHELL_CACHE_NAME = 'hkbc-shell-v2';
+const STATIC_CACHE_NAME = 'hkbc-static-v2';
 const LEGACY_OFFLINE_STYLE_CACHE_NAME = 'hkbiodiversity-offline-osm-bright-v1';
-const META_CACHE_NAME = 'hkbc-meta-v1';
+const META_CACHE_NAME = 'hkbc-meta-v2';
 const META_BUILD_KEY = '/__hkbc_offline_build_id__';
 const NAVIGATION_TIMEOUT_MS = 4500;
 

@@ -5,16 +5,18 @@ import { NextResponse } from 'next/server';
 export const dynamic = 'force-dynamic';
 
 function readBuildId(): string {
+  const buildTime = process.env.NEXT_PUBLIC_APP_BUILD_TIME?.trim();
+  const vercelId = process.env.VERCEL_DEPLOYMENT_ID?.trim() || process.env.VERCEL_GIT_COMMIT_SHA?.trim();
+  let nextBuildId = '';
   try {
     const buildIdPath = path.join(process.cwd(), '.next', 'BUILD_ID');
     if (fs.existsSync(buildIdPath)) {
-      const value = fs.readFileSync(buildIdPath, 'utf8').trim();
-      if (value) return value;
+      nextBuildId = fs.readFileSync(buildIdPath, 'utf8').trim();
     }
   } catch {
-    // 忽略讀取失敗，退回環境變數或開發標記
+    // 忽略讀取失敗
   }
-  return process.env.VERCEL_DEPLOYMENT_ID || process.env.NEXT_PUBLIC_BUILD_ID || 'dev';
+  return [nextBuildId, vercelId, buildTime].filter(Boolean).join('|') || 'dev';
 }
 
 /**
