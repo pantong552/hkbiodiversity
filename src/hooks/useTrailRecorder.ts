@@ -253,6 +253,7 @@ export function useTrailRecorder(language: 'zh' | 'en') {
           const anchor = webAnchorRef.current;
           if (
             anchor
+            && !webPendingRef.current
             && webLastRecordedAtRef.current > 0
             && (now - webLastRecordedAtRef.current) >= STATIONARY_HEARTBEAT_GAP_MS
           ) {
@@ -325,7 +326,10 @@ export function useTrailRecorder(language: 'zh' | 'en') {
             return { ...prev, accuracy: Math.round(accuracy * 10) / 10 };
           }
 
-          // 避免延遲回呼的 GPS 時間戳早於已寫入的 Heartbeat 點，造成軌跡來回跳動
+          // 丟棄明顯早於已寫入最新紀錄的延遲舊封包，避免軌跡倒退與 dt=0
+          if (webLastRecordedAtRef.current > 0 && rawTimestamp < webLastRecordedAtRef.current - 1_000) {
+            return { ...prev, accuracy: Math.round(accuracy * 10) / 10 };
+          }
           const timestamp = webLastRecordedAtRef.current > 0
             ? Math.max(rawTimestamp, webLastRecordedAtRef.current)
             : rawTimestamp;
@@ -384,20 +388,23 @@ export function useTrailRecorder(language: 'zh' | 'en') {
               webLastAltRef.current = ptAlt;
             }
 
-            // 剛離開靜止狀態，先補寫 1 筆停留結束點，確保回放時間軸準確
-            if (curAnchor && wasStationary && webLastRecordedAtRef.current > 0
-              && (ptTimestamp - webLastRecordedAtRef.current) >= 2_000) {
-              const endStayTs = Math.max(webLastRecordedAtRef.current + 1, ptTimestamp - 1);
-              acc.points.push({
-                lng: curAnchor.lng,
-                lat: curAnchor.lat,
-                alt: webLastAltRef.current ?? undefined,
-                accuracy: Math.round(ptAccuracy * 10) / 10,
-                speed: 0,
-                stationary: true,
-                timestamp: endStayTs,
-              });
-              webLastRecordedAtRef.current = endStayTs;
+            // 剛離開靜止狀態，先補寫 1 筆停留結束點，並保留至少 1 秒間距避免量化後同秒 (dt=0) 或錯序折返
+            // 高速確認批次寫入 (forceWrite) 時不補寫舊錨點 endStay，避免產生 A -> B -> A -> C 折返
+            if (curAnchor && !forceWrite && wasStationary && webLastRecordedAtRef.current > 0
+              && (ptTimestamp - webLastRecordedAtRef.current) >= 3_000) {
+              const endStayTs = Math.max(webLastRecordedAtRef.current + 1_000, ptTimestamp - 1_000);
+              if (endStayTs > webLastRecordedAtRef.current && endStayTs < ptTimestamp) {
+                acc.points.push({
+                  lng: curAnchor.lng,
+                  lat: curAnchor.lat,
+                  alt: webLastAltRef.current ?? undefined,
+                  accuracy: Math.round(ptAccuracy * 10) / 10,
+                  speed: 0,
+                  stationary: true,
+                  timestamp: endStayTs,
+                });
+                webLastRecordedAtRef.current = endStayTs;
+              }
             }
 
             webAnchorRef.current = { lat: ptLat, lng: ptLng, time: ptTimestamp };

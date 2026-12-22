@@ -226,7 +226,10 @@ public final class TrailRecordingStore {
         long nowMs = System.currentTimeMillis();
         long lastRecordedTime = prefs.getLong(KEY_LAST_RECORDED_TIME, 0L);
         long rawTimestamp = location.getTime() > 0L ? location.getTime() : nowMs;
-        // 避免延遲回呼的 GPS 時間戳早於已寫入的 Heartbeat 點，造成軌跡來回跳動
+        // 若系統回傳的 GPS 時間戳明顯早於已寫入的最新紀錄（例如隧道出來後的延遲舊封包），直接丟棄避免軌跡倒退與 dt=0
+        if (lastRecordedTime > 0L && rawTimestamp < lastRecordedTime - 1_000L) {
+            return null;
+        }
         long timestamp = lastRecordedTime > 0L ? Math.max(rawTimestamp, lastRecordedTime) : rawTimestamp;
         Double alt = location.hasAltitude() ? location.getAltitude() : null;
         double reportedSpeedMps = location.hasSpeed() ? Math.max(0.0, location.getSpeed()) : -1.0;
@@ -435,26 +438,30 @@ public final class TrailRecordingStore {
             hasLastAlt = true;
         }
 
-        // 若剛從靜止狀態恢復移動，先補寫 1 筆停留結束點，確保回放時停留區間不會被內插成慢速移動
-        if (!stationary && hasLast && wasStationary && lastRecordedTime > 0L
-            && (timestamp - lastRecordedTime) >= 2_000L) {
-            long endStayTs = Math.max(lastRecordedTime + 1L, timestamp - 1L);
-            JSONObject endStay = new JSONObject();
-            try {
-                endStay.put("lng", lastLng);
-                endStay.put("lat", lastLat);
-                if (hasLastAlt) {
-                    endStay.put("alt", Math.round(lastAlt * 10.0) / 10.0);
+        // 若剛從靜止狀態恢復移動，先補寫 1 筆停留結束點，確保回放時停留區間不會被內插成慢速移動。
+        // 注意：保留至少 1 秒間距，避免經由 trackCodec 秒級量化後與移動點同秒 (dt=0) 或錯序折返。
+        // 若是目前位置正處於高速跳點確認寫入 (forceWrite) 且非剛離開靜止，不補寫舊錨點 endStay。
+        if (!stationary && !forceWrite && hasLast && wasStationary && lastRecordedTime > 0L
+            && (timestamp - lastRecordedTime) >= 3_000L) {
+            long endStayTs = Math.max(lastRecordedTime + 1_000L, timestamp - 1_000L);
+            if (endStayTs > lastRecordedTime && endStayTs < timestamp) {
+                JSONObject endStay = new JSONObject();
+                try {
+                    endStay.put("lng", lastLng);
+                    endStay.put("lat", lastLat);
+                    if (hasLastAlt) {
+                        endStay.put("alt", Math.round(lastAlt * 10.0) / 10.0);
+                    }
+                    endStay.put("accuracy", Math.round(accuracy * 10.0) / 10.0);
+                    endStay.put("speed", 0.0);
+                    endStay.put("stationary", true);
+                    endStay.put("timestamp", endStayTs);
+                    if (appendPointLine(endStay.toString())) {
+                        count += 1;
+                        lastRecordedTime = endStayTs;
+                    }
+                } catch (JSONException ignored) {
                 }
-                endStay.put("accuracy", Math.round(accuracy * 10.0) / 10.0);
-                endStay.put("speed", 0.0);
-                endStay.put("stationary", true);
-                endStay.put("timestamp", endStayTs);
-                if (appendPointLine(endStay.toString())) {
-                    count += 1;
-                    lastRecordedTime = endStayTs;
-                }
-            } catch (JSONException ignored) {
             }
         }
 
@@ -600,6 +607,9 @@ public final class TrailRecordingStore {
     public synchronized JSONObject appendStationaryHeartbeat(long nowMs, long minGapMs) {
         if (!"recording".equals(getState())) return null;
         if (!prefs.getBoolean(KEY_HAS_LAST_POINT, false)) return null;
+        // 若目前有高速移動／大跳點候選點正在等待下一點確認，暫停補寫舊錨點心跳，
+        // 避免新點確認後排序變成「新點 -> 舊錨點心跳 -> 下一新點」的大幅度來回折返。
+        if (pendingCandidate != null) return null;
 
         long lastRecordedTime = prefs.getLong(KEY_LAST_RECORDED_TIME, 0L);
         if (lastRecordedTime > 0L && (nowMs - lastRecordedTime) < minGapMs) {
