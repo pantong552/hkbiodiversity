@@ -1,5 +1,6 @@
 const SHELL_CACHE_NAME = 'hkbc-shell-v1';
 const STATIC_CACHE_NAME = 'hkbc-static-v1';
+const LEGACY_OFFLINE_STYLE_CACHE_NAME = 'hkbiodiversity-offline-osm-bright-v1';
 const META_CACHE_NAME = 'hkbc-meta-v1';
 const META_BUILD_KEY = '/__hkbc_offline_build_id__';
 const NAVIGATION_TIMEOUT_MS = 4500;
@@ -28,6 +29,7 @@ function isCacheableStaticPath(url) {
   if (pathname.startsWith('/_next/static/')) return true;
   if (pathname.startsWith('/map-styles/')) return true;
   if (pathname.startsWith('/logo/')) return true;
+  if (pathname.startsWith('/api/map/fonts/')) return true;
   if (pathname === '/logo.svg' || pathname === '/site.webmanifest') return true;
   if (pathname === '/api/map/osm-bright' && searchParams.get('source') === 'offline') {
     return true;
@@ -41,8 +43,13 @@ function isBypassPath(url) {
   if (pathname.startsWith('/api/auth/')) return true;
   if (pathname.startsWith('/auth/')) return true;
   if (pathname.startsWith('/api/')) {
-    // 除了離線底圖 style 之外，其餘 API 一律不攔截
-    return !(pathname === '/api/map/osm-bright' && searchParams.get('source') === 'offline');
+    if (pathname === '/api/map/osm-bright' && searchParams.get('source') === 'offline') {
+      return false;
+    }
+    if (pathname.startsWith('/api/map/fonts/')) {
+      return false;
+    }
+    return true;
   }
   return false;
 }
@@ -85,21 +92,36 @@ async function handleNavigationRequest(request, url) {
   }
 }
 
-async function handleStaticCacheFirst(request) {
+async function matchStaticWithLegacyFallback(request) {
   const cache = await caches.open(STATIC_CACHE_NAME);
   const cached = await cache.match(request);
+  if (cached) return { cache, cached };
+
+  // 相容 offlineBasemapStore 既有的樣式快取（避免使用者已下載離線底圖卻讀不到）
+  const legacyCache = await caches.open(LEGACY_OFFLINE_STYLE_CACHE_NAME);
+  const legacyCached = await legacyCache.match(request);
+  if (legacyCached) return { cache, cached: legacyCached };
+
+  return { cache, cached: undefined };
+}
+
+async function handleStaticCacheFirst(request) {
+  const { cache, cached } = await matchStaticWithLegacyFallback(request);
   if (cached) return cached;
 
-  const response = await fetch(request);
-  if (response && response.ok) {
-    await cache.put(request, response.clone());
+  try {
+    const response = await fetch(request);
+    if (response && response.ok) {
+      await cache.put(request, response.clone());
+    }
+    return response;
+  } catch {
+    return new Response('Offline resource unavailable', { status: 503 });
   }
-  return response;
 }
 
 async function handleStaleWhileRevalidate(request) {
-  const cache = await caches.open(STATIC_CACHE_NAME);
-  const cached = await cache.match(request);
+  const { cache, cached } = await matchStaticWithLegacyFallback(request);
   const networkPromise = fetch(request)
     .then(async (response) => {
       if (response && response.ok) {
@@ -128,7 +150,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.pathname.startsWith('/_next/static/')) {
+  if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/api/map/fonts/')) {
     event.respondWith(handleStaticCacheFirst(request));
     return;
   }

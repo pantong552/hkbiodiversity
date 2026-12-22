@@ -5,6 +5,7 @@ import {
   deleteOfflineBasemap,
   downloadOfflineBasemap,
   getOfflineBasemapMetadata,
+  syncPmtilesSource,
   type OfflineBasemapMetadata,
 } from '@/utils/offlineBasemapStore';
 
@@ -30,6 +31,7 @@ export function useOfflineBasemap(): OfflineBasemapControlState {
   const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const hasAutoEnabledRef = useRef(false);
 
   const refreshStatus = useCallback(async () => {
     setIsChecking(true);
@@ -38,6 +40,14 @@ export function useOfflineBasemap(): OfflineBasemapControlState {
       setMetadata(meta);
       if (!meta) {
         setIsEnabledState(false);
+        return;
+      }
+      // 離線開啟 GIS 時，若已下載離線底圖則預設自動啟用（並先確保 PMTiles 本機來源就緒）
+      const isOfflineNow = typeof navigator !== 'undefined' && !navigator.onLine;
+      if (isOfflineNow && !hasAutoEnabledRef.current) {
+        hasAutoEnabledRef.current = true;
+        await syncPmtilesSource();
+        setIsEnabledState(true);
       }
     } catch {
       setMetadata(null);
@@ -55,7 +65,15 @@ export function useOfflineBasemap(): OfflineBasemapControlState {
   }, [refreshStatus]);
 
   const setEnabled = useCallback((next: boolean) => {
-    setIsEnabledState(next);
+    hasAutoEnabledRef.current = true;
+    if (!next) {
+      setIsEnabledState(false);
+      return;
+    }
+    // 先確保 PMTiles protocol 已綁定本機離線檔，避免切換 style 時誤走遠端網路
+    void syncPmtilesSource().finally(() => {
+      setIsEnabledState(true);
+    });
   }, []);
 
   const download = useCallback(async (): Promise<boolean> => {

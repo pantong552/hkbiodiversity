@@ -58,7 +58,7 @@ class AliasedFileSource implements Source {
 
 let pmtilesProtocol: Protocol | null = null;
 let protocolRegistered = false;
-let isSyncingSource = false;
+let syncPromise: Promise<boolean> | null = null;
 
 function isOpfsSupported(): boolean {
   return (
@@ -353,25 +353,31 @@ export async function deleteOfflineBasemap(): Promise<void> {
 
 /**
  * 依據本機是否已有離線檔案，即時更新 PMTiles protocol 的資料來源。
+ * 使用共用 Promise 避免併發呼叫時回傳 false 或發生競態條件。
  */
 export async function syncPmtilesSource(): Promise<boolean> {
-  if (!pmtilesProtocol || isSyncingSource) return false;
-  isSyncingSource = true;
-  try {
-    const file = await getOfflineBasemapFile();
-    if (file) {
-      const localSource = new AliasedFileSource(file, HK_PMTILES_URL);
-      pmtilesProtocol.add(new PMTiles(localSource));
-      return true;
+  if (!pmtilesProtocol) return false;
+  if (syncPromise) return syncPromise;
+
+  syncPromise = (async () => {
+    try {
+      const file = await getOfflineBasemapFile();
+      if (file) {
+        const localSource = new AliasedFileSource(file, HK_PMTILES_URL);
+        pmtilesProtocol.add(new PMTiles(localSource));
+        return true;
+      }
+      pmtilesProtocol.tiles.delete(HK_PMTILES_URL);
+      return false;
+    } catch (error) {
+      console.warn('Failed to sync PMTiles source:', error);
+      return false;
+    } finally {
+      syncPromise = null;
     }
-    pmtilesProtocol.tiles.delete(HK_PMTILES_URL);
-    return false;
-  } catch (error) {
-    console.warn('Failed to sync PMTiles source:', error);
-    return false;
-  } finally {
-    isSyncingSource = false;
-  }
+  })();
+
+  return syncPromise;
 }
 
 /**

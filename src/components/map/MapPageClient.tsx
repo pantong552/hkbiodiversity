@@ -3515,6 +3515,20 @@ export default function MapPageClient() {
   const prefersReducedMotion = useReducedMotion();
   const offlineRouting = useOfflineRouting();
   const offlineBasemap = useOfflineBasemap();
+  const hasAutoSwitchedOfflineBasemapRef = useRef(false);
+
+  // 離線開啟 GIS 且已自動啟用離線底圖時，同步切換至支援離線 PMTiles 的 OpenMapTiles 底圖
+  useEffect(() => {
+    if (
+      offlineBasemap.isEnabled
+      && typeof navigator !== 'undefined'
+      && !navigator.onLine
+      && !hasAutoSwitchedOfflineBasemapRef.current
+    ) {
+      hasAutoSwitchedOfflineBasemapRef.current = true;
+      setCurrentStyleId('openmaptiles-bright');
+    }
+  }, [offlineBasemap.isEnabled]);
   const calculateOfflineRoute = offlineRouting.calculateRoute;
   const [selectedSpeciesGrids, setSelectedSpeciesGrids] = useState<SelectedSpeciesGrid[]>([]);
   const [speciesGridStates, setSpeciesGridStates] = useState<
@@ -6590,8 +6604,10 @@ export default function MapPageClient() {
       map.once('style.load', () => {
         isStyleReadyRef.current = true;
       });
-      map.setStyle(getBasemapStyle(currentBasemap, language, offlineBasemap.isEnabled), {
-        diff: !is3DModeEnabled,
+      const styleInput = getBasemapStyle(currentBasemap, language, offlineBasemap.isEnabled);
+      map.setStyle(styleInput, {
+        // 切換離線 PMTiles 底圖時關閉 diff，避免遠端 tiles source 與 pmtiles:// source 混用殘留
+        diff: !is3DModeEnabled && !(currentStyleId === 'openmaptiles-bright' && offlineBasemap.isEnabled),
         transformStyle: (previousStyle, nextStyle) => preserveTerrainLayers(previousStyle, nextStyle),
       });
     };
