@@ -279,7 +279,7 @@ export default function WaypointActionMenu({
         )}
 
         {/* 快速色票切換 */}
-        <div className="mt-2 flex items-center justify-between gap-1 px-0.5">
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-1 px-0.5">
           {WAYPOINT_COLOR_PRESETS.map((preset) => {
             const active = waypoint.color.toLowerCase() === preset.hex.toLowerCase();
             return (

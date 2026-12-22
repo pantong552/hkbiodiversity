@@ -20,6 +20,10 @@ export const WAYPOINT_COLOR_PRESETS = [
   { id: 'rose', hex: '#e11d48', zh: '玫瑰紅', en: 'Rose' },
   { id: 'violet', hex: '#7c3aed', zh: '紫羅蘭', en: 'Violet' },
   { id: 'slate', hex: '#334155', zh: '石板灰', en: 'Slate' },
+  { id: 'cyan', hex: '#0891b2', zh: '青碧藍', en: 'Cyan' },
+  { id: 'lime', hex: '#65a30d', zh: '青檸綠', en: 'Lime' },
+  { id: 'fuchsia', hex: '#c026d3', zh: '洋紅', en: 'Fuchsia' },
+  { id: 'brown', hex: '#92400e', zh: '赭褐', en: 'Brown' },
 ] as const;
 
 interface CustomWaypointMarkerProps {

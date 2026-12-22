@@ -117,6 +117,7 @@ function haversineMeters(a: [number, number], b: [number, number]): number {
 function computeTrackStats(coordinates: ([number, number] | [number, number, number])[]) {
   let distanceMeters = 0;
   let elevationGain = 0;
+  let elevationLoss = 0;
   let hasElevation = false;
 
   for (let i = 1; i < coordinates.length; i += 1) {
@@ -127,12 +128,14 @@ function computeTrackStats(coordinates: ([number, number] | [number, number, num
       hasElevation = true;
       const diff = curr[2] - prev[2];
       if (diff > 0) elevationGain += diff;
+      else if (diff < 0) elevationLoss += -diff;
     }
   }
 
   return {
     distanceMeters,
     elevationGain: hasElevation ? Math.round(elevationGain) : null,
+    elevationLoss: hasElevation ? Math.round(elevationLoss) : null,
   };
 }
 
@@ -912,7 +915,7 @@ export default function TracksSidebarPanel({
                 )}
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setColorFilter(null)}
@@ -986,10 +989,10 @@ export default function TracksSidebarPanel({
                       backgroundColor: `${track.color}12`,
                       boxShadow: `0 0 0 1px ${track.color}38, 0 4px 12px -2px ${track.color}22`,
                     } : undefined}
-                    className={`rounded-2xl border px-3 py-2.5 transition-all ${
+                    className={`rounded-2xl border px-3 transition-all duration-200 ease-out ${
                       isActive
-                        ? ''
-                        : 'cursor-pointer border-slate-200/80 bg-white shadow-sm hover:border-slate-300 hover:shadow-md'
+                        ? 'py-2.5'
+                        : 'cursor-pointer border-slate-200/80 bg-white py-2 shadow-sm hover:border-slate-300 hover:shadow-md'
                     }`}
                   >
                     <div
@@ -997,12 +1000,12 @@ export default function TracksSidebarPanel({
                         onSelectTrack(track.id);
                         if (hasGeometry) onFocusTrack(track.coordinates);
                       } : undefined}
-                      className={`flex items-start justify-between gap-2 ${!isEditingName ? 'cursor-pointer' : ''}`}
+                      className={`flex items-center justify-between gap-2 ${!isEditingName ? 'cursor-pointer' : ''}`}
                     >
                       <div className="flex min-w-0 flex-1 items-center gap-2">
                         <span
                           aria-hidden="true"
-                          className={`shrink-0 rounded-full transition-all ${isActive ? 'h-4 w-1.5' : 'h-3.5 w-1'}`}
+                          className={`shrink-0 rounded-full transition-all duration-200 ${isActive ? 'h-4 w-1.5' : 'h-3.5 w-1'}`}
                           style={{ backgroundColor: track.color }}
                         />
                         {isEditingName ? (
@@ -1038,7 +1041,7 @@ export default function TracksSidebarPanel({
                               if (hasGeometry) onFocusTrack(track.coordinates);
                             }}
                             style={isActive ? { color: track.color } : undefined}
-                            className="min-w-0 flex-1 cursor-pointer truncate text-left text-sm font-bold text-slate-900 transition-colors hover:opacity-85"
+                            className="min-w-0 flex-1 cursor-pointer truncate text-left text-sm font-bold text-slate-900 transition-colors duration-200 hover:opacity-85"
                           >
                             {track.name}
                           </button>
@@ -1068,36 +1071,154 @@ export default function TracksSidebarPanel({
                             className={`flex h-6 w-6 items-center justify-center rounded-lg transition ${
                               isActive
                                 ? `cursor-pointer hover:bg-slate-100 ${isColorPickerOpen ? 'bg-slate-100' : ''}`
-                                : 'pointer-events-none opacity-45'
+                                : 'pointer-events-none opacity-75'
                             }`}
                           >
                             <span
-                              className="h-3.5 w-3.5 rounded-full ring-2 ring-white shadow-xs"
+                              className={`rounded-full ring-2 ring-white shadow-xs transition-all duration-200 ${
+                                isActive ? 'h-3.5 w-3.5' : 'h-2.5 w-2.5'
+                              }`}
                               style={{ backgroundColor: track.color }}
                             />
                           </button>
-                          <button
-                            type="button"
-                            disabled={!isActive}
-                            aria-label={language === 'zh' ? '重新命名路線' : 'Rename track'}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setEditingTrackId(track.id);
-                              setDraftName(track.name);
-                            }}
-                            className={`flex h-6 w-6 items-center justify-center rounded-lg text-slate-400 transition ${
-                              isActive
-                                ? 'cursor-pointer hover:bg-slate-100 hover:text-slate-700'
-                                : 'pointer-events-none opacity-40'
-                            }`}
-                          >
-                            <Pencil className="h-3 w-3" />
-                          </button>
+                          {isActive && (
+                            <button
+                              type="button"
+                              aria-label={language === 'zh' ? '重新命名路線' : 'Rename track'}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setEditingTrackId(track.id);
+                                setDraftName(track.name);
+                              }}
+                              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                            >
+                              <Pencil className="h-3 w-3" />
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
 
-                    {/* 展開式 6 色快速分類色票列 */}
+                    {/* 資訊列：未選取時單行顯示；選取時第 1 行為日期時間＋同步狀態，第 2 行為距離、上坡、下坡、點數 */}
+                    {isActive ? (
+                      <>
+                        {(track.createdAt > 0 || (syncStatus !== 'idle' && track.syncState)) && (
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-3 text-[10px] font-medium tabular-nums text-slate-400">
+                            {track.createdAt > 0 && (
+                              <span className="inline-flex items-center gap-1">
+                                <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                {formatCreatedAt(track.createdAt)}
+                              </span>
+                            )}
+                            {syncStatus !== 'idle' && track.syncState && (
+                              track.syncState === 'error' || track.syncState === 'pending' ? (
+                                <button
+                                  type="button"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    onSyncNow();
+                                  }}
+                                  title={
+                                    track.syncState === 'error'
+                                      ? `${language === 'zh' ? '同步失敗，點擊立即重試' : 'Sync failed — tap to retry'}${syncError ? `: ${syncError}` : ''}`
+                                      : (language === 'zh' ? '已儲存於裝置，待連線後自動同步（點擊立即重試）' : 'Saved locally — waiting to sync (tap to retry)')
+                                  }
+                                  className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none transition ${
+                                    track.syncState === 'error'
+                                      ? 'bg-red-50 text-red-600 ring-1 ring-red-200 hover:bg-red-100'
+                                      : 'bg-amber-50 text-amber-700 ring-1 ring-amber-200 hover:bg-amber-100'
+                                  }`}
+                                >
+                                  <CloudOff className="h-2.5 w-2.5" aria-hidden="true" />
+                                  <span>
+                                    {track.syncState === 'error'
+                                      ? (language === 'zh' ? '失敗 · 重試' : 'Failed · Retry')
+                                      : (language === 'zh' ? '待同步' : 'Pending')}
+                                  </span>
+                                </button>
+                              ) : (
+                                <span
+                                  title={
+                                    track.syncState === 'syncing'
+                                      ? (language === 'zh' ? '正在同步至雲端' : 'Syncing to cloud')
+                                      : (language === 'zh' ? '已與雲端同步' : 'Synced with cloud')
+                                  }
+                                  className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                                    track.syncState === 'syncing'
+                                      ? 'bg-sky-50 text-sky-700 ring-1 ring-sky-200'
+                                      : 'bg-slate-100 text-slate-500'
+                                  }`}
+                                >
+                                  {track.syncState === 'syncing' ? (
+                                    <LoaderCircle className="h-2.5 w-2.5 animate-spin" aria-hidden="true" />
+                                  ) : (
+                                    <Cloud className="h-2.5 w-2.5" aria-hidden="true" />
+                                  )}
+                                  <span>
+                                    {track.syncState === 'syncing'
+                                      ? (language === 'zh' ? '同步中' : 'Syncing')
+                                      : (language === 'zh' ? '已同步' : 'Synced')}
+                                  </span>
+                                </span>
+                              )
+                            )}
+                          </div>
+                        )}
+
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 pl-3 text-[10.5px] font-semibold text-slate-500">
+                          <span className="inline-flex items-center gap-1">
+                            {track.profile === 'bike'
+                              ? <Bike className="h-3 w-3 shrink-0 text-slate-400" aria-hidden="true" />
+                              : <Footprints className="h-3 w-3 shrink-0 text-slate-400" aria-hidden="true" />}
+                            {stats ? formatDistance(stats.distanceMeters) : (language === 'zh' ? '尚未繪製' : 'Empty')}
+                          </span>
+                          {stats?.elevationGain !== null && stats?.elevationGain !== undefined && (
+                            <span className="inline-flex items-center gap-0.5 tabular-nums" title={language === 'zh' ? '累積上坡' : 'Elevation gain'}>
+                              <Mountain className="h-3 w-3 shrink-0 text-slate-400" aria-hidden="true" />
+                              ↑{stats.elevationGain}m
+                            </span>
+                          )}
+                          {stats?.elevationLoss !== null && stats?.elevationLoss !== undefined && (
+                            <span className="inline-flex items-center gap-0.5 tabular-nums" title={language === 'zh' ? '累積下坡' : 'Elevation loss'}>
+                              ↓{stats.elevationLoss}m
+                            </span>
+                          )}
+                          <span className="inline-flex items-center gap-1 tabular-nums">
+                            <RouteIcon className="h-3 w-3 shrink-0 text-slate-400" aria-hidden="true" />
+                            {track.anchorCount > 0
+                              ? (language === 'zh' ? `${track.anchorCount} 點` : `${track.anchorCount} pts`)
+                              : hasGeometry
+                                ? (language === 'zh' ? `${track.coordinates.length} 點` : `${track.coordinates.length} pts`)
+                                : (language === 'zh' ? '0 點' : '0 pts')}
+                          </span>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="mt-1 flex flex-nowrap items-center gap-x-2.5 overflow-hidden whitespace-nowrap pl-3 text-[10px] font-medium text-slate-500">
+                        {track.createdAt > 0 && (
+                          <span className="inline-flex shrink-0 items-center gap-1 tabular-nums text-slate-400">
+                            <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            {formatCreatedAt(track.createdAt)}
+                          </span>
+                        )}
+                        <span className="inline-flex shrink-0 items-center gap-1 font-semibold">
+                          {track.profile === 'bike'
+                            ? <Bike className="h-3 w-3 shrink-0 text-slate-400" aria-hidden="true" />
+                            : <Footprints className="h-3 w-3 shrink-0 text-slate-400" aria-hidden="true" />}
+                          {stats ? formatDistance(stats.distanceMeters) : (language === 'zh' ? '尚未繪製' : 'Empty')}
+                        </span>
+                        <span className="inline-flex min-w-0 items-center gap-1 truncate font-semibold tabular-nums">
+                          <RouteIcon className="h-3 w-3 shrink-0 text-slate-400" aria-hidden="true" />
+                          {track.anchorCount > 0
+                            ? (language === 'zh' ? `${track.anchorCount} 點` : `${track.anchorCount} pts`)
+                            : hasGeometry
+                              ? (language === 'zh' ? `${track.coordinates.length} 點` : `${track.coordinates.length} pts`)
+                              : (language === 'zh' ? '0 點' : '0 pts')}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* 展開式 10 色快速分類色票列 */}
                     <AnimatePresence initial={false}>
                       {isActive && isColorPickerOpen && (
                         <motion.div
@@ -1108,11 +1229,11 @@ export default function TracksSidebarPanel({
                           transition={{ duration: 0.16, ease: 'easeOut' }}
                           className="overflow-hidden"
                         >
-                          <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-slate-200/70 bg-white/90 px-2.5 py-1.5">
-                            <span className="text-[10px] font-bold text-slate-500">
+                          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/70 bg-white/90 px-2.5 py-1.5">
+                            <span className="shrink-0 text-[10px] font-bold text-slate-500">
                               {language === 'zh' ? '路線顏色' : 'Color'}
                             </span>
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               {WAYPOINT_COLOR_PRESETS.map((preset) => {
                                 const active = track.color.toLowerCase() === preset.hex.toLowerCase();
                                 return (
@@ -1140,168 +1261,94 @@ export default function TracksSidebarPanel({
                       )}
                     </AnimatePresence>
 
-                    {/* 統計資訊 */}
-                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-semibold text-slate-500">
-                      <span className="inline-flex items-center gap-1">
-                        {track.profile === 'bike'
-                          ? <Bike className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-                          : <Footprints className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />}
-                        {stats ? formatDistance(stats.distanceMeters) : (language === 'zh' ? '尚未繪製' : 'Empty')}
-                      </span>
-                      {stats?.elevationGain !== null && stats?.elevationGain !== undefined && (
-                        <span className="inline-flex items-center gap-1">
-                          <Mountain className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-                          ↑ {stats.elevationGain} m
-                        </span>
-                      )}
-                      <span className="inline-flex items-center gap-1">
-                        <RouteIcon className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-                        {track.anchorCount > 0
-                          ? (language === 'zh' ? `${track.anchorCount} 個途經點` : `${track.anchorCount} pts`)
-                          : hasGeometry
-                            ? (language === 'zh' ? `${track.coordinates.length} 個軌跡點` : `${track.coordinates.length} pts`)
-                            : (language === 'zh' ? '0 個點' : '0 pts')}
-                      </span>
-                      {track.createdAt > 0 && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-medium tabular-nums text-slate-400">
-                          <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
-                          {formatCreatedAt(track.createdAt)}
-                        </span>
-                      )}
-                      {syncStatus !== 'idle' && track.syncState && (
-                        track.syncState === 'error' || track.syncState === 'pending' ? (
-                          <button
-                            type="button"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              onSyncNow();
-                            }}
-                            title={
-                              track.syncState === 'error'
-                                ? `${language === 'zh' ? '同步失敗，點擊立即重試' : 'Sync failed — tap to retry'}${syncError ? `: ${syncError}` : ''}`
-                                : (language === 'zh' ? '已儲存於裝置，待連線後自動同步（點擊立即重試）' : 'Saved locally — waiting to sync (tap to retry)')
-                            }
-                            className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none transition ${
-                              track.syncState === 'error'
-                                ? 'bg-red-50 text-red-600 ring-1 ring-red-200 hover:bg-red-100'
-                                : 'bg-amber-50 text-amber-700 ring-1 ring-amber-200 hover:bg-amber-100'
-                            }`}
-                          >
-                            <CloudOff className="h-2.5 w-2.5" aria-hidden="true" />
-                            <span>
-                              {track.syncState === 'error'
-                                ? (language === 'zh' ? '失敗 · 重試' : 'Failed · Retry')
-                                : (language === 'zh' ? '待同步' : 'Pending')}
-                            </span>
-                          </button>
-                        ) : (
-                          <span
-                            title={
-                              track.syncState === 'syncing'
-                                ? (language === 'zh' ? '正在同步至雲端' : 'Syncing to cloud')
-                                : (language === 'zh' ? '已與雲端同步' : 'Synced with cloud')
-                            }
-                            className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
-                              track.syncState === 'syncing'
-                                ? 'bg-sky-50 text-sky-700 ring-1 ring-sky-200'
-                                : 'bg-slate-100 text-slate-500'
-                            }`}
-                          >
-                            {track.syncState === 'syncing' ? (
-                              <LoaderCircle className="h-2.5 w-2.5 animate-spin" aria-hidden="true" />
-                            ) : (
-                              <Cloud className="h-2.5 w-2.5" aria-hidden="true" />
-                            )}
-                            <span>
-                              {track.syncState === 'syncing'
-                                ? (language === 'zh' ? '同步中' : 'Syncing')
-                                : (language === 'zh' ? '已同步' : 'Synced')}
-                            </span>
-                          </span>
-                        )
-                      )}
-                    </div>
+                    {/* 選取時展開卡片動作列，未選取時摺疊隱藏 */}
+                    <AnimatePresence initial={false}>
+                      {isActive && (
+                        <motion.div
+                          key={`track-details-${track.id}`}
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: 'auto', opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                          className="overflow-hidden"
+                        >
+                          {/* 卡片動作列 */}
+                          <div className="mt-2 flex items-center justify-between gap-1.5">
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => onToggleTrackRouting(track.id)}
+                                style={track.enabled ? { backgroundColor: track.color } : undefined}
+                                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                                  track.enabled
+                                    ? 'text-white shadow-xs hover:brightness-95'
+                                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80'
+                                }`}
+                              >
+                                {track.enabled ? (
+                                  <>
+                                    <Save className="h-3 w-3" />
+                                    <span>{language === 'zh' ? '儲存' : 'Save'}</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Pencil className="h-3 w-3" />
+                                    <span>{language === 'zh' ? '編輯' : 'Edit'}</span>
+                                  </>
+                                )}
+                              </button>
+                              {track.enabled && (
+                                <button
+                                  type="button"
+                                  onClick={() => onCancelTrackEdit(track.id)}
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-bold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                                >
+                                  <X className="h-3 w-3" />
+                                  <span>{language === 'zh' ? '取消' : 'Cancel'}</span>
+                                </button>
+                              )}
+                            </div>
 
-                    {/* 卡片動作列 */}
-                    <div className="mt-2 flex items-center justify-between gap-1.5">
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={!isActive}
-                          onClick={() => onToggleTrackRouting(track.id)}
-                          style={isActive && track.enabled ? { backgroundColor: track.color } : undefined}
-                          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
-                            !isActive
-                              ? 'pointer-events-none bg-slate-100 text-slate-500 opacity-45'
-                              : track.enabled
-                                ? 'cursor-pointer text-white shadow-xs hover:brightness-95'
-                                : 'cursor-pointer bg-slate-100 text-slate-700 hover:bg-slate-200/80'
-                          }`}
-                        >
-                          {isActive && track.enabled ? (
-                            <>
-                              <Save className="h-3 w-3" />
-                              <span>{language === 'zh' ? '儲存' : 'Save'}</span>
-                            </>
-                          ) : (
-                            <>
-                              <Pencil className="h-3 w-3" />
-                              <span>{language === 'zh' ? '編輯' : 'Edit'}</span>
-                            </>
-                          )}
-                        </button>
-                        {isActive && track.enabled && (
-                          <button
-                            type="button"
-                            onClick={() => onCancelTrackEdit(track.id)}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-bold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
-                          >
-                            <X className="h-3 w-3" />
-                            <span>{language === 'zh' ? '取消' : 'Cancel'}</span>
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-1">
-                        {onPlayTrack && (
-                          <button
-                            type="button"
-                            disabled={!isActive || !hasGeometry}
-                            onClick={() => onPlayTrack(track)}
-                            title={language === 'zh' ? '播放軌跡' : 'Play track'}
-                            aria-label={language === 'zh' ? '播放軌跡' : 'Play track'}
-                            className={`inline-flex h-7 w-7 items-center justify-center rounded-lg transition disabled:pointer-events-none disabled:opacity-35 ${
-                              isActive
-                                ? playingTrackId === track.id
-                                  ? 'cursor-pointer bg-emerald-600 text-white'
-                                  : 'cursor-pointer text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800'
-                                : 'text-emerald-700'
-                            }`}
-                          >
-                            <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={!isActive || !hasGeometry}
-                          onClick={() => onExportTrackGpx(track.coordinates, track.name, track.createdAt, track.id, track.profile)}
-                          title={language === 'zh' ? '下載 GPX' : 'Download GPX'}
-                          aria-label={language === 'zh' ? '下載 GPX' : 'Download GPX'}
-                          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-35"
-                        >
-                          <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={!isActive}
-                          aria-label={language === 'zh' ? '刪除路線' : 'Delete track'}
-                          onClick={() => onDeleteTrack(track.id)}
-                          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition hover:bg-red-50 hover:text-red-600 disabled:pointer-events-none disabled:opacity-35"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              {onPlayTrack && (
+                                <button
+                                  type="button"
+                                  disabled={!hasGeometry}
+                                  onClick={() => onPlayTrack(track)}
+                                  title={language === 'zh' ? '播放軌跡' : 'Play track'}
+                                  aria-label={language === 'zh' ? '播放軌跡' : 'Play track'}
+                                  className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg transition disabled:pointer-events-none disabled:opacity-35 ${
+                                    playingTrackId === track.id
+                                      ? 'bg-emerald-600 text-white'
+                                      : 'text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800'
+                                  }`}
+                                >
+                                  <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={!hasGeometry}
+                                onClick={() => onExportTrackGpx(track.coordinates, track.name, track.createdAt, track.id, track.profile)}
+                                title={language === 'zh' ? '下載 GPX' : 'Download GPX'}
+                                aria-label={language === 'zh' ? '下載 GPX' : 'Download GPX'}
+                                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-35"
+                              >
+                                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={language === 'zh' ? '刪除路線' : 'Delete track'}
+                                onClick={() => onDeleteTrack(track.id)}
+                                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </li>
                 );
               })}
