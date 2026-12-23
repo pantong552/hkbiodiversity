@@ -1984,7 +1984,7 @@ export default function SpeciesMap({ taxonId, scientificName, hkbihScientificNam
             onWheel={(e) => e.stopPropagation()}
             className={
               isMobile
-                ? "fixed inset-x-0 bottom-0 max-h-[82vh] z-50 bg-white backdrop-blur-2xl rounded-t-[2.5rem] shadow-2xl border-t border-slate-200/80 flex flex-col pointer-events-auto overflow-hidden"
+                ? "fixed inset-x-0 bottom-0 max-h-[82vh] z-50 bg-white backdrop-blur-2xl rounded-t-[2.5rem] shadow-2xl border-t border-slate-200/80 flex flex-col pointer-events-auto"
                 : "absolute top-4 right-4 bottom-4 w-85 z-40 bg-white backdrop-blur-2xl border border-slate-200 shadow-2xl rounded-2xl flex flex-col pointer-events-auto overflow-hidden"
             }
           >
@@ -2216,6 +2216,12 @@ export default function SpeciesMap({ taxonId, scientificName, hkbihScientificNam
                   </div>
                 )}
             </div>
+            {isMobile && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-full -mt-px h-32 bg-white"
+              />
+            )}
           </motion.div>
         )}
       </AnimatePresence>

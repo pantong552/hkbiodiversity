@@ -1745,7 +1745,7 @@ export function WeatherStationMobileDrawer({
               onClose();
             }
           }}
-          className="pointer-events-auto fixed inset-x-0 bottom-12 z-[105] flex max-h-[78dvh] flex-col overflow-hidden rounded-t-[2rem] border-t border-slate-200/80 bg-white shadow-2xl shadow-slate-950/25 will-change-transform min-[1101px]:hidden"
+          className="pointer-events-auto fixed inset-x-0 bottom-0 z-[105] flex max-h-[min(calc(78dvh_+_3rem),calc(100dvh_-_1.5rem))] flex-col rounded-t-[2rem] border-t border-slate-200/80 bg-white pb-12 shadow-2xl shadow-slate-950/25 will-change-transform min-[1101px]:hidden"
         >
           {/* 可拖曳頂部標題列 */}
           <header
@@ -2087,6 +2087,10 @@ export function WeatherStationMobileDrawer({
               </div>
             )}
           </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-full -mt-px h-32 bg-white"
+          />
         </motion.aside>
       )}
     </AnimatePresence>

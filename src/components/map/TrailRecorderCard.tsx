@@ -71,7 +71,11 @@ export default function TrailRecorderCard({
           ? { y: '100%', opacity: 0, transition: { duration: 0.2, ease: [0.4, 0, 1, 1] } }
           : { opacity: 0, y: 18, scaleX: 0.42, scaleY: 0.35, transition: { duration: 0.22, ease: [0.4, 0, 1, 1] } }
       }
-      transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+      transition={
+        isMobileViewport
+          ? { type: 'spring', damping: 26, stiffness: 240 }
+          : { duration: 0.28, ease: [0.22, 1, 0.36, 1] }
+      }
       drag={isMobileViewport ? 'y' : false}
       dragControls={dragControls}
       dragListener={false}
@@ -257,6 +261,12 @@ export default function TrailRecorderCard({
 
       {recorder.error && (
         <p className="mt-1.5 text-[10px] font-medium text-rose-600">{recorder.error}</p>
+      )}
+      {isMobileViewport && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-full -mt-px h-32 bg-white/98"
+        />
       )}
     </motion.section>
   );

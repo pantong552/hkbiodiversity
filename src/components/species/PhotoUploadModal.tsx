@@ -194,9 +194,10 @@ export default function PhotoUploadModal({
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 100, opacity: 0 }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="bg-white rounded-t-[2.5rem] sm:rounded-[2.5rem] w-full max-w-3xl max-h-[90vh] overflow-y-auto no-scrollbar shadow-2xl relative"
+            className="bg-white rounded-t-[2.5rem] sm:rounded-[2.5rem] w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl relative"
             onClick={e => e.stopPropagation()}
           >
+            <div className="min-h-0 flex-1 overflow-y-auto no-scrollbar rounded-t-[2.5rem] sm:rounded-[2.5rem]">
             {isCheckingAuth && !user ? (
               /* Loading 狀態 */
               <div key="state-loading" className="py-20 flex flex-col items-center justify-center">
@@ -424,6 +425,11 @@ export default function PhotoUploadModal({
 
             {/* Mobile Home Indicator Spacing */}
             <div className="h-10 sm:hidden" />
+            </div>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-full -mt-px h-32 bg-white sm:hidden"
+            />
           </motion.div>
         </motion.div>
       )}

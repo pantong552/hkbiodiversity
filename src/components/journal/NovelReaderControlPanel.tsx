@@ -357,6 +357,10 @@ export default function NovelReaderControlPanel({
                   })}
                 </div>
               </div>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-full !mt-[-1px] h-32 bg-white/98"
+              />
             </motion.div>
           </>
         )}

@@ -8498,7 +8498,7 @@ export default function MapPageClient() {
               }}
               onWheel={(event) => event.stopPropagation()}
               className={isMobileViewport
-                ? 'pointer-events-auto fixed inset-x-0 bottom-0 z-50 flex max-h-[82dvh] flex-col overflow-hidden rounded-t-[2.5rem] border-t border-slate-200/80 bg-white shadow-2xl shadow-slate-950/25'
+                ? 'pointer-events-auto fixed inset-x-0 bottom-0 z-50 flex max-h-[min(calc(78dvh_+_3rem),calc(100dvh_-_1.5rem))] flex-col rounded-t-[2.5rem] border-t border-slate-200/80 bg-white pb-12 shadow-2xl shadow-slate-950/25'
                 : 'pointer-events-auto absolute left-auto right-3 top-4 z-40 flex max-h-[min(80vh,calc(100%_-_32px))] w-[calc(100%_-_24px)] max-w-[28.125rem] flex-col overflow-hidden rounded-3xl border border-white/80 bg-white shadow-2xl shadow-slate-950/25 sm:right-4 min-[1101px]:max-w-[21.875rem]'}
             >
               <header
@@ -8628,8 +8628,7 @@ export default function MapPageClient() {
                 aria-labelledby={hasMultipleSpeciesInSelectedGrid
                   ? `species-grid-detail-tab-${activeGridSelection.colorIndex}`
                   : undefined}
-                className={`min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 ${isMobileViewport ? 'pb-[calc(1rem_+_env(safe-area-inset-bottom))]' : ''
-                  }`}
+                className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4"
               >
                 {selectedSpeciesGridFeature.properties.bgisCount > 0 && (
                   <section className="rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5 shadow-sm">
@@ -8754,6 +8753,12 @@ export default function MapPageClient() {
                   </section>
                 )}
               </div>
+              {isMobileViewport && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-full -mt-px h-32 bg-white"
+                />
+              )}
             </motion.aside>
           )}
         </AnimatePresence>

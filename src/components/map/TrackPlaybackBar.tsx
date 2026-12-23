@@ -162,7 +162,7 @@ export default function TrackPlaybackBar({
       onWheel={(event) => event.stopPropagation()}
       className={
         isMobileViewport
-          ? 'pointer-events-auto fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-[100] rounded-t-[2rem] border-t border-slate-200/80 bg-white/98 px-4 pb-3.5 pt-2 text-slate-900 shadow-2xl shadow-slate-950/20 backdrop-blur-xl'
+          ? 'pointer-events-auto fixed inset-x-0 bottom-0 z-[100] rounded-t-[2rem] border-t border-slate-200/80 bg-white/98 px-4 pb-[calc(3.875rem+env(safe-area-inset-bottom))] pt-2 text-slate-900 shadow-2xl shadow-slate-950/20 backdrop-blur-xl'
           : 'pointer-events-auto fixed inset-x-6 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-[105] mx-auto max-w-lg rounded-2xl border border-slate-200/80 bg-white/95 px-4 py-3 text-slate-900 shadow-xl shadow-slate-950/12 backdrop-blur-xl min-[1101px]:bottom-5 min-[1101px]:z-[900]'
       }
     >
@@ -436,6 +436,12 @@ export default function TrackPlaybackBar({
           </span>
         </div>
       </div>
+      {isMobileViewport && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-full -mt-px h-32 bg-white/98"
+        />
+      )}
     </motion.section>
   );
 }

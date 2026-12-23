@@ -963,6 +963,10 @@ export default function JournalPage() {
                         );
                       })}
                     </div>
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 top-full -mt-px h-32 bg-white"
+                    />
                   </motion.div>
                 </>
               )}
