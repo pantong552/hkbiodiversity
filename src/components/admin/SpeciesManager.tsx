@@ -648,16 +648,13 @@ export default function SpeciesManager() {
         <>
           <div 
             ref={splitContainerRef}
-            className={`flex-1 min-h-0 flex ${isDetailEditMode ? 'flex-row gap-1' : 'flex-col gap-6'} ${isResizing ? 'cursor-col-resize select-none' : ''}`}
+            className={`flex-1 min-h-0 flex flex-row overflow-hidden ${isResizing ? 'cursor-col-resize select-none' : ''}`}
           >
             {/* Table Container */}
-            <motion.div 
-              layout
-              transition={isResizing ? { duration: 0 } : { type: "spring", stiffness: 300, damping: 30 }}
-              style={{ width: isDetailEditMode ? `${leftWidth}%` : '100%' }}
-              className={`overflow-auto rounded-[1.5rem] border border-white bg-white/30 backdrop-blur-xl shadow-sm custom-scrollbar ${isDetailEditMode ? '' : 'flex-1'}`}
+            <div 
+              className="flex-1 min-w-0 overflow-auto rounded-[1.5rem] border border-white bg-white/30 backdrop-blur-xl shadow-sm custom-scrollbar"
             >
-              <table className={`text-left border-collapse table-fixed ${isDetailEditMode ? 'w-full' : 'w-max'}`}>
+              <table className="w-max min-w-full text-left border-collapse table-fixed">
                 <thead className="sticky top-0 z-40 bg-slate-50 shadow-sm">
                   <tr className="border-b border-slate-100">
                     {Object.keys(activeColumnWidths).map((key) => (
@@ -848,30 +845,28 @@ export default function SpeciesManager() {
                   })}
                 </tbody>
               </table>
-            </motion.div>
-  
-            {/* Resizer Divider Bar */}
-            {isDetailEditMode && (
-              <div 
-                onMouseDown={startResize}
-                className="w-2 hover:w-2.5 hover:bg-emerald-500/20 active:bg-emerald-500/40 cursor-col-resize transition-all self-stretch flex items-center justify-center relative group z-50 shrink-0 mx-1 rounded-full"
-                title={language === 'zh' ? '拖曳調整寬度' : 'Drag to resize'}
-              >
-                <div className="w-0.5 h-16 bg-slate-200 rounded-full group-hover:bg-emerald-400 group-active:bg-emerald-500 transition-colors" />
-              </div>
-            )}
+            </div>
   
             {/* Right Editor Side Panel */}
-            <AnimatePresence mode="wait">
+            <AnimatePresence initial={false}>
               {isDetailEditMode && (
                 <motion.div 
-                  initial={{ opacity: 0, x: 80, scale: 0.95 }}
-                  animate={{ opacity: 1, x: 0, scale: 1 }}
-                  exit={{ opacity: 0, x: 80, scale: 0.95 }}
-                  transition={isResizing ? { duration: 0 } : { type: "spring", stiffness: 300, damping: 30 }}
-                  style={{ width: `${100 - leftWidth}%` }}
-                  className="min-h-0 bg-white shadow-xl shadow-slate-200/50 rounded-3xl border border-slate-100/60 overflow-hidden flex-shrink-0"
+                  key="species-detail-editor-pane"
+                  initial={{ width: 0, opacity: 0 }}
+                  animate={{ width: `${100 - leftWidth}%`, opacity: 1 }}
+                  exit={{ width: 0, opacity: 0 }}
+                  transition={isResizing ? { duration: 0 } : { duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
+                  className="flex min-h-0 shrink-0 overflow-hidden will-change-[width,opacity]"
                 >
+                  {/* Resizer Divider Bar */}
+                  <div 
+                    onMouseDown={startResize}
+                    className="w-3 hover:bg-emerald-500/15 active:bg-emerald-500/30 cursor-col-resize transition-colors self-stretch flex items-center justify-center relative group z-30 shrink-0 mx-0.5 rounded-full"
+                    title={language === 'zh' ? '拖曳調整寬度' : 'Drag to resize'}
+                  >
+                    <div className="w-0.5 h-16 bg-slate-200 rounded-full group-hover:bg-emerald-400 group-active:bg-emerald-500 transition-colors" />
+                  </div>
+                  <div className="min-h-0 min-w-[360px] flex-1 bg-white shadow-xl shadow-slate-200/50 rounded-3xl border border-slate-100/60 overflow-hidden">
                   <SpeciesDetailEditor
                     table="species"
                     data={selectedSpecies}
@@ -900,6 +895,7 @@ export default function SpeciesManager() {
                     }}
                     onDirtyChange={(dirty) => setIsEditorDirty(dirty)}
                   />
+                  </div>
                 </motion.div>
               )}
             </AnimatePresence>

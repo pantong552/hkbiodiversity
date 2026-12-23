@@ -9451,7 +9451,7 @@ export default function MapPageClient() {
             onCloseNowcastLayer={() => weather.setLayerVisible('nowcast', false)}
           />
         )}
-        <div className={`map-location-search pointer-events-auto absolute left-3 top-3 z-30 overflow-hidden rounded-lg transition-[width] duration-300 ease-in-out ${isLocationSearchExpanded ? 'w-[min(24rem,calc(100vw-5.5rem))]' : 'w-11'}`}>
+        <div className={`map-location-search pointer-events-auto absolute left-3 top-3 overflow-hidden rounded-lg transition-[width] duration-300 ease-in-out ${isLocationSearchExpanded ? 'z-30 w-[min(24rem,calc(100vw-5.5rem))]' : 'z-10 w-11'}`}>
           <div className={`flex h-11 w-full items-center border border-slate-200 bg-white px-2 text-slate-800 shadow-lg shadow-slate-900/15 ${isLocationSearchExpanded ? 'gap-3' : ''}`}>
             <button
               type="button"
@@ -9890,7 +9890,7 @@ export default function MapPageClient() {
         </span>
       )}
 
-      <div className="absolute right-2.5 top-3 z-20 flex flex-col gap-2">
+      <div className={`absolute right-2.5 top-3 flex flex-col gap-2 ${isBasemapPickerOpen || isHabitatPickerOpen || isTerrainPickerOpen ? 'z-30' : 'z-20'}`}>
         <div className="relative">
           <button
             type="button"
