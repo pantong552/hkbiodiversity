@@ -50,7 +50,11 @@ export default function SpeciesCard({
 
   // Normalize data for consistent rendering
   const normalized = useMemo(() => {
-    const taxaType = isPlant ? 'flora' : 'fauna';
+    const isFungi = !isPlant && (
+      String((species as Species).taxa_id || '').startsWith('fungi_') ||
+      String((species as Species).taxa_group || '').toUpperCase().includes('FUNGI')
+    );
+    const taxaType = isPlant ? 'flora' : (isFungi ? 'fungi' : 'fauna');
     
     if (isPlant) {
       const p = species as PlantSpecies;
