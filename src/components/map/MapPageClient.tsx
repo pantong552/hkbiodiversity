@@ -5946,6 +5946,7 @@ export default function MapPageClient() {
     if (!isRouting) {
       setWaypointMenu((current) => (current?.type === 'waypoint' ? null : current));
       setSelectedRouteWaypointIndex(null);
+      setHoveredRouteWaypointIndex(null);
     }
   }, [isRouting]);
 
@@ -5954,7 +5955,7 @@ export default function MapPageClient() {
   }, [activeRouteId]);
 
   const shouldShowRouteWaypoints = areTracksVisible
-    && (isRouting || !isActiveRouteRecordedOrGpx)
+    && isRouting
     && routeAnchors.length > 0;
 
   const routeWaypointsGeoJson = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(() => {
@@ -6016,18 +6017,24 @@ export default function MapPageClient() {
     };
   }, [mapReady, shouldShowRouteWaypoints]);
 
-  // 確保所有路線方向箭頭圖層永遠位於途經點編號 icon 下方，避免箭頭遮住數字
+  // 確保所有路線外框、線條與方向箭頭圖層永遠位於途經點編號 icon 下方，避免新產生的路線遮住數字
   useEffect(() => {
     const map = mapRef.current?.getMap();
     if (!mapReady || !map || !shouldShowRouteWaypoints) return;
     if (!map.getLayer('route-waypoints-symbol')) return;
     for (const route of routes) {
-      const arrowLayerId = `planned-route-arrows-${route.id}`;
-      if (map.getLayer(arrowLayerId)) {
-        try {
-          map.moveLayer(arrowLayerId, 'route-waypoints-symbol');
-        } catch {
-          // ignore if style is reloading
+      const layerIds = [
+        `planned-route-casing-${route.id}`,
+        `planned-route-line-${route.id}`,
+        `planned-route-arrows-${route.id}`,
+      ];
+      for (const layerId of layerIds) {
+        if (map.getLayer(layerId)) {
+          try {
+            map.moveLayer(layerId, 'route-waypoints-symbol');
+          } catch {
+            // ignore if style is reloading
+          }
         }
       }
     }

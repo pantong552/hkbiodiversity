@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import { useState, useEffect } from 'react';
-import { User, Heart, Calendar, Clock, X, Settings, ShieldCheck, FileEdit, Send, Clock3, LogOut, Cloud, CloudOff, AlertTriangle, LoaderCircle } from 'lucide-react';
+import { User, Heart, Calendar, Clock, X, Settings, ShieldCheck, FileEdit, Send, Clock3, LogOut, Cloud, CloudOff, AlertTriangle, LoaderCircle, Globe } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
@@ -19,7 +19,7 @@ type TabType = 'profile' | 'bookmarks' | 'drafts';
 
 export default function AccountModule() {
   const { user, profile, isLoading, signOut, refreshProfile } = useAuth();
-  const { t, language } = useLanguage();
+  const { t, language, setLanguage } = useLanguage();
   const { isAccountOpen, setIsAccountOpen, openSpeciesIds } = useSpeciesPanel();
   const [supabase] = useState(() => createClient());
   const [activeTab, setActiveTab] = useState<TabType>('profile');
@@ -160,25 +160,25 @@ export default function AccountModule() {
             className="fixed right-0 top-0 bottom-0 w-full sm:w-[540px] bg-slate-50 z-[141] shadow-2xl flex flex-col border-l border-slate-200"
           >
             {/* Header */}
-            <div className="flex items-center justify-between p-6 bg-white border-bottom border-slate-100">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-emerald-50 rounded-xl flex items-center justify-center border border-emerald-100">
-                  <Settings className="w-5 h-5 text-emerald-600" />
+            <div className="flex items-center justify-between px-5 py-3.5 bg-white border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 bg-emerald-50 rounded-lg flex items-center justify-center border border-emerald-100">
+                  <Settings className="w-4 h-4 text-emerald-600" />
                 </div>
-                <h2 className="text-xl font-black text-slate-900 tracking-tight">
+                <h2 className="text-lg font-black text-slate-900 tracking-tight">
                   {t('account.title')}
                 </h2>
               </div>
               <button
                 onClick={() => setIsAccountOpen(false)}
-                className="p-2.5 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-all cursor-pointer"
+                className="p-2 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-all cursor-pointer"
               >
-                <X className="w-6 h-6" />
+                <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Scrollable Content */}
-            <div className="flex-1 overflow-y-auto p-6 sm:p-8 space-y-8 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 custom-scrollbar">
               {isLoading ? (
                 <div className="h-full flex items-center justify-center">
                   <div className="flex flex-col items-center gap-4">
@@ -195,31 +195,31 @@ export default function AccountModule() {
               ) : (
                 <>
                   {/* 使用者資訊卡 */}
-                  <div className="relative overflow-hidden bg-gradient-to-br from-emerald-600 via-emerald-700 to-emerald-900 rounded-3xl p-6 text-white shadow-xl shadow-emerald-100">
-                    <div className="absolute top-0 right-0 w-48 h-48 bg-white/5 rounded-full -translate-y-1/2 translate-x-1/2" />
-                    <div className="relative flex items-center gap-5">
+                  <div className="relative overflow-hidden bg-gradient-to-br from-emerald-600 via-emerald-700 to-emerald-900 rounded-2xl p-4 text-white shadow-lg shadow-emerald-100">
+                    <div className="absolute top-0 right-0 w-36 h-36 bg-white/5 rounded-full -translate-y-1/2 translate-x-1/2" />
+                    <div className="relative flex items-center gap-3.5">
                       <div className="relative flex-shrink-0">
                         {user.user_metadata?.avatar_url ? (
                           <Image
                             src={user.user_metadata.avatar_url}
                             alt="Avatar"
-                            width={64}
-                            height={64}
+                            width={48}
+                            height={48}
                             unoptimized
-                            className="w-16 h-16 rounded-2xl border-2 border-white/30 shadow-lg object-cover"
+                            className="w-12 h-12 rounded-xl border-2 border-white/30 shadow-md object-cover"
                           />
                         ) : (
-                          <div className="w-16 h-16 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center border border-white/30">
-                            <User className="w-8 h-8 text-white/80" />
+                          <div className="w-12 h-12 rounded-xl bg-white/20 backdrop-blur-md flex items-center justify-center border border-white/30">
+                            <User className="w-6 h-6 text-white/80" />
                           </div>
                         )}
-                        <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-green-400 rounded-full border-2 border-emerald-700 shadow-lg" />
+                        <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-green-400 rounded-full border-2 border-emerald-700 shadow" />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <h3 className="text-xl font-black truncate">
+                        <h3 className="text-base font-black truncate leading-tight">
                           {user.user_metadata?.full_name || profile?.username || 'Member'}
                         </h3>
-                        <p className="text-emerald-200 text-sm truncate mt-0.5">
+                        <p className="text-emerald-200 text-xs truncate mt-0.5">
                           {user.email}
                         </p>
                       </div>
@@ -227,17 +227,17 @@ export default function AccountModule() {
                   </div>
 
                   {/* Tabs */}
-                  <div className="flex p-1.5 bg-slate-200/50 rounded-2xl border border-slate-200/30">
+                  <div className="flex p-1 bg-slate-200/50 rounded-xl border border-slate-200/30">
                     {tabs.map((tab) => (
                       <button
                         key={tab.id}
                         onClick={() => setActiveTab(tab.id)}
                         className={`
-                          flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-black
+                          flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-black
                           transition-all duration-300 cursor-pointer
                           ${
                             activeTab === tab.id
-                              ? 'bg-white text-emerald-700 shadow-md ring-1 ring-slate-100'
+                              ? 'bg-white text-emerald-700 shadow-sm ring-1 ring-slate-100'
                               : 'text-slate-400 hover:text-slate-600'
                           }
                         `}
@@ -249,26 +249,26 @@ export default function AccountModule() {
                   </div>
 
                   {/* Tab Content */}
-                  <div className="bg-white rounded-3xl border border-slate-100 shadow-sm p-6 sm:p-8">
+                  <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-5">
                     {activeTab === 'profile' ? (
-                      <div className="space-y-8">
+                      <div className="space-y-5">
                         <div>
-                          <div className="flex items-center gap-3 mb-5">
+                          <div className="flex items-center gap-2 mb-2.5">
                             <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full" />
-                            <h3 className="text-sm font-black uppercase tracking-widest text-slate-300">
+                            <h3 className="text-xs font-black uppercase tracking-widest text-slate-400">
                               {t('account.profile_info')}
                             </h3>
                           </div>
-                          <div className="space-y-4">
+                          <div className="space-y-2">
                             <UsernameForm section="username" />
-                            <div className="flex items-center gap-4 p-4 bg-slate-50/50 rounded-2xl border border-slate-100">
-                              <ShieldCheck className={`w-4 h-4 ${
+                            <div className="flex items-center gap-3 px-3.5 py-2.5 bg-slate-50/60 rounded-xl border border-slate-100">
+                              <ShieldCheck className={`w-4 h-4 shrink-0 ${
                                 profile?.role === 'admin' ? 'text-red-500' : 
                                 profile?.role === 'curator' ? 'text-amber-500' : 'text-slate-400'
                               }`} />
                               <div className="flex-1 min-w-0">
-                                <p className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter">{t('account.role')}</p>
-                                <p className={`text-sm font-black ${
+                                <p className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter leading-none">{t('account.role')}</p>
+                                <p className={`text-sm font-black leading-snug mt-0.5 ${
                                   profile?.role === 'admin' ? 'text-red-600' : 
                                   profile?.role === 'curator' ? 'text-amber-600' : 'text-slate-700'
                                 }`}>
@@ -279,7 +279,7 @@ export default function AccountModule() {
                                 <button
                                   type="button"
                                   onClick={() => setIsCuratorApplicationOpen(true)}
-                                  className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-[10px] font-black transition-colors cursor-pointer focus:outline-none focus:ring-4 focus:ring-emerald-500/10 ${
+                                  className={`shrink-0 inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[10px] font-black transition-colors cursor-pointer focus:outline-none focus:ring-4 focus:ring-emerald-500/10 ${
                                     profile.curator_application_status === 'pending'
                                       ? 'border-amber-100 bg-amber-50 text-amber-700 hover:bg-amber-100'
                                       : profile.curator_application_status === 'rejected'
@@ -296,81 +296,116 @@ export default function AccountModule() {
                                 </button>
                               )}
                             </div>
-                            <div className="flex items-center gap-4 p-4 bg-slate-50/50 rounded-2xl border border-slate-100">
-                              <Calendar className="w-4 h-4 text-emerald-600" />
+                            <div className="flex items-center gap-3 px-3.5 py-2.5 bg-slate-50/60 rounded-xl border border-slate-100">
+                              <Calendar className="w-4 h-4 shrink-0 text-emerald-600" />
                               <div className="flex-1 min-w-0">
-                                <p className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter">{t('account.member_since')}</p>
-                                <p className="text-sm font-bold text-slate-700 truncate">{formatDate(user.created_at)}</p>
+                                <p className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter leading-none">{t('account.member_since')}</p>
+                                <p className="text-sm font-bold text-slate-700 truncate leading-snug mt-0.5">{formatDate(user.created_at)}</p>
                               </div>
                             </div>
-                            <div className="flex items-center gap-4 p-4 bg-slate-50/50 rounded-2xl border border-slate-100">
-                              <Clock className="w-4 h-4 text-sky-600" />
+                            <div className="flex items-center gap-3 px-3.5 py-2.5 bg-slate-50/60 rounded-xl border border-slate-100">
+                              <Clock className="w-4 h-4 shrink-0 text-sky-600" />
                               <div className="flex-1 min-w-0">
-                                <p className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter">{t('account.last_online')}</p>
-                                <p className="text-sm font-bold text-slate-700 truncate">{formatDateTime(profile?.last_online_at || user.last_sign_in_at)}</p>
+                                <p className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter leading-none">{t('account.last_online')}</p>
+                                <p className="text-sm font-bold text-slate-700 truncate leading-snug mt-0.5">{formatDateTime(profile?.last_online_at || user.last_sign_in_at)}</p>
                               </div>
                             </div>
                           </div>
                         </div>
 
-                        {/* 地圖雲端同步設定 */}
-                        <div className="border-t border-slate-100 pt-8">
-                          <div className="flex items-center gap-3 mb-5">
+                        {/* 偏好設定 */}
+                        <div className="border-t border-slate-100 pt-4">
+                          <div className="flex items-center gap-2 mb-2.5">
                             <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full" />
-                            <h3 className="text-sm font-black uppercase tracking-widest text-slate-300">
-                              {language === 'zh' ? '地圖資料設定' : 'MAP DATA SETTINGS'}
+                            <h3 className="text-xs font-black uppercase tracking-widest text-slate-400">
+                              {language === 'zh' ? '偏好設定' : 'PREFERENCES'}
                             </h3>
                           </div>
-                          <div className="flex items-center justify-between gap-4 p-4 bg-slate-50/50 rounded-2xl border border-slate-100">
-                            <div className="flex items-start gap-3 min-w-0">
-                              <div className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${
-                                isCloudSyncEnabled
-                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-600'
-                                  : 'border-slate-200 bg-white text-slate-400'
-                              }`}>
-                                {isCloudSyncEnabled
-                                  ? <Cloud className="h-4 w-4" aria-hidden="true" />
-                                  : <CloudOff className="h-4 w-4" aria-hidden="true" />}
-                              </div>
-                              <div className="min-w-0">
-                                <p className="text-sm font-black text-slate-800">
-                                  {language === 'zh' ? '雲端同步' : 'Cloud Sync'}
-                                </p>
-                                <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-3 px-3.5 py-3 bg-slate-50/60 rounded-xl border border-slate-100">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-emerald-600">
                                   {isCloudSyncEnabled
-                                    ? (language === 'zh'
-                                      ? '已啟用：標記點與路線軌跡會自動同步至雲端，支援跨裝置存取。'
-                                      : 'Enabled: Waypoints and tracks automatically sync across devices.')
-                                    : (language === 'zh'
-                                      ? '未啟用：標記點與路線僅暫存於本次瀏覽階段，不會上傳至雲端。'
-                                      : 'Disabled: Waypoints and tracks stay in this session only and are not synced.')}
-                                </p>
+                                    ? <Cloud className="h-4 w-4" aria-hidden="true" />
+                                    : <CloudOff className="h-4 w-4" aria-hidden="true" />}
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="text-sm font-black text-slate-800 leading-tight">
+                                    {language === 'zh' ? '地圖資料雲端同步' : 'Map Cloud Sync'}
+                                  </p>
+                                  <p className="mt-0.5 text-[11px] leading-snug text-slate-500">
+                                    {isCloudSyncEnabled
+                                      ? (language === 'zh'
+                                        ? '標記點與路線軌跡會自動同步至雲端，支援跨裝置存取。'
+                                        : 'Waypoints and tracks automatically sync across devices.')
+                                      : (language === 'zh'
+                                        ? '標記點與路線僅暫存於本次瀏覽階段，不會上傳至雲端。'
+                                        : 'Waypoints and tracks stay in this session only and are not synced.')}
+                                  </p>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={isCloudSyncEnabled}
+                                aria-label={language === 'zh' ? '切換地圖資料雲端同步' : 'Toggle map cloud sync'}
+                                disabled={isUpdatingCloudSync}
+                                onClick={() => {
+                                  setCloudSyncError(null);
+                                  setSyncConfirmMode(isCloudSyncEnabled ? 'disable' : 'enable');
+                                }}
+                                className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors disabled:cursor-wait disabled:opacity-60 ${
+                                  isCloudSyncEnabled ? 'bg-emerald-600' : 'bg-slate-300'
+                                }`}
+                              >
+                                <span
+                                  className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all ${
+                                    isCloudSyncEnabled ? 'left-[22px]' : 'left-0.5'
+                                  }`}
+                                />
+                              </button>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-slate-50/60 rounded-xl border border-slate-100">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-emerald-600">
+                                  <Globe className="h-4 w-4" aria-hidden="true" />
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="text-sm font-black text-slate-800 leading-tight">
+                                    {language === 'zh' ? '語言' : 'Language'}
+                                  </p>
+                                </div>
+                              </div>
+                              <div className="flex shrink-0 items-center rounded-full border border-slate-200 bg-white p-0.5">
+                                <button
+                                  type="button"
+                                  aria-label="中文"
+                                  aria-pressed={language === 'zh'}
+                                  onClick={() => setLanguage('zh')}
+                                  className={`cursor-pointer rounded-full px-2.5 py-1 text-xs font-bold transition ${
+                                    language === 'zh' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                                  }`}
+                                >
+                                  中
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label="English"
+                                  aria-pressed={language === 'en'}
+                                  onClick={() => setLanguage('en')}
+                                  className={`cursor-pointer rounded-full px-2.5 py-1 text-xs font-bold transition ${
+                                    language === 'en' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                                  }`}
+                                >
+                                  英
+                                </button>
                               </div>
                             </div>
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-checked={isCloudSyncEnabled}
-                              aria-label={language === 'zh' ? '切換地圖雲端同步' : 'Toggle map cloud sync'}
-                              disabled={isUpdatingCloudSync}
-                              onClick={() => {
-                                setCloudSyncError(null);
-                                setSyncConfirmMode(isCloudSyncEnabled ? 'disable' : 'enable');
-                              }}
-                              className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors disabled:cursor-wait disabled:opacity-60 ${
-                                isCloudSyncEnabled ? 'bg-emerald-600' : 'bg-slate-300'
-                              }`}
-                            >
-                              <span
-                                className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all ${
-                                  isCloudSyncEnabled ? 'left-[22px]' : 'left-0.5'
-                                }`}
-                              />
-                            </button>
                           </div>
                         </div>
 
-                        <div className="border-t border-slate-100 pt-8">
+                        <div className="border-t border-slate-100 pt-4">
                           <UsernameForm section="inat" />
                         </div>
                       </div>
@@ -384,23 +419,23 @@ export default function AccountModule() {
               )}
               
               {/* 底部預留空間 (防止被 Tab Bar 遮擋雖然它是 z-101，但為了捲動體驗) */}
-              <div className={openSpeciesIds.length > 0 ? 'h-32' : 'h-10'} />
+              <div className={openSpeciesIds.length > 0 ? 'h-24' : 'h-4'} />
             </div>
 
             {/* Footer - 登出按鈕與 Web App 版本時間 */}
-            <div className="p-4 sm:p-6 bg-white border-t border-slate-100 space-y-3">
+            <div className="px-4 py-3 bg-white border-t border-slate-100 space-y-2">
               {!isLoading && user && (
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="flex items-center justify-center gap-2 w-full py-3.5 text-sm text-red-600 font-bold bg-red-50/50 border border-red-100 rounded-2xl hover:bg-red-50 hover:border-red-200 active:scale-[0.99] transition-all cursor-pointer"
+                  className="flex items-center justify-center gap-2 w-full py-2.5 text-xs text-red-600 font-bold bg-red-50/50 border border-red-100 rounded-xl hover:bg-red-50 hover:border-red-200 active:scale-[0.99] transition-all cursor-pointer"
                 >
-                  <LogOut className="w-4 h-4" />
+                  <LogOut className="w-3.5 h-3.5" />
                   {t('auth.logout')}
                 </button>
               )}
               <p className="text-center text-[11px] font-medium text-slate-400">
-                {language === 'zh' ? 'Web App 最後更新：' : 'Web App Updated: '}
+                {language === 'zh' ? '最後更新：' : 'Updated: '}
                 {process.env.NEXT_PUBLIC_APP_BUILD_TIME
                   ? new Date(process.env.NEXT_PUBLIC_APP_BUILD_TIME).toLocaleString(
                       language === 'zh' ? 'zh-HK' : 'en-GB',

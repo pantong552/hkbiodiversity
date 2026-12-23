@@ -94,6 +94,14 @@ export default function WaypointActionMenu({
   onClose,
 }: WaypointActionMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
+  const colorScrollRef = useRef<HTMLDivElement>(null);
+  const colorDragRef = useRef({
+    isDown: false,
+    startX: 0,
+    startScrollLeft: 0,
+    hasDragged: false,
+    capturedPointerId: null as number | null,
+  });
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [draftName, setDraftName] = useState(waypoint.name);
@@ -279,7 +287,69 @@ export default function WaypointActionMenu({
         )}
 
         {/* 快速色票切換 */}
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-1 px-0.5">
+        <div
+          ref={colorScrollRef}
+          onPointerDown={(event) => {
+            if (event.pointerType !== 'mouse' || event.button !== 0) return;
+            const container = colorScrollRef.current;
+            if (!container) return;
+            colorDragRef.current = {
+              isDown: true,
+              startX: event.clientX,
+              startScrollLeft: container.scrollLeft,
+              hasDragged: false,
+              capturedPointerId: null,
+            };
+          }}
+          onPointerMove={(event) => {
+            const drag = colorDragRef.current;
+            if (!drag.isDown) return;
+            const container = colorScrollRef.current;
+            if (!container) return;
+            const deltaX = event.clientX - drag.startX;
+            if (!drag.hasDragged && Math.abs(deltaX) > 4) {
+              drag.hasDragged = true;
+              drag.capturedPointerId = event.pointerId;
+              container.setPointerCapture?.(event.pointerId);
+            }
+            if (drag.hasDragged) {
+              container.scrollLeft = drag.startScrollLeft - deltaX;
+            }
+          }}
+          onPointerUp={() => {
+            const drag = colorDragRef.current;
+            const container = colorScrollRef.current;
+            if (drag.capturedPointerId !== null) {
+              container?.releasePointerCapture?.(drag.capturedPointerId);
+            }
+            drag.isDown = false;
+            drag.capturedPointerId = null;
+            if (drag.hasDragged) {
+              window.setTimeout(() => {
+                colorDragRef.current.hasDragged = false;
+              }, 0);
+            }
+          }}
+          onPointerCancel={() => {
+            const drag = colorDragRef.current;
+            const container = colorScrollRef.current;
+            if (drag.capturedPointerId !== null) {
+              container?.releasePointerCapture?.(drag.capturedPointerId);
+            }
+            drag.isDown = false;
+            drag.capturedPointerId = null;
+            drag.hasDragged = false;
+          }}
+          onWheel={(event) => {
+            const container = colorScrollRef.current;
+            if (!container || container.scrollWidth <= container.clientWidth) return;
+            if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+              event.preventDefault();
+              container.scrollLeft += event.deltaY;
+            }
+          }}
+          className="mt-1.5 flex flex-nowrap items-center gap-2 overflow-x-auto px-1 py-1 no-scrollbar select-none cursor-grab active:cursor-grabbing"
+        >
           {WAYPOINT_COLOR_PRESETS.map((preset) => {
             const active = waypoint.color.toLowerCase() === preset.hex.toLowerCase();
             return (
@@ -289,8 +359,15 @@ export default function WaypointActionMenu({
                 aria-label={language === 'zh' ? `切換為${preset.zh}` : `Switch to ${preset.en}`}
                 title={language === 'zh' ? preset.zh : preset.en}
                 aria-pressed={active}
-                onClick={() => onUpdate(waypoint.id, { color: preset.hex })}
-                className={`flex h-[18px] w-[18px] items-center justify-center rounded-full transition-transform hover:scale-110 ${
+                onClick={(event) => {
+                  if (colorDragRef.current.hasDragged) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    return;
+                  }
+                  onUpdate(waypoint.id, { color: preset.hex });
+                }}
+                className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full transition-transform hover:scale-110 ${
                   active ? 'ring-2 ring-slate-900 ring-offset-1' : 'ring-1 ring-black/10'
                 }`}
                 style={{ backgroundColor: preset.hex }}

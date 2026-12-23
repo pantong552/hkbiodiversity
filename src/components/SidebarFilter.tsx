@@ -82,7 +82,7 @@ export default function SidebarFilter({
   onSpeciesSelect,
   plantFilters,
 }: SidebarFilterProps) {
-  const { language, setLanguage, t } = useLanguage();
+  const { language, t } = useLanguage();
   const { getTaxonomyChi } = useTaxonomy();
   useMobileBackHandler(isOpen, onClose);
 
@@ -516,32 +516,6 @@ export default function SidebarFilter({
             </div>
 
             <div className="flex shrink-0 items-center gap-1">
-              {isMapPage && (
-                <div className="flex items-center rounded-full border border-slate-200 bg-slate-50 p-0.5">
-                  <button
-                    type="button"
-                    aria-label="中文"
-                    aria-pressed={language === 'zh'}
-                    onClick={() => setLanguage('zh')}
-                    className={`rounded-full px-2 py-1 text-xs font-bold transition ${
-                      language === 'zh' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
-                    }`}
-                  >
-                    中
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="English"
-                    aria-pressed={language === 'en'}
-                    onClick={() => setLanguage('en')}
-                    className={`rounded-full px-2 py-1 text-xs font-bold transition ${
-                      language === 'en' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
-                    }`}
-                  >
-                    英
-                  </button>
-                </div>
-              )}
               {activeCount > 0 && !isMapPage && (
                 <button
                   type="button"
