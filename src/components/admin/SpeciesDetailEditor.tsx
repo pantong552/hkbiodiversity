@@ -933,6 +933,126 @@ function CustomSelect({ value, onChange, options, isFieldDirty, language }: Cust
   );
 }
 
+interface CustomMultiSelectProps {
+  selectedValues: string[];
+  onChange: (nextValues: string[]) => void;
+  options: { value: string; label: string }[];
+  separator: string;
+  isFieldDirty: boolean;
+  language: string;
+}
+
+function CustomMultiSelect({
+  selectedValues,
+  onChange,
+  options,
+  separator,
+  isFieldDirty,
+  language,
+}: CustomMultiSelectProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const containerRef = React.useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const displayLabels = selectedValues.map((val) => {
+    const matched = options.find((opt) => opt.value === val);
+    return matched ? matched.label : val;
+  });
+
+  const selectedLabel = displayLabels.length > 0
+    ? displayLabels.join(separator)
+    : (language === 'zh' ? '-- 空白 / 未設定 --' : '-- Blank / Not set --');
+
+  const toggleOption = (optionValue: string) => {
+    const exists = selectedValues.includes(optionValue);
+    const nextValues = exists
+      ? selectedValues.filter((item) => item !== optionValue)
+      : [...selectedValues, optionValue];
+    onChange(nextValues);
+  };
+
+  return (
+    <div ref={containerRef} className="relative w-full">
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        className={`w-full flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all duration-200 outline-none border cursor-pointer ${
+          isFieldDirty
+            ? 'border-emerald-400 font-bold bg-white text-emerald-950 shadow-xs ring-1 ring-emerald-500/20'
+            : 'bg-slate-50/50 hover:bg-slate-50 border-slate-100 hover:border-slate-200 text-slate-700'
+        } ${isOpen ? 'ring-2 ring-emerald-500/20 border-emerald-500 bg-white' : ''}`}
+      >
+        <span className={`truncate text-left ${selectedValues.length === 0 ? 'text-slate-400 font-normal italic' : ''}`}>
+          {selectedLabel}
+        </span>
+        <ChevronDown className={`w-3.5 h-3.5 shrink-0 text-slate-400 transition-transform duration-200 ${isOpen ? 'rotate-180 text-emerald-600' : ''}`} />
+      </button>
+
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: -4, scale: 0.98 }}
+            animate={{ opacity: 1, y: 4, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.98 }}
+            transition={{ duration: 0.15 }}
+            className="absolute z-50 left-0 right-0 bg-white/95 backdrop-blur-xl border border-slate-200/90 shadow-2xl rounded-2xl p-1.5 flex flex-col gap-0.5 max-h-60 overflow-y-auto custom-scrollbar"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                onChange([]);
+                setIsOpen(false);
+              }}
+              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
+                selectedValues.length === 0
+                  ? 'bg-emerald-50 text-emerald-800 font-bold'
+                  : 'text-slate-400 hover:bg-slate-50 hover:text-slate-600'
+              }`}
+            >
+              <span className="italic">{language === 'zh' ? '-- 空白 / 未設定 --' : '-- Blank / Not set --'}</span>
+              {selectedValues.length === 0 && <Check className="w-3.5 h-3.5 text-emerald-600" />}
+            </button>
+
+            {options.map((opt) => {
+              const isSelected = selectedValues.includes(opt.value);
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => toggleOption(opt.value)}
+                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'bg-emerald-50 text-emerald-900 shadow-2xs'
+                      : 'text-slate-700 hover:bg-slate-50 hover:text-emerald-700'
+                  }`}
+                >
+                  <span>{opt.label}</span>
+                  <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${
+                    isSelected
+                      ? 'border-emerald-600 bg-emerald-600 text-white'
+                      : 'border-slate-300 bg-white'
+                  }`}>
+                    {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                  </span>
+                </button>
+              );
+            })}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 type SourceType = 'journal' | 'book' | 'web';
 
 interface ReferencePickerProps {
@@ -1928,6 +2048,44 @@ const floraFieldGroups = (): FieldGroup[] => [
   }
 ];
 
+const FUNGI_LIFE_MODE_OPTIONS = [
+  'Endophytic',
+  'Lichens',
+  'Mycorrhizal',
+  'Pathogenic',
+  'Saprobic',
+  'Symbiotic',
+];
+
+const FUNGI_LIFE_MODE_FALLBACK_CHI: Record<string, string> = {
+  Endophytic: '內生菌',
+  Lichens: '地衣',
+  Mycorrhizal: '菌根菌',
+  Pathogenic: '病原菌',
+  Saprobic: '腐生菌',
+  Symbiotic: '共生菌',
+};
+
+function parseFungiLifeModes(raw: unknown): string[] {
+  if (raw === null || raw === undefined) return [];
+  const text = String(raw).trim();
+  if (!text) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const part of text.split(/[,，、;；]/)) {
+    const token = part.trim();
+    if (!token) continue;
+    const matched = FUNGI_LIFE_MODE_OPTIONS.find(
+      (opt) => opt.toLowerCase() === token.toLowerCase()
+    ) ?? token;
+    if (!seen.has(matched)) {
+      seen.add(matched);
+      result.push(matched);
+    }
+  }
+  return result;
+}
+
 // 3. 真菌 (fungi_species) 欄位組配置 (排除 hkbws_cat, afcd, china_vertebrates_red_list, cites, ebird_species_code, cap170, cap586)
 const fungiFieldGroups = (): FieldGroup[] => [
   {
@@ -1941,6 +2099,8 @@ const fungiFieldGroups = (): FieldGroup[] => [
       { key: 'col_usage_id', labelChi: 'Catalogue of Life ID', labelEng: 'Catalogue of Life ID', type: 'text' },
       { key: 'taxa_group', labelChi: '物種分類群', labelEng: 'Taxa Group', type: 'text' },
       { key: 'informal_group_eng', labelChi: '非正式群組 (英)', labelEng: 'Informal Group (Eng)', type: 'text' },
+      { key: 'life_mode_eng', labelChi: '生活型態 (英)', labelEng: 'Life Mode (Eng)', type: 'select', options: FUNGI_LIFE_MODE_OPTIONS },
+      { key: 'life_mode_chi', labelChi: '生活型態 (中)', labelEng: 'Life Mode (Chi)', type: 'select', options: Object.values(FUNGI_LIFE_MODE_FALLBACK_CHI) },
       { key: 'common_name_chi', labelChi: '中文俗名', labelEng: 'Common Name (Chi)', type: 'text' },
       { key: 'common_name_eng', labelChi: '英文俗名', labelEng: 'Common Name (Eng)', type: 'text' },
       { key: 'scientific_name', labelChi: '學名', labelEng: 'Scientific Name', type: 'text' },
@@ -2163,6 +2323,47 @@ export default function SpeciesDetailEditor({ table, data: inputData, mode = 'ed
     let finalVal: string | number | null = val;
     if (type === 'number') {
       finalVal = val === '' ? null : Number(val);
+    }
+    if (table === 'fungi_species' && (key === 'life_mode_eng' || key === 'life_mode_chi')) {
+      const resolveChiForEng = (eng: string) => {
+        const mappedChi = getTaxonomyChi('life_mode', 'fungi', eng);
+        return mappedChi && mappedChi !== eng
+          ? mappedChi
+          : (FUNGI_LIFE_MODE_FALLBACK_CHI[eng] ?? eng);
+      };
+
+      const selectedEngModes = key === 'life_mode_eng'
+        ? parseFungiLifeModes(val)
+        : (() => {
+            if (!val.trim()) return [];
+            const seen = new Set<string>();
+            const result: string[] = [];
+            for (const part of val.split(/[,，、;；]/)) {
+              const chiToken = part.trim();
+              if (!chiToken) continue;
+              const matchedEng = FUNGI_LIFE_MODE_OPTIONS.find((eng) => {
+                const chi = resolveChiForEng(eng);
+                return chi === chiToken || FUNGI_LIFE_MODE_FALLBACK_CHI[eng] === chiToken;
+              });
+              if (matchedEng && !seen.has(matchedEng)) {
+                seen.add(matchedEng);
+                result.push(matchedEng);
+              }
+            }
+            return result;
+          })();
+
+      if (selectedEngModes.length === 0) {
+        setFormValues(prev => ({ ...prev, life_mode_eng: null, life_mode_chi: null }));
+        return;
+      }
+      const chiParts = selectedEngModes.map(resolveChiForEng);
+      setFormValues(prev => ({
+        ...prev,
+        life_mode_eng: selectedEngModes.join(', '),
+        life_mode_chi: chiParts.join('、'),
+      }));
+      return;
     }
     setFormValues(prev => ({ ...prev, [key]: finalVal }));
   };
@@ -2809,7 +3010,7 @@ export default function SpeciesDetailEditor({ table, data: inputData, mode = 'ed
             {currentGroup.fields.map(field => {
               let val = formValues[field.key] ?? '';
               
-              // 動態計算分類學中文翻譯 (僅限門、綱、目、科、屬、非正式群組、植物類別)
+              // 動態計算分類學中文翻譯 (門、綱、目、科、屬、非正式群組、植物類別)
               const taxonomyChiKeys = ['phylum_chi', 'class_chi', 'order_chi', 'family_chi', 'genus_chi', 'informal_group_chi', 'category_chi'];
               if (taxonomyChiKeys.includes(field.key)) {
                 const rank = field.key.replace('_chi', '');
@@ -2882,6 +3083,35 @@ export default function SpeciesDetailEditor({ table, data: inputData, mode = 'ed
                         <Lock className="w-3.5 h-3.5 text-slate-300 group-hover/readonly:text-slate-400 transition-colors" />
                       </div>
                     </div>
+                  ) : (field.key === 'life_mode_eng' || field.key === 'life_mode_chi') && table === 'fungi_species' ? (
+                    (() => {
+                      const resolveChiForEng = (eng: string) => {
+                        const mapped = getTaxonomyChi('life_mode', 'fungi', eng);
+                        return mapped && mapped !== eng
+                          ? mapped
+                          : (FUNGI_LIFE_MODE_FALLBACK_CHI[eng] ?? eng);
+                      };
+                      const selectedEngModes = parseFungiLifeModes(formValues.life_mode_eng);
+                      const isChiField = field.key === 'life_mode_chi';
+                      const options = FUNGI_LIFE_MODE_OPTIONS.map((eng) => {
+                        const chi = resolveChiForEng(eng);
+                        return isChiField
+                          ? { value: eng, label: chi }
+                          : { value: eng, label: eng };
+                      });
+                      return (
+                        <CustomMultiSelect
+                          selectedValues={selectedEngModes}
+                          onChange={(nextEngModes) => {
+                            handleFieldChange('life_mode_eng', nextEngModes.join(', '), 'select');
+                          }}
+                          options={options}
+                          separator={isChiField ? '、' : ', '}
+                          isFieldDirty={isFieldDirty}
+                          language={language}
+                        />
+                      );
+                    })()
                   ) : isSelect ? (
                     <CustomSelect
                       value={String(val ?? '')}

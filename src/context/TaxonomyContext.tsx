@@ -69,10 +69,11 @@ export const TaxonomyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     // 標準化 taxaType 為 fauna 或 flora
     const normalizedType = taxaType === 'plant' ? 'flora' : (taxaType === 'fauna' ? 'fauna' : taxaType.toLowerCase());
     
-    // 標準化 rank 名稱，確保 informal_group_eng 也能匹配到 informal_group
+    // 標準化 rank 名稱，確保 informal_group_eng / category_eng / life_mode_eng 也能匹配
     let normalizedRank = rank.toLowerCase();
     if (normalizedRank === 'informal_group_eng') normalizedRank = 'informal_group';
     if (normalizedRank === 'category_eng') normalizedRank = 'category';
+    if (normalizedRank === 'life_mode_eng') normalizedRank = 'life_mode';
     
     const key = `${normalizedRank}:${normalizedType}:${nameEng.trim().toLowerCase()}`;
     const result = mappings[key];

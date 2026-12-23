@@ -58,6 +58,7 @@ const RANK_FIELD_MAP = {
   } as Record<string, string>,
   fungi: {
     informal_group: 'informal_group_eng',
+    life_mode: 'life_mode_eng',
     class: 'class_eng',
     order: 'order_eng',
     family: 'family_eng',
@@ -174,7 +175,7 @@ export default function TaxonomyMappingsManager({ mode }: TaxonomyMappingsManage
   const uniqueRanks = useMemo(() => {
     const ranks = Array.from(new Set(data.map(d => d.rank)));
     return ranks.sort((a, b) => {
-      const order = ['taxa_group', 'informal_group', 'category', 'class', 'order', 'family', 'genus'];
+      const order = ['taxa_group', 'informal_group', 'life_mode', 'category', 'class', 'order', 'family', 'genus'];
       return order.indexOf(a) - order.indexOf(b);
     });
   }, [data]);
@@ -728,13 +729,13 @@ export default function TaxonomyMappingsManager({ mode }: TaxonomyMappingsManage
                           type="text"
                           value={editValues.name_eng || ''}
                           onChange={(e) => handleEditChange('name_eng', e.target.value)}
-                          className={`bg-white border border-emerald-300 rounded-lg px-2 py-0.5 text-xs font-bold text-emerald-700 outline-none shadow-inner w-full focus:ring-1 focus:ring-emerald-500 ${item.rank !== 'informal_group' && item.rank !== 'taxa_group' ? 'italic' : ''}`}
+                          className={`bg-white border border-emerald-300 rounded-lg px-2 py-0.5 text-xs font-bold text-emerald-700 outline-none shadow-inner w-full focus:ring-1 focus:ring-emerald-500 ${item.rank !== 'informal_group' && item.rank !== 'taxa_group' && item.rank !== 'life_mode' ? 'italic' : ''}`}
                           onKeyDown={handleKeyDown}
                           autoFocus
                           onClick={(e) => e.stopPropagation()}
                         />
                       ) : (
-                        <span className={`font-bold text-slate-700 text-xs ${item.rank !== 'informal_group' && item.rank !== 'taxa_group' ? 'italic' : ''}`}>{item.name_eng}</span>
+                        <span className={`font-bold text-slate-700 text-xs ${item.rank !== 'informal_group' && item.rank !== 'taxa_group' && item.rank !== 'life_mode' ? 'italic' : ''}`}>{item.name_eng}</span>
                       )}
                     </td>
 
