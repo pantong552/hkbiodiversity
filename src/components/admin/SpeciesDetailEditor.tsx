@@ -2554,7 +2554,7 @@ export default function SpeciesDetailEditor({ table, data: inputData, mode = 'ed
 
         insertPayload.scientific_name = String(formValues.scientific_name || '').trim();
         if (table === 'fungi_species' && !insertPayload.taxa_group) {
-          insertPayload.taxa_group = 'FUNGI';
+          insertPayload.taxa_group = 'Macro fungi';
         }
 
         let createdRow: SpeciesEditorData = { ...insertPayload };

@@ -57,8 +57,10 @@ const RANK_FIELD_MAP = {
     genus: 'genus_eng'
   } as Record<string, string>,
   fungi: {
+    taxa_group: 'taxa_group',
     informal_group: 'informal_group_eng',
     life_mode: 'life_mode_eng',
+    phylum: 'phylum_eng',
     class: 'class_eng',
     order: 'order_eng',
     family: 'family_eng',
@@ -175,7 +177,7 @@ export default function TaxonomyMappingsManager({ mode }: TaxonomyMappingsManage
   const uniqueRanks = useMemo(() => {
     const ranks = Array.from(new Set(data.map(d => d.rank)));
     return ranks.sort((a, b) => {
-      const order = ['taxa_group', 'informal_group', 'life_mode', 'category', 'class', 'order', 'family', 'genus'];
+      const order = ['taxa_group', 'informal_group', 'life_mode', 'category', 'phylum', 'class', 'order', 'family', 'genus'];
       return order.indexOf(a) - order.indexOf(b);
     });
   }, [data]);
@@ -204,7 +206,9 @@ export default function TaxonomyMappingsManager({ mode }: TaxonomyMappingsManage
 
       // 1. Fetch ALL taxonomy names from species/plant_species/fungi_species table (with pagination)
       const distinctPromises = Object.entries(rankFields).map(async ([rank, field]) => {
-        const selectFields = (mode === 'fauna' || mode === 'fungi') ? `${field}, taxa_group` : `${field}, category_eng`;
+        const selectFields = (mode === 'fauna' || mode === 'fungi')
+          ? (field === 'taxa_group' ? 'taxa_group' : `${field}, taxa_group`)
+          : (field === 'category_eng' ? 'category_eng' : `${field}, category_eng`);
         const uniqueMap = new Map<string, { group: string; count: number }>();
         let offset = 0;
         const limit = 1000;
@@ -222,14 +226,31 @@ export default function TaxonomyMappingsManager({ mode }: TaxonomyMappingsManage
           batchData.forEach((item: Record<string, unknown>) => {
             const rawName = item[field];
             const name = typeof rawName === 'string' ? rawName.trim() : '';
-            if (name) {
-              const rawGroup = item.taxa_group || (mode === 'flora' ? item.category_eng : '');
-              const group = typeof rawGroup === 'string' ? rawGroup : '';
-              const key = `${name}||${group}`;
-              
-              const current = uniqueMap.get(key) || { group, count: 0 };
-              uniqueMap.set(key, { ...current, count: current.count + 1 });
+            if (!name) return;
+            const rawGroup = item.taxa_group || (mode === 'flora' ? item.category_eng : '');
+            const group = typeof rawGroup === 'string' ? rawGroup : '';
+
+            if (mode === 'fungi' && rank === 'life_mode') {
+              // life_mode 支援多選，依分隔符拆開統計包含該類型的物種數（同一物種去重）
+              const tokens = Array.from(
+                new Set(
+                  name
+                    .split(/[,，、;；]/)
+                    .map((part) => part.trim())
+                    .filter(Boolean)
+                )
+              );
+              tokens.forEach((token) => {
+                const key = `${token}||${group}`;
+                const current = uniqueMap.get(key) || { group, count: 0 };
+                uniqueMap.set(key, { ...current, count: current.count + 1 });
+              });
+              return;
             }
+
+            const key = `${name}||${group}`;
+            const current = uniqueMap.get(key) || { group, count: 0 };
+            uniqueMap.set(key, { ...current, count: current.count + 1 });
           });
 
           if (batchData.length < limit) break;
@@ -278,6 +299,33 @@ export default function TaxonomyMappingsManager({ mode }: TaxonomyMappingsManage
         };
       });
 
+      // 4. 針對 fungi 的 life_mode，補齊 taxonomy_mappings 中尚未出現在物種資料的類型（顯示為 0 species）
+      if (mode === 'fungi') {
+        const existingLifeModeKeys = new Set(
+          mergedData
+            .filter(d => d.rank === 'life_mode')
+            .map(d => d.name_eng.trim().toLowerCase())
+        );
+        const defaultFungiGroup =
+          mergedData.find(d => d.rank === 'taxa_group' && d.taxa_group)?.taxa_group
+          || mergedData.find(d => d.taxa_group)?.taxa_group
+          || 'Macro fungi';
+        allMappings
+          .filter(m => m.rank === 'life_mode' && !existingLifeModeKeys.has(m.name_eng.trim().toLowerCase()))
+          .forEach(m => {
+            mergedData.push({
+              id: m.id,
+              rank: m.rank,
+              taxa_type: taxaType,
+              taxa_group: defaultFungiGroup,
+              name_eng: m.name_eng,
+              name_chi: m.name_chi || '',
+              species_count: 0,
+              is_from_mappings: true,
+            });
+          });
+      }
+
       setData(mergedData);
     } catch (err) {
       console.error('Error fetching data:', err);
@@ -310,7 +358,10 @@ export default function TaxonomyMappingsManager({ mode }: TaxonomyMappingsManage
       const targetTable = mode === 'fauna' ? 'species' : (mode === 'fungi' ? 'fungi_species' : 'plant_species');
       const dbField = (RANK_FIELD_MAP[mode] || RANK_FIELD_MAP.fauna)[item.rank];
 
-      const newNameEng = (editValues.name_eng !== undefined ? editValues.name_eng : item.name_eng).trim();
+      const isLifeMode = item.rank === 'life_mode';
+      const newNameEng = isLifeMode
+        ? item.name_eng.trim()
+        : (editValues.name_eng !== undefined ? editValues.name_eng : item.name_eng).trim();
       const newNameChi = (editValues.name_chi !== undefined ? editValues.name_chi : item.name_chi).trim();
       const oldNameEng = item.name_eng.trim();
 
@@ -349,13 +400,38 @@ export default function TaxonomyMappingsManager({ mode }: TaxonomyMappingsManage
         if (insertedData) savedId = insertedData.id;
       }
 
-      // 2. Sync with species/plant_species table if name_eng changed
-      if (dbField && newNameEng && newNameEng !== oldNameEng) {
+      // 2. Sync with species/plant_species table if name_eng changed (life_mode 為固定 6 種英文值，跳過覆蓋整欄)
+      if (!isLifeMode && dbField && newNameEng && newNameEng !== oldNameEng) {
         const { error: syncError } = await supabase
           .from(targetTable)
           .update({ [dbField]: newNameEng })
           .eq(dbField, oldNameEng);
         if (syncError) throw syncError;
+      }
+
+      // 2.5 若更新的是 fungi 的 life_mode 中文翻譯，重新觸發對應物種的 life_mode_chi 同步
+      if (mode === 'fungi' && isLifeMode) {
+        const { data: affectedRows, error: fetchAffectedError } = await supabase
+          .from('fungi_species')
+          .select('id, life_mode_eng')
+          .ilike('life_mode_eng', `%${oldNameEng}%`);
+        if (!fetchAffectedError && affectedRows && affectedRows.length > 0) {
+          await Promise.all(
+            affectedRows
+              .filter((row: { id: number; life_mode_eng: string | null }) =>
+                String(row.life_mode_eng || '')
+                  .split(/[,，、;；]/)
+                  .map((part) => part.trim().toLowerCase())
+                  .includes(oldNameEng.toLowerCase())
+              )
+              .map((row: { id: number; life_mode_eng: string | null }) =>
+                supabase
+                  .from('fungi_species')
+                  .update({ life_mode_eng: row.life_mode_eng })
+                  .eq('id', row.id)
+              )
+          );
+        }
       }
 
       // 3. Update local state immediately for instant feedback
@@ -716,7 +792,7 @@ export default function TaxonomyMappingsManager({ mode }: TaxonomyMappingsManage
                     <td className="px-4 py-1.5">
                       <span className="px-2 py-0.5 bg-slate-50 text-slate-600 rounded-lg text-[10px] font-black uppercase ring-1 ring-slate-100/50">
                         {language === 'zh' 
-                          ? getTaxonomyChi('taxa_group', mode, item.taxa_group || '') 
+                          ? getTaxonomyChi(mode === 'flora' ? 'category' : 'taxa_group', mode, item.taxa_group || '') 
                           : item.taxa_group
                         }
                       </span>
@@ -724,18 +800,23 @@ export default function TaxonomyMappingsManager({ mode }: TaxonomyMappingsManage
                     
                     {/* Editable Eng Name */}
                     <td className="px-4 py-1.5">
-                      {isEditing ? (
+                      {isEditing && item.rank !== 'life_mode' ? (
                         <input
                           type="text"
                           value={editValues.name_eng || ''}
                           onChange={(e) => handleEditChange('name_eng', e.target.value)}
-                          className={`bg-white border border-emerald-300 rounded-lg px-2 py-0.5 text-xs font-bold text-emerald-700 outline-none shadow-inner w-full focus:ring-1 focus:ring-emerald-500 ${item.rank !== 'informal_group' && item.rank !== 'taxa_group' && item.rank !== 'life_mode' ? 'italic' : ''}`}
+                          className={`bg-white border border-emerald-300 rounded-lg px-2 py-0.5 text-xs font-bold text-emerald-700 outline-none shadow-inner w-full focus:ring-1 focus:ring-emerald-500 ${item.rank !== 'informal_group' && item.rank !== 'taxa_group' ? 'italic' : ''}`}
                           onKeyDown={handleKeyDown}
                           autoFocus
                           onClick={(e) => e.stopPropagation()}
                         />
                       ) : (
-                        <span className={`font-bold text-slate-700 text-xs ${item.rank !== 'informal_group' && item.rank !== 'taxa_group' && item.rank !== 'life_mode' ? 'italic' : ''}`}>{item.name_eng}</span>
+                        <span
+                          className={`font-bold text-slate-700 text-xs ${item.rank !== 'informal_group' && item.rank !== 'taxa_group' && item.rank !== 'life_mode' ? 'italic' : ''}`}
+                          title={isEditing && item.rank === 'life_mode' ? (language === 'zh' ? '生活型態英文為固定值，不可修改' : 'Life mode English key is fixed') : undefined}
+                        >
+                          {item.name_eng}
+                        </span>
                       )}
                     </td>
 
@@ -748,6 +829,7 @@ export default function TaxonomyMappingsManager({ mode }: TaxonomyMappingsManage
                           onChange={(e) => handleEditChange('name_chi', e.target.value)}
                           className="bg-white border border-emerald-300 rounded-lg px-2 py-0.5 text-xs font-black text-slate-800 outline-none shadow-inner w-full focus:ring-1 focus:ring-emerald-500"
                           onKeyDown={handleKeyDown}
+                          autoFocus={item.rank === 'life_mode'}
                           onClick={(e) => e.stopPropagation()}
                         />
                       ) : (

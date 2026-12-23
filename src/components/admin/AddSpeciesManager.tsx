@@ -99,7 +99,7 @@ export default function AddSpeciesManager({ onNavigateToManager }: AddSpeciesMan
   // 依類別提供對應的初始預設欄位
   const initialData = useMemo<SpeciesEditorData>(() => {
     if (selectedCategory === 'fungi') {
-      return { taxa_group: 'FUNGI', iucn: 'NE', native_status: 'Native' };
+      return { taxa_group: 'Macro fungi', iucn: 'NE', native_status: 'Native' };
     }
     return {};
   }, [selectedCategory]);
