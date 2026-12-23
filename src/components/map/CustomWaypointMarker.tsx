@@ -30,6 +30,7 @@ interface CustomWaypointMarkerProps {
   waypoint: CustomWaypoint;
   index: number;
   isSelected: boolean;
+  draggable?: boolean;
   language: 'zh' | 'en';
   onSelect: (waypoint: CustomWaypoint, anchorRect: DOMRect) => void;
   onDragEnd: (id: string, coordinates: [number, number]) => void;
@@ -39,6 +40,7 @@ export default function CustomWaypointMarker({
   waypoint,
   index,
   isSelected,
+  draggable = false,
   language,
   onSelect,
   onDragEnd,
@@ -59,15 +61,17 @@ export default function CustomWaypointMarker({
       longitude={waypoint.coordinates[0]}
       latitude={waypoint.coordinates[1]}
       anchor="bottom"
-      draggable
+      draggable={draggable}
       subpixelPositioning
       style={{ zIndex: isSelected ? 40 : isDragging ? 35 : isHovered ? 30 : 20 }}
       onDragStart={() => {
+        if (!draggable) return;
         isDraggingRef.current = true;
         setIsDragging(true);
         setIsHovered(false);
       }}
       onDragEnd={(event) => {
+        if (!draggable) return;
         setIsDragging(false);
         onDragEnd(waypoint.id, [event.lngLat.lng, event.lngLat.lat]);
         window.setTimeout(() => {
@@ -96,11 +100,10 @@ export default function CustomWaypointMarker({
                 exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.94 }}
                 transition={{ duration: prefersReducedMotion ? 0.08 : 0.16, ease: 'easeOut' }}
                 style={{ transformOrigin: 'bottom center' }}
-                className={`max-w-[160px] truncate whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-bold tracking-tight shadow-md backdrop-blur-md ${
-                  isSelected
-                    ? 'border-slate-900/15 bg-slate-900/90 text-white'
-                    : 'border-white/80 bg-white/95 text-slate-800'
-                }`}
+                className={`max-w-[160px] truncate whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-bold tracking-tight shadow-md backdrop-blur-md ${isSelected
+                  ? 'border-slate-900/15 bg-slate-900/90 text-white'
+                  : 'border-white/80 bg-white/95 text-slate-800'
+                  }`}
               >
                 {trimmedName}
               </motion.div>
@@ -125,9 +128,8 @@ export default function CustomWaypointMarker({
               onSelect(waypoint, rect);
             }
           }}
-          className={`relative flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 ${
-            isDragging ? 'cursor-grabbing' : 'cursor-pointer'
-          }`}
+          className={`relative flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 ${isDragging ? 'cursor-grabbing' : 'cursor-pointer'
+            }`}
         >
           {/* 選中時的脈動光環 */}
           {isSelected && (
@@ -141,9 +143,8 @@ export default function CustomWaypointMarker({
           {/* 地面投影 */}
           <span
             aria-hidden="true"
-            className={`pointer-events-none absolute -bottom-0.5 h-1.5 rounded-full bg-slate-900/25 blur-[2px] transition-all duration-150 ${
-              isDragging ? 'w-2.5 opacity-40' : 'w-4 opacity-70 group-hover:w-5'
-            }`}
+            className={`pointer-events-none absolute -bottom-0.5 h-1.5 rounded-full bg-slate-900/25 blur-[2px] transition-all duration-150 ${isDragging ? 'w-2.5 opacity-40' : 'w-4 opacity-70 group-hover:w-5'
+              }`}
           />
 
           {/* 現代化幾何水滴 Pin SVG */}

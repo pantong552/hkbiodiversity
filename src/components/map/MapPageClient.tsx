@@ -1936,11 +1936,10 @@ function RouteElevationPanel({
                 title={isZh ? '自訂估算速度與上下坡係數' : 'Customize speed & slope factors'}
                 aria-label={isZh ? '自訂估算速度與上下坡係數' : 'Customize speed & slope factors'}
                 aria-expanded={isSpeedSettingsOpen}
-                className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition ${
-                  isSpeedSettingsOpen
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
-                }`}
+                className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition ${isSpeedSettingsOpen
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
+                  }`}
               >
                 <Settings className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -1965,11 +1964,10 @@ function RouteElevationPanel({
                 title={isZh ? '依 DEM 補齊／取代高度' : 'Fill/replace elevations from DEM'}
                 aria-label={isZh ? '依 DEM 補齊／取代高度' : 'Fill/replace elevations from DEM'}
                 aria-expanded={isDemPanelOpen}
-                className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition ${
-                  isDemPanelOpen
-                    ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
-                    : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
-                }`}
+                className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition ${isDemPanelOpen
+                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                  : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
+                  }`}
               >
                 <Mountain className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -2041,11 +2039,10 @@ function RouteElevationPanel({
                   title={isZh ? '鏡頭跟隨游標' : 'Follow marker'}
                   aria-label={isZh ? '鏡頭跟隨游標' : 'Follow marker'}
                   aria-pressed={currentFollowCamera}
-                  className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition ${
-                    currentFollowCamera
-                      ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
-                      : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'
-                  }`}
+                  className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition ${currentFollowCamera
+                    ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                    : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'
+                    }`}
                 >
                   <Footprints className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -2135,11 +2132,10 @@ function RouteElevationPanel({
                               type="button"
                               aria-pressed={selectedDemModel === modelId}
                               onClick={() => setSelectedDemModel(modelId)}
-                              className={`cursor-pointer truncate rounded-md px-2 py-1 text-[10.5px] font-bold transition ${
-                                selectedDemModel === modelId
-                                  ? 'bg-white text-emerald-700 shadow-xs'
-                                  : 'text-slate-600 hover:text-slate-900'
-                              }`}
+                              className={`cursor-pointer truncate rounded-md px-2 py-1 text-[10.5px] font-bold transition ${selectedDemModel === modelId
+                                ? 'bg-white text-emerald-700 shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                                }`}
                             >
                               {DEM_SOURCES[modelId].name[language]}
                             </button>
@@ -2410,33 +2406,33 @@ function RouteElevationPanel({
                           </div>
                         </div>
 
-                      {/* 第二排：播放即時數據（常駐顯示，與第一排等寬三欄對齊） */}
-                      <div className="mt-1.5 grid grid-cols-3 gap-2 border-t border-slate-200/70 pt-1.5">
-                        <div className="min-w-0">
-                          <p className="font-sans text-[9px] font-semibold text-slate-400">{isZh ? '時間' : 'Time'}</p>
-                          <p className="truncate font-bold text-slate-900">
-                            {activePlayback && playbackFrame
-                              ? `${formatPlaybackDuration(hudElapsedMs)} / ${formatPlaybackDuration(activePlayback.timeline.totalDurationMs)}`
-                              : '--:--'}
-                          </p>
+                        {/* 第二排：播放即時數據（常駐顯示，與第一排等寬三欄對齊） */}
+                        <div className="mt-1.5 grid grid-cols-3 gap-2 border-t border-slate-200/70 pt-1.5">
+                          <div className="min-w-0">
+                            <p className="font-sans text-[9px] font-semibold text-slate-400">{isZh ? '時間' : 'Time'}</p>
+                            <p className="truncate font-bold text-slate-900">
+                              {activePlayback && playbackFrame
+                                ? `${formatPlaybackDuration(hudElapsedMs)} / ${formatPlaybackDuration(activePlayback.timeline.totalDurationMs)}`
+                                : '--:--'}
+                            </p>
+                          </div>
+                          <div className="min-w-0 border-l border-slate-200/70 pl-2">
+                            <p className="font-sans text-[9px] font-semibold text-slate-400">{isZh ? '距離' : 'Dist'}</p>
+                            <p className="truncate font-bold text-emerald-700">
+                              {activePlayback && playbackFrame
+                                ? `${(playbackFrame.distanceMeters / 1000).toFixed(2)} km`
+                                : (hasChart ? '0.00 km' : '--')}
+                            </p>
+                          </div>
+                          <div className="min-w-0 border-l border-slate-200/70 pl-2">
+                            <p className="font-sans text-[9px] font-semibold text-slate-400">{isZh ? '速度' : 'Speed'}</p>
+                            <p className="truncate font-bold text-sky-700">
+                              {activePlayback && playbackFrame
+                                ? playbackFrame.speedKmh.toFixed(1)
+                                : (hasChart ? '0.0' : '--')} <span className="text-[9px] font-medium text-sky-600/80">km/h</span>
+                            </p>
+                          </div>
                         </div>
-                        <div className="min-w-0 border-l border-slate-200/70 pl-2">
-                          <p className="font-sans text-[9px] font-semibold text-slate-400">{isZh ? '距離' : 'Dist'}</p>
-                          <p className="truncate font-bold text-emerald-700">
-                            {activePlayback && playbackFrame
-                              ? `${(playbackFrame.distanceMeters / 1000).toFixed(2)} km`
-                              : (hasChart ? '0.00 km' : '--')}
-                          </p>
-                        </div>
-                        <div className="min-w-0 border-l border-slate-200/70 pl-2">
-                          <p className="font-sans text-[9px] font-semibold text-slate-400">{isZh ? '速度' : 'Speed'}</p>
-                          <p className="truncate font-bold text-sky-700">
-                            {activePlayback && playbackFrame
-                              ? playbackFrame.speedKmh.toFixed(1)
-                              : (hasChart ? '0.0' : '--')} <span className="text-[9px] font-medium text-sky-600/80">km/h</span>
-                          </p>
-                        </div>
-                      </div>
                       </div>
                     </motion.div>
                   )}
@@ -3610,7 +3606,9 @@ export default function MapPageClient() {
 
   useEffect(() => {
     if (!speciesColorPickerAnchor || !speciesColorPickerSpeciesKey) return;
-    speciesColorPickerRef.current?.querySelector('input')?.focus();
+    if (!window.matchMedia('(max-width: 639px), (pointer: coarse)').matches) {
+      speciesColorPickerRef.current?.querySelector('input')?.focus();
+    }
 
     const handlePointerDown = (event: globalThis.PointerEvent) => {
       if (!(event.target instanceof Node)) return;
@@ -3790,19 +3788,19 @@ export default function MapPageClient() {
   } | null>(null);
   const [selectedPolygonHighlight, setSelectedPolygonHighlight] = useState<
     | {
-        kind: 'protected-area';
-        layerId: ProtectedAreaLayerId;
-        color: string;
-        feature: FeatureCollection['features'][number];
-        selectionId: number;
-      }
+      kind: 'protected-area';
+      layerId: ProtectedAreaLayerId;
+      color: string;
+      feature: FeatureCollection['features'][number];
+      selectionId: number;
+    }
     | {
-        kind: 'habitat';
-        habitatId: HabitatTypeId;
-        color: string;
-        feature: FeatureCollection['features'][number];
-        selectionId: number;
-      }
+      kind: 'habitat';
+      habitatId: HabitatTypeId;
+      color: string;
+      feature: FeatureCollection['features'][number];
+      selectionId: number;
+    }
     | null
   >(null);
   const polygonSelectionCounterRef = useRef(0);
@@ -6488,29 +6486,129 @@ export default function MapPageClient() {
     }
 
     if (isMobileViewport) {
-      let userToggledAttribution = false;
-      const collapseMobileAttribution = () => {
-        if (userToggledAttribution || !attribution) return;
-        attribution.classList.remove('maplibregl-compact-show', 'maplibregl-attrib-expanded', 'maplibregl-attrib-truncated');
-        attribution.removeAttribute('open');
-      };
+      let isMobileAttribOpen = false;
+      let isDraggingScroll = false;
+      let dragStartX = 0;
+      let dragStartScrollLeft = 0;
+      let didDragScroll = false;
 
       const toggleButton = attribution?.querySelector<HTMLElement>('summary.maplibregl-ctrl-attrib-button');
-      const onUserToggle = () => {
-        userToggledAttribution = true;
-      };
-      toggleButton?.addEventListener('pointerdown', onUserToggle);
 
-      collapseMobileAttribution();
-      const rafId = window.requestAnimationFrame(collapseMobileAttribution);
-      map.on('styledata', collapseMobileAttribution);
-      map.on('sourcedata', collapseMobileAttribution);
+      const syncMobileAttributionState = () => {
+        if (!attribution) return;
+        // 保持 <details open>，讓 CSS transition 可以在開關雙向平滑執行
+        attribution.setAttribute('open', '');
+        attribution.classList.remove('maplibregl-compact-show', 'maplibregl-attrib-expanded', 'maplibregl-attrib-truncated');
+        attribution.classList.toggle('maplibregl-mobile-attrib-open', isMobileAttribOpen);
+        toggleButton?.setAttribute('aria-expanded', String(isMobileAttribOpen));
+      };
+
+      const onToggleClick = (event: MouseEvent) => {
+        event.preventDefault();
+        event.stopPropagation();
+        isMobileAttribOpen = !isMobileAttribOpen;
+        syncMobileAttributionState();
+        if (!isMobileAttribOpen && attributionInner) {
+          attributionInner.scrollLeft = 0;
+        }
+      };
+
+      const onDocumentPointerDown = (event: globalThis.PointerEvent) => {
+        if (!isMobileAttribOpen || !attribution) return;
+        if (event.target instanceof Node && attribution.contains(event.target)) return;
+        isMobileAttribOpen = false;
+        syncMobileAttributionState();
+      };
+
+      // 防止觸控拖拉 credit 時連帶拖動底層地圖
+      const stopTouchPropagation = (event: TouchEvent) => {
+        event.stopPropagation();
+      };
+
+      // 支援滑鼠按住拖拉水平捲動（方便在 Mobile mode 模擬器或混合裝置操作）
+      const onInnerPointerDown = (event: globalThis.PointerEvent) => {
+        event.stopPropagation();
+        if (!attributionInner || event.pointerType === 'touch') return;
+        isDraggingScroll = true;
+        didDragScroll = false;
+        dragStartX = event.clientX;
+        dragStartScrollLeft = attributionInner.scrollLeft;
+        attributionInner.classList.add('is-dragging');
+        try {
+          attributionInner.setPointerCapture(event.pointerId);
+        } catch {
+          // ignore
+        }
+      };
+
+      const onInnerPointerMove = (event: globalThis.PointerEvent) => {
+        if (!isDraggingScroll || !attributionInner) return;
+        const deltaX = event.clientX - dragStartX;
+        if (Math.abs(deltaX) > 4) {
+          didDragScroll = true;
+        }
+        attributionInner.scrollLeft = dragStartScrollLeft - deltaX;
+      };
+
+      const endInnerDrag = (event: globalThis.PointerEvent) => {
+        if (!isDraggingScroll || !attributionInner) return;
+        isDraggingScroll = false;
+        attributionInner.classList.remove('is-dragging');
+        try {
+          if (attributionInner.hasPointerCapture(event.pointerId)) {
+            attributionInner.releasePointerCapture(event.pointerId);
+          }
+        } catch {
+          // ignore
+        }
+      };
+
+      const onInnerClickCapture = (event: MouseEvent) => {
+        if (didDragScroll) {
+          event.preventDefault();
+          event.stopPropagation();
+          didDragScroll = false;
+        }
+      };
+
+      const onInnerWheel = (event: WheelEvent) => {
+        if (!attributionInner) return;
+        event.stopPropagation();
+        if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+          attributionInner.scrollLeft += event.deltaY;
+        }
+      };
+
+      toggleButton?.addEventListener('click', onToggleClick);
+      document.addEventListener('pointerdown', onDocumentPointerDown);
+      attributionInner?.addEventListener('touchstart', stopTouchPropagation, { passive: true });
+      attributionInner?.addEventListener('touchmove', stopTouchPropagation, { passive: true });
+      attributionInner?.addEventListener('pointerdown', onInnerPointerDown);
+      attributionInner?.addEventListener('pointermove', onInnerPointerMove);
+      attributionInner?.addEventListener('pointerup', endInnerDrag);
+      attributionInner?.addEventListener('pointercancel', endInnerDrag);
+      attributionInner?.addEventListener('click', onInnerClickCapture, true);
+      attributionInner?.addEventListener('wheel', onInnerWheel, { passive: true });
+
+      syncMobileAttributionState();
+      const rafId = window.requestAnimationFrame(syncMobileAttributionState);
+      map.on('styledata', syncMobileAttributionState);
+      map.on('sourcedata', syncMobileAttributionState);
 
       return () => {
         window.cancelAnimationFrame(rafId);
-        toggleButton?.removeEventListener('pointerdown', onUserToggle);
-        map.off('styledata', collapseMobileAttribution);
-        map.off('sourcedata', collapseMobileAttribution);
+        toggleButton?.removeEventListener('click', onToggleClick);
+        document.removeEventListener('pointerdown', onDocumentPointerDown);
+        attributionInner?.removeEventListener('touchstart', stopTouchPropagation);
+        attributionInner?.removeEventListener('touchmove', stopTouchPropagation);
+        attributionInner?.removeEventListener('pointerdown', onInnerPointerDown);
+        attributionInner?.removeEventListener('pointermove', onInnerPointerMove);
+        attributionInner?.removeEventListener('pointerup', endInnerDrag);
+        attributionInner?.removeEventListener('pointercancel', endInnerDrag);
+        attributionInner?.removeEventListener('click', onInnerClickCapture, true);
+        attributionInner?.removeEventListener('wheel', onInnerWheel);
+        map.off('styledata', syncMobileAttributionState);
+        map.off('sourcedata', syncMobileAttributionState);
         map.removeControl(attributionControl);
       };
     }
@@ -6676,11 +6774,11 @@ export default function MapPageClient() {
         diff: !is3DModeEnabled && !isOfflineOsmMode && hadReadyStyle,
         ...(hadReadyStyle
           ? {
-              transformStyle: (previousStyle, nextStyle) => {
-                if (!previousStyle || !previousStyle.sources) return nextStyle;
-                return preserveTerrainLayers(previousStyle, nextStyle);
-              },
-            }
+            transformStyle: (previousStyle, nextStyle) => {
+              if (!previousStyle || !previousStyle.sources) return nextStyle;
+              return preserveTerrainLayers(previousStyle, nextStyle);
+            },
+          }
           : {}),
       });
     };
@@ -7336,8 +7434,8 @@ export default function MapPageClient() {
           attributionControl={false}
           maxZoom={
             currentStyleId === 'landsd-vector'
-            || currentStyleId === 'openmaptiles-bright'
-            || currentStyleId === 'arcgis-vector'
+              || currentStyleId === 'openmaptiles-bright'
+              || currentStyleId === 'arcgis-vector'
               ? 20
               : 18
           }
@@ -8363,6 +8461,7 @@ export default function MapPageClient() {
               waypoint={waypoint}
               index={index}
               isSelected={activeWaypointMenu?.waypointId === waypoint.id}
+              draggable={isWaypointAddMode}
               language={language}
               onSelect={(selectedWaypoint, anchorRect) => {
                 closeMapPanels();
@@ -8508,8 +8607,8 @@ export default function MapPageClient() {
                   speciesGridPanelDragControls.start(event);
                 }}
                 className={`flex shrink-0 touch-none cursor-grab select-none bg-emerald-800 px-4 text-white active:cursor-grabbing ${isMobileViewport
-                    ? 'flex-col rounded-t-[2.5rem] pb-4 pt-2'
-                    : 'items-center justify-between gap-3 rounded-t-3xl py-4 sm:px-5'
+                  ? 'flex-col rounded-t-[2.5rem] pb-4 pt-2'
+                  : 'items-center justify-between gap-3 rounded-t-3xl py-4 sm:px-5'
                   }`}
               >
                 {isMobileViewport && (
@@ -8599,8 +8698,8 @@ export default function MapPageClient() {
                             ?.focus();
                         }}
                         className={`flex min-w-0 max-w-[75%] shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 motion-reduce:transition-none ${isActive
-                            ? 'bg-white text-emerald-900 shadow-sm ring-1 ring-slate-200'
-                            : 'text-slate-500 hover:bg-white/70 hover:text-slate-800'
+                          ? 'bg-white text-emerald-900 shadow-sm ring-1 ring-slate-200'
+                          : 'text-slate-500 hover:bg-white/70 hover:text-slate-800'
                           }`}
                       >
                         <span
@@ -8953,12 +9052,12 @@ export default function MapPageClient() {
                                   ? '篩選 iNaturalist、BGIS、eBird 網格'
                                   : 'Filter iNaturalist, BGIS, and eBird grids'}
                                 className={`relative flex h-8 w-6 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${layer.gridState.status !== 'ready'
-                                    ? 'cursor-not-allowed text-slate-300'
-                                    : speciesSourceFilter?.speciesKey === layer.speciesKey
-                                      ? 'cursor-pointer bg-emerald-50 text-emerald-700'
-                                      : layer.hasActiveSourceFilter
-                                        ? 'cursor-pointer text-emerald-700 hover:bg-emerald-50/70'
-                                        : 'cursor-pointer text-slate-500 hover:text-emerald-700'
+                                  ? 'cursor-not-allowed text-slate-300'
+                                  : speciesSourceFilter?.speciesKey === layer.speciesKey
+                                    ? 'cursor-pointer bg-emerald-50 text-emerald-700'
+                                    : layer.hasActiveSourceFilter
+                                      ? 'cursor-pointer text-emerald-700 hover:bg-emerald-50/70'
+                                      : 'cursor-pointer text-slate-500 hover:text-emerald-700'
                                   }`}
                               >
                                 <Filter className="h-3.5 w-3.5" aria-hidden="true" />
@@ -9105,112 +9204,112 @@ export default function MapPageClient() {
                 className="fixed z-[1200] max-h-[calc(100dvh-24px)] w-[min(17.5rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl shadow-slate-900/20"
                 style={{ left: speciesSourceFilter.left, top: speciesSourceFilter.top }}
               >
-            <div className="mb-3 flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
-                  {language === 'zh' ? '資料來源篩選' : 'Source filter'}
-                </p>
-                <p
-                  id={`species-grid-source-filter-title-${activeSpeciesSourceFilterLayer.colorIndex}`}
-                  className="truncate text-sm font-semibold italic text-slate-800"
-                >
-                  {activeSpeciesSourceFilterLayer.species.scientific_name}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  speciesSourceFilter.anchor.focus();
-                  setSpeciesSourceFilter(null);
-                }}
-                aria-label={language === 'zh' ? '關閉資料來源篩選' : 'Close source filter'}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-            <div className="space-y-1.5">
-              {([
-                {
-                  key: 'inat' as const,
-                  label: 'iNaturalist',
-                  dotClass: 'bg-emerald-600',
-                  count: activeSpeciesSourceFilterLayer.sourceGridCounts.inat,
-                },
-                {
-                  key: 'bgis' as const,
-                  label: 'BGIS',
-                  dotClass: 'bg-teal-600',
-                  count: activeSpeciesSourceFilterLayer.sourceGridCounts.bgis,
-                },
-                {
-                  key: 'ebird' as const,
-                  label: 'eBird',
-                  dotClass: 'bg-sky-600',
-                  count: activeSpeciesSourceFilterLayer.sourceGridCounts.ebird,
-                },
-              ]).map((source) => {
-                const isChecked = activeSpeciesSourceFilterLayer.sources[source.key];
-                return (
+                <div className="mb-3 flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+                      {language === 'zh' ? '資料來源篩選' : 'Source filter'}
+                    </p>
+                    <p
+                      id={`species-grid-source-filter-title-${activeSpeciesSourceFilterLayer.colorIndex}`}
+                      className="truncate text-sm font-semibold italic text-slate-800"
+                    >
+                      {activeSpeciesSourceFilterLayer.species.scientific_name}
+                    </p>
+                  </div>
                   <button
-                    key={source.key}
                     type="button"
-                    role="checkbox"
-                    aria-checked={isChecked}
-                    onClick={() => toggleSpeciesGridSource(activeSpeciesSourceFilterLayer.speciesKey, source.key)}
-                    className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${isChecked
-                        ? 'border-slate-200 bg-slate-50/80 text-slate-800 hover:bg-slate-100/80'
-                        : 'border-slate-100 bg-white text-slate-400 hover:bg-slate-50'
-                      }`}
+                    onClick={() => {
+                      speciesSourceFilter.anchor.focus();
+                      setSpeciesSourceFilter(null);
+                    }}
+                    aria-label={language === 'zh' ? '關閉資料來源篩選' : 'Close source filter'}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
                   >
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        aria-hidden="true"
-                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${isChecked
-                            ? 'border-emerald-600 bg-emerald-600 text-white'
-                            : 'border-slate-300 bg-white text-transparent'
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+                <div className="space-y-1.5">
+                  {([
+                    {
+                      key: 'inat' as const,
+                      label: 'iNaturalist',
+                      dotClass: 'bg-emerald-600',
+                      count: activeSpeciesSourceFilterLayer.sourceGridCounts.inat,
+                    },
+                    {
+                      key: 'bgis' as const,
+                      label: 'BGIS',
+                      dotClass: 'bg-teal-600',
+                      count: activeSpeciesSourceFilterLayer.sourceGridCounts.bgis,
+                    },
+                    {
+                      key: 'ebird' as const,
+                      label: 'eBird',
+                      dotClass: 'bg-sky-600',
+                      count: activeSpeciesSourceFilterLayer.sourceGridCounts.ebird,
+                    },
+                  ]).map((source) => {
+                    const isChecked = activeSpeciesSourceFilterLayer.sources[source.key];
+                    return (
+                      <button
+                        key={source.key}
+                        type="button"
+                        role="checkbox"
+                        aria-checked={isChecked}
+                        onClick={() => toggleSpeciesGridSource(activeSpeciesSourceFilterLayer.speciesKey, source.key)}
+                        className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${isChecked
+                          ? 'border-slate-200 bg-slate-50/80 text-slate-800 hover:bg-slate-100/80'
+                          : 'border-slate-100 bg-white text-slate-400 hover:bg-slate-50'
                           }`}
                       >
-                        <Check className="h-3 w-3" strokeWidth={3} />
-                      </span>
-                      <span
-                        aria-hidden="true"
-                        className={`h-2 w-2 shrink-0 rounded-full ${source.dotClass} ${isChecked ? 'opacity-100' : 'opacity-35'}`}
-                      />
-                      <span className="truncate text-xs font-semibold">
-                        {source.label}
-                      </span>
-                    </span>
-                    <span
-                      className={`shrink-0 text-[11px] font-semibold tabular-nums ${source.count === 0
-                          ? 'text-slate-400'
-                          : isChecked
-                            ? 'text-slate-600'
-                            : 'text-slate-400'
-                        }`}
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <span
+                            aria-hidden="true"
+                            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors ${isChecked
+                              ? 'border-emerald-600 bg-emerald-600 text-white'
+                              : 'border-slate-300 bg-white text-transparent'
+                              }`}
+                          >
+                            <Check className="h-3 w-3" strokeWidth={3} />
+                          </span>
+                          <span
+                            aria-hidden="true"
+                            className={`h-2 w-2 shrink-0 rounded-full ${source.dotClass} ${isChecked ? 'opacity-100' : 'opacity-35'}`}
+                          />
+                          <span className="truncate text-xs font-semibold">
+                            {source.label}
+                          </span>
+                        </span>
+                        <span
+                          className={`shrink-0 text-[11px] font-semibold tabular-nums ${source.count === 0
+                            ? 'text-slate-400'
+                            : isChecked
+                              ? 'text-slate-600'
+                              : 'text-slate-400'
+                            }`}
+                        >
+                          {source.count.toLocaleString()} {language === 'zh' ? '網格' : source.count === 1 ? 'grid' : 'grids'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-[11px]">
+                  <span className="font-medium text-slate-500 tabular-nums">
+                    {language === 'zh'
+                      ? `顯示 ${activeSpeciesSourceFilterLayer.data?.features.length.toLocaleString() ?? 0} / ${activeSpeciesSourceFilterLayer.rawData?.features.length.toLocaleString() ?? 0} 網格`
+                      : `Showing ${activeSpeciesSourceFilterLayer.data?.features.length.toLocaleString() ?? 0} / ${activeSpeciesSourceFilterLayer.rawData?.features.length.toLocaleString() ?? 0} grids`}
+                  </span>
+                  {activeSpeciesSourceFilterLayer.hasActiveSourceFilter && (
+                    <button
+                      type="button"
+                      onClick={() => resetSpeciesGridSources(activeSpeciesSourceFilterLayer.speciesKey)}
+                      className="cursor-pointer font-semibold text-emerald-700 transition-colors hover:text-emerald-900 hover:underline focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
                     >
-                      {source.count.toLocaleString()} {language === 'zh' ? '網格' : source.count === 1 ? 'grid' : 'grids'}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-[11px]">
-              <span className="font-medium text-slate-500 tabular-nums">
-                {language === 'zh'
-                  ? `顯示 ${activeSpeciesSourceFilterLayer.data?.features.length.toLocaleString() ?? 0} / ${activeSpeciesSourceFilterLayer.rawData?.features.length.toLocaleString() ?? 0} 網格`
-                  : `Showing ${activeSpeciesSourceFilterLayer.data?.features.length.toLocaleString() ?? 0} / ${activeSpeciesSourceFilterLayer.rawData?.features.length.toLocaleString() ?? 0} grids`}
-              </span>
-              {activeSpeciesSourceFilterLayer.hasActiveSourceFilter && (
-                <button
-                  type="button"
-                  onClick={() => resetSpeciesGridSources(activeSpeciesSourceFilterLayer.speciesKey)}
-                  className="cursor-pointer font-semibold text-emerald-700 transition-colors hover:text-emerald-900 hover:underline focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-                >
-                  {language === 'zh' ? '全部顯示' : 'Show all'}
-                </button>
-              )}
-            </div>
+                      {language === 'zh' ? '全部顯示' : 'Show all'}
+                    </button>
+                  )}
+                </div>
               </motion.div>
             )}
           </AnimatePresence>,
@@ -9951,8 +10050,8 @@ export default function MapPageClient() {
                                 setCurrentStyleId(basemap.id);
                               }}
                               className={`group overflow-hidden rounded-2xl border text-left transition ${isSelected
-                                  ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20'
-                                  : 'border-slate-200 bg-white hover:border-emerald-300'
+                                ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20'
+                                : 'border-slate-200 bg-white hover:border-emerald-300'
                                 }`}
                             >
                               <div
@@ -10429,8 +10528,8 @@ export default function MapPageClient() {
                     disabled={!is3DModeEnabled}
                     onClick={() => setAre3DBuildingsEnabled((enabled) => !enabled)}
                     className={`flex w-full items-center justify-between rounded-xl px-2 py-2 text-left text-sm font-semibold ${is3DModeEnabled
-                        ? 'text-slate-700 hover:bg-slate-50'
-                        : 'cursor-not-allowed text-slate-400 opacity-60'
+                      ? 'text-slate-700 hover:bg-slate-50'
+                      : 'cursor-not-allowed text-slate-400 opacity-60'
                       }`}
                   >
                     <span>{language === 'zh' ? '3D 建築' : '3D buildings'}</span>
@@ -10498,22 +10597,20 @@ export default function MapPageClient() {
                   void startTrailRecording();
                 }
               }}
-              className={`pointer-events-auto fixed left-1/2 z-[25] flex -translate-x-1/2 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border border-slate-200/90 bg-white/95 px-4 py-2 text-xs font-extrabold text-slate-900 shadow-xl shadow-slate-950/15 backdrop-blur-xl transition-[bottom,background-color,border-color,transform] duration-200 ease-out hover:border-rose-200 hover:bg-white active:scale-95 min-[1101px]:z-[19] ${
-                isElevationPanelVisible
-                  ? ''
-                  : isLocationTracking && isMobileViewport
-                    ? 'bottom-[calc(7.25rem+env(safe-area-inset-bottom))] min-[1101px]:bottom-5'
-                    : 'bottom-[calc(3.75rem+env(safe-area-inset-bottom))] min-[1101px]:bottom-5'
-              }`}
+              className={`pointer-events-auto fixed left-1/2 z-[25] flex -translate-x-1/2 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border border-slate-200/90 bg-white/95 px-4 py-2 text-xs font-extrabold text-slate-900 shadow-xl shadow-slate-950/15 backdrop-blur-xl transition-[bottom,background-color,border-color,transform] duration-200 ease-out hover:border-rose-200 hover:bg-white active:scale-95 min-[1101px]:z-[19] ${isElevationPanelVisible
+                ? ''
+                : isLocationTracking && isMobileViewport
+                  ? 'bottom-[calc(7.25rem+env(safe-area-inset-bottom))] min-[1101px]:bottom-5'
+                  : 'bottom-[calc(3.75rem+env(safe-area-inset-bottom))] min-[1101px]:bottom-5'
+                }`}
             >
               <span className="relative flex h-3 w-3 shrink-0 items-center justify-center">
                 {trailRecorder.state === 'recording' && (
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-75" />
                 )}
                 <span
-                  className={`relative h-2.5 w-2.5 rounded-full ${
-                    trailRecorder.state === 'paused' ? 'bg-amber-500' : 'bg-rose-500'
-                  }`}
+                  className={`relative h-2.5 w-2.5 rounded-full ${trailRecorder.state === 'paused' ? 'bg-amber-500' : 'bg-rose-500'
+                    }`}
                 />
               </span>
               <span>{language === 'zh' ? '路線追蹤' : 'Track'}</span>
