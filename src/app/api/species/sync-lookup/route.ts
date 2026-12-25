@@ -292,7 +292,7 @@ async function fetchInatTaxonomy(taxonId: number): Promise<{
     }
   }
 
-  // 補齊中文階層與中文俗名（zh-HK -> zh-TW）
+  // 補齊中文階層與中文名（zh-HK -> zh-TW）
   for (const locale of ['zh-HK', 'zh-TW'] as const) {
     const allHaveChi = Object.values(rankMap).every((v) => Boolean(v.chi));
     if (allHaveChi && commonNameChi) break;
@@ -317,7 +317,7 @@ async function fetchInatTaxonomy(taxonId: number): Promise<{
     }
   }
 
-  // 補齊英文俗名（en）
+  // 補齊英文名（en）
   if (!commonNameEng) {
     const params = new URLSearchParams({
       fields: '(preferred_common_name:!t)',

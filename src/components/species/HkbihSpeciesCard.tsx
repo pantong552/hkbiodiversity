@@ -121,7 +121,7 @@ export default function HkbihSpeciesCard({
     },
     {
       key: 'common-name',
-      title: isChinese ? '英文俗名' : 'Common Name',
+      title: isChinese ? '英文名' : 'Common Name',
       text: details.common_name
     },
     {

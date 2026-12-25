@@ -81,10 +81,10 @@ test('computeFaunaFungiFacets cross-filters taxonomy, IUCN, and species names wi
     },
   ];
 
-  // 選取中文俗名「白腹海鵰」時：
-  // - 學名與英文俗名只剩白腹海鵰
+  // 選取中文名「白腹海鵰」時：
+  // - 學名與英文名只剩白腹海鵰
   // - 門/綱/目/科/屬與 IUCN 皆只剩白腹海鵰對應的 1 筆
-  // - 中文俗名本身排除自身條件，仍顯示全部 3 個中文俗名且保留別名
+  // - 中文名本身排除自身條件，仍顯示全部 3 個中文名且保留別名
   const byChiName = computeFaunaFungiFacets(
     rows,
     {

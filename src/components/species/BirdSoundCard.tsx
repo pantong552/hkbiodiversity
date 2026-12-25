@@ -597,7 +597,7 @@ export default function BirdSoundCard({ scientificName }: BirdSoundCardProps) {
                         <span className="font-semibold italic text-slate-900">{rec.gen} {rec.sp} {rec.ssp}</span>
                       </div>
                       <div>
-                        <span className="text-[10px] font-bold text-slate-400 block">{language === 'zh' ? '英文俗名' : 'English Name'}</span>
+                        <span className="text-[10px] font-bold text-slate-400 block">{language === 'zh' ? '英文名' : 'English Name'}</span>
                         <span className="font-semibold text-slate-800">{rec.en || '-'}</span>
                       </div>
                       <div>

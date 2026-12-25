@@ -1182,7 +1182,7 @@ export default function IucnUpdateManager() {
                           onChange={(e) => setSpeciesSearch(e.target.value)}
                           placeholder={
                             language === 'zh'
-                              ? '搜尋學名、中英文俗名或 Taxa ID...'
+                              ? '搜尋學名、中英文名或 Taxa ID...'
                               : 'Search scientific name, common name, or Taxa ID...'
                           }
                           className="w-full bg-transparent border-none outline-none text-xs font-semibold text-slate-700 placeholder:text-slate-400"

@@ -336,8 +336,8 @@ export default function SpeciesPhotoGallery({
   // Header and upload button should always be visible even if photos are empty
 
   return (
-    <section className="space-y-6">
-      <div className="flex items-center justify-between gap-2 mb-6">
+    <section className="space-y-4 sm:space-y-6">
+      <div className="flex items-center justify-between gap-2 mb-4 sm:mb-6">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-emerald-50 flex items-center justify-center shrink-0">
             <ImageIcon className="w-4 h-4 sm:w-5 h-5 text-emerald-500" />
@@ -427,8 +427,8 @@ export default function SpeciesPhotoGallery({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-1 gap-6">
-          <div className="relative aspect-[4/3] sm:aspect-[16/10] bg-slate-900 rounded-[2rem] sm:rounded-[2.5rem] overflow-hidden group shadow-2xl">
+        <div className="grid grid-cols-1 lg:grid-cols-1 gap-2.5 sm:gap-6">
+          <div className="relative aspect-[4/3] sm:aspect-[16/10] bg-slate-900 rounded-[1.5rem] sm:rounded-[2.5rem] overflow-hidden group shadow-2xl">
             <AnimatePresence mode="wait">
               <motion.div
                 key={currentPhoto?.id}
@@ -457,8 +457,8 @@ export default function SpeciesPhotoGallery({
             </AnimatePresence>
   
             {/* 移動端底部簡化資訊層 */}
-            <div className="absolute inset-x-0 bottom-0 p-4 sm:p-6 bg-gradient-to-t from-black/80 via-black/30 to-transparent">
-              <div className="flex items-end justify-between gap-4">
+            <div className="absolute inset-x-0 bottom-0 p-3 sm:p-6 bg-gradient-to-t from-black/80 via-black/30 to-transparent">
+              <div className="flex items-end justify-between gap-3 sm:gap-4">
                 <div className="flex flex-col items-start min-w-0">
                   {currentPhoto?.observedOn && (
                     <p className="text-white/70 text-[9px] sm:text-[10px] drop-shadow-md flex items-center gap-1.5 mb-1 tracking-wider uppercase font-medium">
@@ -488,9 +488,9 @@ export default function SpeciesPhotoGallery({
                 </div>
                 <button 
                   onClick={() => setIsLightboxOpen(true)}
-                  className="p-3 sm:p-4 bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl text-white hover:bg-emerald-500 transition-all shadow-lg shrink-0"
+                  className="p-2 sm:p-4 bg-white/10 backdrop-blur-md border border-white/20 rounded-xl sm:rounded-2xl text-white hover:bg-emerald-500 transition-all shadow-lg shrink-0"
                 >
-                  <Maximize2 className="w-4 h-4 sm:w-5 h-5" />
+                  <Maximize2 className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
                 </button>
               </div>
             </div>
@@ -575,7 +575,7 @@ export default function SpeciesPhotoGallery({
               onMouseMove={handleMouseMove}
               onMouseUp={handleMouseUp}
               onMouseLeave={handleMouseUp}
-              className={`flex gap-4 overflow-x-auto pb-4 pt-4 no-scrollbar scroll-smooth px-3 items-center cursor-grab active:cursor-grabbing ${isDragging ? 'select-none' : ''}`}
+              className={`flex gap-3 sm:gap-4 overflow-x-auto pb-2.5 pt-2 sm:pb-4 sm:pt-4 no-scrollbar scroll-smooth px-2 sm:px-3 items-center cursor-grab active:cursor-grabbing ${isDragging ? 'select-none' : ''}`}
             >
               {photos.map((photo, index) => {
                 const isSelected = galleryImages.some(url =>
@@ -587,7 +587,7 @@ export default function SpeciesPhotoGallery({
                     key={photo.id || `photo-idx-${index}`}
                     onClick={() => !isDragging && setCurrentIndex(index)}
                     title={isSelected ? (language === 'zh' ? '已選圖片' : 'Selected photo') : undefined}
-                    className={`relative flex-shrink-0 w-24 aspect-square rounded-2xl overflow-hidden transition-all duration-300 ${index === currentIndex ? 'ring-4 ring-emerald-500 ring-offset-4 ring-offset-slate-50 scale-105 shadow-xl' : 'opacity-60 hover:opacity-100'}`}
+                    className={`relative flex-shrink-0 w-24 aspect-square rounded-2xl overflow-hidden transition-all duration-300 ${index === currentIndex ? 'ring-2 ring-emerald-500 ring-offset-2 ring-offset-white scale-[1.03] shadow-lg' : 'opacity-60 hover:opacity-100'}`}
                   >
                     <Image
                       src={photo.small_url || photo.url}

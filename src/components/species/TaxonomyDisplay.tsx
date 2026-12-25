@@ -219,13 +219,13 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
                 </p>
               </div>
 
-              {/* 2 & 3. 中文俗名與英文俗名 (Desktop 2-column 排版) */}
+              {/* 2 & 3. 中文名與英文名 (Desktop 2-column 排版) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5">
-                {/* 中文俗名 (僅中文語系) */}
+                {/* 中文名 (僅中文語系) */}
                 {language === 'zh' && (
                   <div>
                     <span className="text-[11px] font-bold text-slate-400 block leading-tight">
-                      中文俗名
+                      中文名
                     </span>
                     <p className="text-sm font-bold text-slate-800 leading-snug">
                       {species.common_name_chi || <span className="text-slate-400 font-normal">-</span>}
@@ -233,10 +233,10 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
                   </div>
                 )}
 
-                {/* 英文俗名 */}
+                {/* 英文名 */}
                 <div>
                   <span className="text-[11px] font-bold text-slate-400 block leading-tight">
-                    {language === 'zh' ? '英文俗名' : 'English Common Name'}
+                    {language === 'zh' ? '英文名' : 'English Common Name'}
                   </span>
                   <p className="text-sm font-bold text-slate-800 leading-snug">
                     {species.common_name_eng || <span className="text-slate-400 font-normal">-</span>}
@@ -254,11 +254,11 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
             </h3>
 
             <div className="space-y-2.5">
-              {/* 中文俗名別名 (僅中文語系) */}
+              {/* 中文別名 (僅中文語系) */}
               {language === 'zh' && (
                 <div>
                   <span className="text-[11px] font-bold text-slate-400 block leading-tight">
-                    中文俗名別名
+                    中文別名
                   </span>
                   <p className="text-sm font-bold text-slate-800 leading-snug">
                     {chiAliases.length > 0 ? chiAliases.join('、') : <span className="text-slate-400 font-normal">-</span>}
@@ -266,10 +266,10 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
                 </div>
               )}
 
-              {/* 英文俗名別名 */}
+              {/* 英文別名 */}
               <div>
                 <span className="text-[11px] font-bold text-slate-400 block leading-tight">
-                  {language === 'zh' ? '英文俗名別名' : 'English Alias'}
+                  {language === 'zh' ? '英文別名' : 'English Alias'}
                 </span>
                 <div className="text-sm font-bold text-slate-800 leading-snug">
                   {engAliases.length > 0 ? (

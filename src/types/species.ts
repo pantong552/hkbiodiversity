@@ -23,8 +23,8 @@ export interface Species {
   taxa_group: string;
   
   // Names
-  common_name_chi: string; // 中文俗名
-  common_name_eng: string; // 英文俗名
+  common_name_chi: string; // 中文名
+  common_name_eng: string; // 英文名
   scientific_name: string;
   hkbih_scientific_name?: string;
   alias_scientific_name?: string;
