@@ -576,7 +576,7 @@ export default function SidebarFilter({
                 inert={!expanded.taxaGroup}
                 className={`grid transition-all duration-300 ease-in-out ${expanded.taxaGroup ? 'mt-1.5 grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0'}`}
               >
-                <div className={`min-h-0 ${expanded.taxaGroup ? 'overflow-visible' : 'overflow-hidden'}`}>
+                <div className={`min-h-0 min-w-0 ${expanded.taxaGroup ? 'overflow-visible' : 'overflow-hidden'}`}>
                   <div className="space-y-2 pt-0.5">
                     {activeTaxaType && onTaxaChange && (
                       <TaxaGroupSwitcher
@@ -648,7 +648,7 @@ export default function SidebarFilter({
                 inert={!expanded.taxonomy}
                 className={`grid transition-all duration-300 ease-in-out ${expanded.taxonomy ? 'mt-1.5 grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0'}`}
               >
-                <div className="min-h-0 overflow-hidden">
+                <div className="min-h-0 min-w-0 overflow-hidden">
                   <div className="space-y-2 pt-0.5">
                     {(Object.keys(TAXONOMY_LABELS) as TaxonomyLevel[])
                       .filter(level => level !== 'informal_group_eng')
@@ -699,7 +699,7 @@ export default function SidebarFilter({
                 inert={!expanded.speciesName}
                 className={`grid transition-all duration-300 ease-in-out ${expanded.speciesName ? 'mt-1.5 grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0'}`}
               >
-                <div className="min-h-0 overflow-hidden">
+                <div className="min-h-0 min-w-0 overflow-hidden">
                   <div className="space-y-2 pt-0.5">
                     <MultiSelectDropdown
                       label={language === 'zh' ? '學名 (Scientific name)' : 'Scientific name'}
@@ -770,7 +770,7 @@ export default function SidebarFilter({
                       inert={!expanded.protection}
                       className={`grid transition-all duration-300 ease-in-out ${expanded.protection ? 'mt-1.5 grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0'}`}
                     >
-                      <div className="min-h-0 overflow-hidden">
+                      <div className="min-h-0 min-w-0 overflow-hidden">
                         <div className="flex flex-wrap gap-2 py-1">
                           {protectionOptions.map(({ id, label }) => {
                             const isSelected = selected[id] === true;
@@ -837,7 +837,7 @@ export default function SidebarFilter({
                       inert={!expanded.iucn}
                       className={`grid transition-all duration-300 ease-in-out ${expanded.iucn ? 'mt-1.5 grid-rows-[1fr] opacity-100' : 'mt-0 grid-rows-[0fr] opacity-0'}`}
                     >
-                      <div className="min-h-0 overflow-hidden">
+                      <div className="min-h-0 min-w-0 overflow-hidden">
                         <div className="flex flex-wrap gap-2 py-1">
                           {IUCN_STATUSES.map((status) => {
                             const count = activeIucnCounts[status] || 0;

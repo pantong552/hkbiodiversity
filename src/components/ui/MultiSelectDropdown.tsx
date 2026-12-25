@@ -1,10 +1,10 @@
 'use client';
 
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, type ReactNode } from 'react';
-import { ChevronDown, Search, Check, X, Filter, RotateCcw } from 'lucide-react';
+import { ChevronDown, Search, Check, CheckSquare, Filter, RotateCcw } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useLanguage } from '../../context/LanguageContext';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useDragControls } from 'framer-motion';
 import { formatScientificName } from '../../utils/formatters';
 import { useMobileBackHandler } from '../../hooks/useMobileBackHandler';
 
@@ -213,6 +213,7 @@ export default function MultiSelectDropdown({
 }: MultiSelectDropdownProps) {
   const { language, t } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
+  const mobileDrawerDragControls = useDragControls();
   const [searchTerm, setSearchTerm] = useState('');
   const [isMobileView, setIsMobileView] = useState(false);
   const [localSelected, setLocalSelected] = useState<string[]>(selectedValues);
@@ -429,14 +430,14 @@ export default function MultiSelectDropdown({
   }, [selectedCount, options, selectedValues, displayPlaceholder, inferredValue, getDisplayLabel, isScientific, t, language]);
 
   return (
-    <div className="relative w-full" ref={dropdownRef}>
+    <div className="relative w-full min-w-0" ref={dropdownRef}>
       {/* 觸發按鈕 */}
       <button
         onClick={() => {
           if (!isOpen) updatePosition();
           setIsOpen(!isOpen);
         }}
-        className={`flex items-center justify-between transition-all group tracking-wide ${
+        className={`flex items-center justify-between gap-1.5 min-w-0 transition-all group tracking-wide ${
           variant === 'minimal'
             ? `px-1 py-0.5 rounded-md hover:bg-slate-100/50 ${hasActiveSelection ? 'text-emerald-600' : 'text-slate-300'}`
             : `w-full px-3 py-1.5 rounded-xl text-[11px] font-black border ${
@@ -446,7 +447,7 @@ export default function MultiSelectDropdown({
               }`
         }`}
       >
-        <div className="flex items-center gap-1.5 overflow-hidden">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
           <Filter className={`${variant === 'minimal' ? 'w-3 h-3' : 'w-3 h-3'} shrink-0 ${hasActiveSelection ? 'text-emerald-500' : 'text-slate-300'}`} />
           {variant !== 'minimal' && (
             <span className={`truncate text-[11px] font-black ${hasActiveSelection ? 'text-emerald-800' : ''}`}>{triggerLabel}</span>
@@ -455,7 +456,7 @@ export default function MultiSelectDropdown({
             <span className="text-[10px] font-black">{selectedCount}</span>
           )}
         </div>
-        <ChevronDown className={`w-2.5 h-2.5 text-slate-400 transition-transform duration-300 ${isOpen ? 'rotate-180 text-emerald-600' : 'group-hover:text-slate-600'}`} />
+        <ChevronDown className={`w-2.5 h-2.5 shrink-0 text-slate-400 transition-transform duration-300 ${isOpen ? 'rotate-180 text-emerald-600' : 'group-hover:text-slate-600'}`} />
       </button>
 
       {/* 桌面端下拉內容 - 使用 Portal + Framer Motion */}
@@ -578,156 +579,215 @@ export default function MultiSelectDropdown({
       )}
 
 
-      {/* 行動端選取器 */}
-      {isOpen && isMobileView && typeof document !== 'undefined' && createPortal(
-        <div
-          className={`fixed top-0 left-0 right-0 bg-white animate-in slide-in-from-bottom duration-300 flex flex-col ${
-            hasBottomNav ? 'bottom-12 z-[105]' : 'bottom-0 z-[1000]'
-          }`}
-        >
-          <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-2 bg-white text-slate-900 shrink-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <button 
+      {/* 行動端抽屜式選取器（依列表長度自適應高度，最高佔屏高 90%） */}
+      {typeof document !== 'undefined' && createPortal(
+        <AnimatePresence>
+          {isOpen && isMobileView && (
+            <>
+              <motion.div
+                key="mobile-multiselect-backdrop"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
                 onClick={() => setIsOpen(false)}
-                className="p-2 -ml-2 text-slate-400 hover:text-slate-600 shrink-0"
-              >
-                <X className="w-6 h-6" />
-              </button>
-              <h3 className="font-black text-sm uppercase tracking-[0.2em] truncate">{label}</h3>
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <button 
-                onClick={toggleAll}
-                className="px-3 py-2 bg-slate-50 rounded-xl text-[10px] font-black uppercase tracking-widest text-slate-500 border border-slate-100 whitespace-nowrap"
-              >
-                {isAllSelected 
-                  ? (language === 'zh' ? '取消全選' : 'Deselect All') 
-                  : (language === 'zh' ? '全選' : 'Select All')}
-              </button>
-              <button 
-                onClick={handleReset}
-                className="px-3 py-2 bg-slate-50 rounded-xl text-[10px] font-black uppercase tracking-widest text-emerald-600 border border-emerald-100 whitespace-nowrap"
-              >
-                {language === 'zh' ? '重設' : 'Reset'}
-              </button>
-            </div>
-          </div>
-          
-          <div className="p-4 bg-slate-50/50">
-            <div className="relative group">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-300" />
-              <input
-                ref={inputRef}
-                type="text"
-                placeholder={language === 'zh' ? "搜尋項目..." : "Search items..."}
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-12 pr-4 py-4 bg-white border border-slate-200 rounded-2xl focus:border-emerald-500 outline-none shadow-sm text-sm font-bold placeholder:text-slate-300"
+                className={`fixed inset-x-0 top-0 bg-slate-900/45 backdrop-blur-[2px] ${
+                  hasBottomNav ? 'bottom-12 z-[104]' : 'bottom-0 z-[999]'
+                }`}
               />
-            </div>
-          </div>
-
-          <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2.5 space-y-1.5 pb-4">
-            {filteredOptions.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-20 text-slate-300">
-                <Search className="w-12 h-12 mb-4 opacity-10" />
-                <p className="font-black text-xs uppercase tracking-widest">
-                  {language === 'zh' ? '找不到結果' : 'No results found'}
-                </p>
-              </div>
-            ) : (
-              <>
-                {filteredOptions.slice(0, 500).map(({ option: opt, matchedAlias }) => {
-                  const isSelected = localSelected.includes(opt.name);
-                  const isScientific = label.toLowerCase().includes('scientific name') || label.includes('學名');
-                  const displayValue = isScientific ? formatScientificName(opt.display) : opt.display;
-                  return (
-                    <button
-                      key={opt.name}
-                      onClick={() => toggleOption(opt.name)}
-                      className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl transition-all border ${
-                        isSelected 
-                          ? 'bg-emerald-50 border-emerald-600' 
-                          : 'bg-white border-slate-100'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <div className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-all ${isSelected ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-slate-200 text-transparent'}`}>
-                          <Check className="w-3.5 h-3.5 stroke-[3px]" />
-                        </div>
-                        <div className="flex flex-col items-start min-w-0 flex-1 leading-tight">
-                        {(() => {
-                          const bilingualMatch = typeof displayValue === 'string' ? displayValue.match(/^([^(]+)\s*\((.+)\)$/) : null;
-                          if (bilingualMatch) {
-                            const [, chi, en] = bilingualMatch;
-                            if (language === 'zh') {
-                              return (
-                                <div className="flex flex-col items-start min-w-0 flex-1 leading-tight">
-                                  <span className={`font-black text-[13px] truncate max-w-full ${isSelected ? 'text-emerald-950' : 'text-slate-800'}`}>
-                                    {chi.trim()}
-                                  </span>
-                                  <span className={`text-xs min-w-0 max-w-full ${isSelected ? 'text-emerald-700/80 font-medium' : 'text-slate-400 font-normal'} ${italicizeEnglish ? 'italic' : 'not-italic'} tracking-tight truncate`}>
-                                    ({en.trim()})
-                                  </span>
-                                </div>
-                              );
-                            }
-                            return (
-                              <div className="flex items-baseline gap-2 min-w-0 flex-1 leading-tight">
-                                <span className={`font-black text-[13px] truncate shrink-0 max-w-[45%] ${isSelected ? 'text-emerald-950' : 'text-slate-800'}`}>
-                                  {chi.trim()}
-                                </span>
-                                <span className={`text-xs min-w-0 flex-1 ${isSelected ? 'text-emerald-700/80 font-medium' : 'text-slate-400 font-normal'} ${italicizeEnglish ? 'italic' : 'not-italic'} tracking-tight truncate`}>
-                                  ({en.trim()})
-                                </span>
-                              </div>
-                            );
-                          }
-                          return (
-                            <span className={`font-black text-[13px] text-left truncate max-w-full ${isSelected ? 'text-emerald-900' : 'text-slate-700'}`}>{displayValue}</span>
-                          );
-                        })()}
-                        {matchedAlias && (
-                          <span className="truncate max-w-full text-[11px] font-medium text-emerald-600/80">
-                            ≈ {isScientific ? formatScientificName(matchedAlias) : matchedAlias}
-                          </span>
-                        )}
-                        </div>
-                      </div>
-                      <span className={`text-xs font-bold shrink-0 tabular-nums ${isSelected ? 'text-emerald-600/70' : 'text-slate-400'}`}>
-                        {opt.count}
-                      </span>
-                    </button>
-                  );
-                })}
-                {filteredOptions.length > 500 && (
-                  <div className="text-center py-4 bg-slate-50 rounded-2xl mt-4">
-                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic px-4">
-                      {language === 'zh' 
-                        ? '僅顯示前 500 個項目，請利用搜尋縮小範圍' 
-                        : 'Showing top 500 items only. Use search to refine.'}
-                    </p>
+              <motion.div
+                key="mobile-multiselect-drawer"
+                role="dialog"
+                aria-modal="true"
+                aria-label={label}
+                initial={{ y: '100%' }}
+                animate={{ y: 0 }}
+                exit={{ y: '100%' }}
+                transition={{ type: 'spring', damping: 25, stiffness: 220 }}
+                drag="y"
+                dragControls={mobileDrawerDragControls}
+                dragListener={false}
+                dragConstraints={{ top: 0, bottom: 0 }}
+                dragMomentum={false}
+                dragElastic={{ top: 0.05, bottom: 0.8 }}
+                onDragEnd={(_, info) => {
+                  if (info.offset.y > 80 || info.velocity.y > 250) {
+                    setIsOpen(false);
+                  }
+                }}
+                onWheel={(event) => event.stopPropagation()}
+                className={`fixed inset-x-0 bottom-0 flex flex-col rounded-t-[2rem] border-t border-slate-200/80 bg-white shadow-2xl shadow-slate-950/25 ${
+                  hasBottomNav
+                    ? 'z-[105] max-h-[min(calc(90dvh_+_3rem),calc(100dvh_-_1rem))] pb-12'
+                    : 'z-[1000] max-h-[90dvh]'
+                }`}
+              >
+                {/* 頂部拖曳把手與標題列 */}
+                <div
+                  onPointerDown={(event) => {
+                    if (event.target instanceof Element && event.target.closest('button, a')) return;
+                    event.stopPropagation();
+                    mobileDrawerDragControls.start(event);
+                  }}
+                  className="shrink-0 touch-none cursor-grab select-none rounded-t-[2rem] border-b border-slate-100 bg-white px-4 pb-3 pt-2 text-slate-900 active:cursor-grabbing"
+                >
+                  <div
+                    aria-hidden="true"
+                    className="mx-auto mb-2.5 h-1.5 w-12 shrink-0 rounded-full bg-slate-200"
+                  />
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <CheckSquare className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                      <h3 className="font-black text-sm uppercase tracking-[0.2em] truncate min-w-0">{label}</h3>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={toggleAll}
+                        className="px-3 py-1.5 bg-slate-50 rounded-xl text-[10px] font-black uppercase tracking-widest text-slate-500 border border-slate-100 whitespace-nowrap"
+                      >
+                        {isAllSelected
+                          ? (language === 'zh' ? '取消全選' : 'Deselect All')
+                          : (language === 'zh' ? '全選' : 'Select All')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleReset}
+                        className="px-3 py-1.5 bg-slate-50 rounded-xl text-[10px] font-black uppercase tracking-widest text-emerald-600 border border-emerald-100 whitespace-nowrap"
+                      >
+                        {language === 'zh' ? '重設' : 'Reset'}
+                      </button>
+                    </div>
                   </div>
-                )}
-              </>
-            )}
-          </div>
+                </div>
 
-          <div className={`shrink-0 p-3 bg-white border-t border-slate-100 flex items-center gap-3 shadow-[0_-10px_40px_rgba(0,0,0,0.08)] ${hasBottomNav ? '' : 'pb-[max(0.75rem,env(safe-area-inset-bottom))]'}`}>
-            <button 
-              onClick={() => setIsOpen(false)}
-              className="flex-1 py-3 text-xs font-black text-slate-400 uppercase tracking-widest"
-            >
-              {language === 'zh' ? '取消' : 'Cancel'}
-            </button>
-            <button 
-              onClick={handleApply}
-              className="flex-[2] py-3 bg-emerald-600 text-white rounded-2xl font-black text-sm uppercase tracking-[0.2em] shadow-xl shadow-emerald-600/20 active:scale-[0.98] transition-all"
-            >
-              {language === 'zh' ? `套用所選 (${localCount})` : `Apply Selection (${localCount})`}
-            </button>
-          </div>
-        </div>,
+                <div className="shrink-0 px-4 py-3 bg-slate-50/50 border-b border-slate-100/70">
+                  <div className="relative group">
+                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-300" />
+                    <input
+                      ref={inputRef}
+                      type="text"
+                      placeholder={language === 'zh' ? "搜尋項目..." : "Search items..."}
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      className="w-full pl-10 pr-4 py-3 bg-white border border-slate-200 rounded-2xl focus:border-emerald-500 outline-none shadow-sm text-sm font-bold placeholder:text-slate-300"
+                    />
+                  </div>
+                </div>
+
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2.5 space-y-1.5">
+                  {filteredOptions.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-12 text-slate-300">
+                      <Search className="w-10 h-10 mb-3 opacity-20" />
+                      <p className="font-black text-xs uppercase tracking-widest">
+                        {language === 'zh' ? '找不到結果' : 'No results found'}
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      {filteredOptions.slice(0, 500).map(({ option: opt, matchedAlias }) => {
+                        const isSelected = localSelected.includes(opt.name);
+                        const isScientific = label.toLowerCase().includes('scientific name') || label.includes('學名');
+                        const displayValue = isScientific ? formatScientificName(opt.display) : opt.display;
+                        return (
+                          <button
+                            key={opt.name}
+                            type="button"
+                            onClick={() => toggleOption(opt.name)}
+                            className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl transition-all border ${
+                              isSelected
+                                ? 'bg-emerald-50 border-emerald-600'
+                                : 'bg-white border-slate-100'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                              <div className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-all ${isSelected ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-slate-200 text-transparent'}`}>
+                                <Check className="w-3.5 h-3.5 stroke-[3px]" />
+                              </div>
+                              <div className="flex flex-col items-start min-w-0 flex-1 leading-tight">
+                              {(() => {
+                                const bilingualMatch = typeof displayValue === 'string' ? displayValue.match(/^([^(]+)\s*\((.+)\)$/) : null;
+                                if (bilingualMatch) {
+                                  const [, chi, en] = bilingualMatch;
+                                  if (language === 'zh') {
+                                    return (
+                                      <div className="flex flex-col items-start min-w-0 flex-1 leading-tight">
+                                        <span className={`font-black text-[13px] truncate max-w-full ${isSelected ? 'text-emerald-950' : 'text-slate-800'}`}>
+                                          {chi.trim()}
+                                        </span>
+                                        <span className={`text-xs min-w-0 max-w-full ${isSelected ? 'text-emerald-700/80 font-medium' : 'text-slate-400 font-normal'} ${italicizeEnglish ? 'italic' : 'not-italic'} tracking-tight truncate`}>
+                                          ({en.trim()})
+                                        </span>
+                                      </div>
+                                    );
+                                  }
+                                  return (
+                                    <div className="flex items-baseline gap-2 min-w-0 flex-1 leading-tight">
+                                      <span className={`font-black text-[13px] truncate shrink-0 max-w-[45%] ${isSelected ? 'text-emerald-950' : 'text-slate-800'}`}>
+                                        {chi.trim()}
+                                      </span>
+                                      <span className={`text-xs min-w-0 flex-1 ${isSelected ? 'text-emerald-700/80 font-medium' : 'text-slate-400 font-normal'} ${italicizeEnglish ? 'italic' : 'not-italic'} tracking-tight truncate`}>
+                                        ({en.trim()})
+                                      </span>
+                                    </div>
+                                  );
+                                }
+                                return (
+                                  <span className={`font-black text-[13px] text-left truncate max-w-full ${isSelected ? 'text-emerald-900' : 'text-slate-700'}`}>{displayValue}</span>
+                                );
+                              })()}
+                              {matchedAlias && (
+                                <span className="truncate max-w-full text-[11px] font-medium text-emerald-600/80">
+                                  ≈ {isScientific ? formatScientificName(matchedAlias) : matchedAlias}
+                                </span>
+                              )}
+                              </div>
+                            </div>
+                            <span className={`text-xs font-bold shrink-0 tabular-nums ${isSelected ? 'text-emerald-600/70' : 'text-slate-400'}`}>
+                              {opt.count}
+                            </span>
+                          </button>
+                        );
+                      })}
+                      {filteredOptions.length > 500 && (
+                        <div className="text-center py-4 bg-slate-50 rounded-2xl mt-4">
+                          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic px-4">
+                            {language === 'zh'
+                              ? '僅顯示前 500 個項目，請利用搜尋縮小範圍'
+                              : 'Showing top 500 items only. Use search to refine.'}
+                          </p>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                <div className={`shrink-0 p-3 bg-white border-t border-slate-100 flex items-center gap-3 shadow-[0_-10px_40px_rgba(0,0,0,0.08)] ${hasBottomNav ? '' : 'pb-[max(0.75rem,env(safe-area-inset-bottom))]'}`}>
+                  <button
+                    type="button"
+                    onClick={() => setIsOpen(false)}
+                    className="flex-1 py-3 text-xs font-black text-slate-400 uppercase tracking-widest"
+                  >
+                    {language === 'zh' ? '取消' : 'Cancel'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleApply}
+                    className="flex-[2] py-3 bg-emerald-600 text-white rounded-2xl font-black text-sm uppercase tracking-[0.2em] shadow-sm shadow-emerald-600/15 active:scale-[0.98] transition-all"
+                  >
+                    {language === 'zh' ? `套用所選 (${localCount})` : `Apply Selection (${localCount})`}
+                  </button>
+                </div>
+
+                {/* 底部緩衝裙邊，防止彈簧回彈或上拉至極限時露出底部空隙 */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-full -mt-1 h-[50dvh] bg-white"
+                />
+              </motion.div>
+            </>
+          )}
+        </AnimatePresence>,
         document.body
       )}
     </div>
