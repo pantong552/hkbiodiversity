@@ -85,6 +85,12 @@ export interface Species {
   introduction_eng?: string;
   microhabitat_chi?: string;
   microhabitat_eng?: string;
+  diet_chi?: string;
+  diet_eng?: string;
+  migration_chi?: string;
+  migration_eng?: string;
+  reproduction_chi?: string;
+  reproduction_eng?: string;
   similar_species?: string;
 }
 
@@ -92,5 +98,5 @@ export type TaxonomyLevel = 'phylum_eng' | 'class_eng' | 'order_eng' | 'family_e
 
 export type FungiSpecies = Omit<
   Species,
-  'hkbws_cat' | 'afcd' | 'china_vertebrates_red_list' | 'cites' | 'ebird_species_code' | 'cap170' | 'cap586'
+  'hkbws_cat' | 'afcd' | 'china_vertebrates_red_list' | 'cites' | 'ebird_species_code' | 'cap170' | 'cap586' | 'diet_chi' | 'diet_eng' | 'migration_chi' | 'migration_eng' | 'reproduction_chi' | 'reproduction_eng'
 >;

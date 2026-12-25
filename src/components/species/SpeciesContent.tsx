@@ -288,6 +288,9 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
   const globalDist = language === 'zh' ? species.global_distribution_chi : species.global_distribution_eng;
   const introduction = language === 'zh' ? species.introduction_chi : species.introduction_eng;
   const microhabitat = language === 'zh' ? species.microhabitat_chi : species.microhabitat_eng;
+  const diet = language === 'zh' ? species.diet_chi : species.diet_eng;
+  const migration = language === 'zh' ? species.migration_chi : species.migration_eng;
+  const reproduction = language === 'zh' ? species.reproduction_chi : species.reproduction_eng;
   const detailSections = [
     {
       title: language === 'zh' ? '物種簡介' : 'Introduction',
@@ -308,6 +311,18 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
     {
       title: language === 'zh' ? '寄主植物' : 'Host Plants',
       content: hostPlants
+    },
+    {
+      title: language === 'zh' ? '食性' : 'Diet',
+      content: diet
+    },
+    {
+      title: language === 'zh' ? '遷徙' : 'Migration',
+      content: migration
+    },
+    {
+      title: language === 'zh' ? '繁殖' : 'Reproduction',
+      content: reproduction
     },
     {
       title: language === 'zh' ? '備註' : 'Remarks',
