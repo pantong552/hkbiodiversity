@@ -174,6 +174,10 @@ export const BGIS_DATASETS: Record<number, { zh: string; en: string }> = {
   }
 };
 
+function normalizeScientificName(value?: string | null): string {
+  return (value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
 export async function fetchHkbihSpeciesDetails(
   scientificName: string,
   chineseName?: string,
@@ -202,13 +206,16 @@ export async function fetchHkbihSpeciesDetails(
       const searchData: { records?: HkbihSpeciesSearchRecord[] } = await searchRes.json();
       const records = Array.isArray(searchData.records) ? searchData.records : [];
       if (records.length > 0) {
-        const normalizedScientificName = scientificName.trim().toLowerCase();
+        const normalizedScientificName = normalizeScientificName(scientificName);
         const normalizedChineseName = chineseName?.trim();
-        targetItem = records.find(record =>
-          record.scientific_name?.trim().toLowerCase() === normalizedScientificName
+        const matchedRecord = records.find(record =>
+          (normalizedScientificName && normalizeScientificName(record.scientific_name) === normalizedScientificName)
           || (normalizedChineseName && record.chinese_name_tc?.trim() === normalizedChineseName)
-        ) || records[0];
-        break;
+        );
+        if (matchedRecord) {
+          targetItem = matchedRecord;
+          break;
+        }
       }
     } catch (error) {
       if (signal?.aborted) throw error;
@@ -238,66 +245,61 @@ export async function fetchHkbihSpeciesDetails(
 }
 
 /**
- * 透過 BGIS API 獲取指定物種的 1km 網格分佈數據
+ * 透過 BGIS API 獲取指定物種的 1km 網格分佈數據（僅接受學名精確匹配）
  * @param scientificName 學名 (例如: "Sousa chinensis")
- * @param chineseName 中文名 (選填，作為搜尋備用)
+ * @param _chineseName 保留參數以相容既有呼叫端（BGIS 僅依學名精確比對）
  */
 export async function fetchBgisSpeciesList(
   scientificName: string,
-  chineseName?: string
+  _chineseName?: string
 ): Promise<BgisGridRecord[]> {
-  if (!scientificName && !chineseName) {
+  const normalizedScientificName = normalizeScientificName(scientificName);
+  if (!normalizedScientificName) {
     return [];
   }
 
   const searchUrl = '/bgis-api/species/search';
   const listUrl = '/bgis-api/occurrence/speciesList';
 
-  const keywordsToTry = [scientificName, chineseName].filter(Boolean) as string[];
-
   let targetItem: BgisSearchRecord | null = null;
 
-  for (const kw of keywordsToTry) {
-    try {
-      const searchRes = await fetch(searchUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json, text/plain, */*'
-        },
-        body: JSON.stringify({
-          action: "list_species",
-          type: "species",
-          kw: kw,
-          animal_group: 0,
-          dataset: [],
-          months: [],
-          years: [],
-          page: 1,
-          originMonthFilter: "",
-          originYearFilter: ""
-        })
-      });
+  try {
+    const searchRes = await fetch(searchUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json, text/plain, */*'
+      },
+      body: JSON.stringify({
+        action: "list_species",
+        type: "species",
+        kw: scientificName.trim(),
+        animal_group: 0,
+        dataset: [],
+        months: [],
+        years: [],
+        page: 1,
+        originMonthFilter: "",
+        originYearFilter: ""
+      })
+    });
 
-      if (!searchRes.ok) {
-        console.warn(`[BGIS] 搜尋 API 傳回錯誤狀態: ${searchRes.status} (kw: ${kw})`);
-        continue;
-      }
-
-      const searchData = await searchRes.json();
-      const records: BgisSearchRecord[] = searchData.records || [];
-
-      if (records.length > 0) {
-        // 嘗試精確匹配學名或取第一個紀錄
-        const exactMatch = records.find(
-          r => r.scientific_name?.toLowerCase() === scientificName?.toLowerCase()
-        );
-        targetItem = exactMatch || records[0];
-        break;
-      }
-    } catch (err) {
-      console.error(`[BGIS] 搜尋時發生錯誤 (kw: ${kw}):`, err);
+    if (!searchRes.ok) {
+      console.warn(`[BGIS] 搜尋 API 傳回錯誤狀態: ${searchRes.status} (kw: ${scientificName})`);
+      return [];
     }
+
+    const searchData = await searchRes.json();
+    const records: BgisSearchRecord[] = searchData.records || [];
+
+    if (records.length > 0) {
+      // BGIS 僅接受學名精確匹配，避免因保育隱藏而誤配相近物種
+      targetItem = records.find(
+        r => normalizeScientificName(r.scientific_name) === normalizedScientificName
+      ) ?? null;
+    }
+  } catch (err) {
+    console.error(`[BGIS] 搜尋時發生錯誤 (kw: ${scientificName}):`, err);
   }
 
   if (!targetItem) {
@@ -359,11 +361,11 @@ const bgisStatsCache = new Map<string, { seasonality: { month: number; count: nu
 const bgisPendingPromises = new Map<string, Promise<{ seasonality: { month: number; count: number }[]; history: { year: number; count: number }[] }>>();
 
 /**
- * 獲取 BGIS / HKBIH 的季節性 (1-12月) 及歷史年份觀察統計
+ * 獲取 BGIS / HKBIH 的季節性 (1-12月) 及歷史年份觀察統計（BGIS 僅接受學名精確匹配）
  */
 export async function fetchBgisObservationStats(
   scientificName: string,
-  chineseName?: string
+  _chineseName?: string
 ): Promise<{
   seasonality: { month: number; count: number }[];
   history: { year: number; count: number }[];
@@ -373,11 +375,12 @@ export async function fetchBgisObservationStats(
     history: []
   };
 
-  if (!scientificName && !chineseName) {
+  const normalizedScientificName = normalizeScientificName(scientificName);
+  if (!normalizedScientificName) {
     return emptyResult;
   }
 
-  const cacheKey = `${scientificName.trim().toLowerCase()}_${(chineseName || '').trim().toLowerCase()}`;
+  const cacheKey = normalizedScientificName;
   if (bgisStatsCache.has(cacheKey)) {
     return bgisStatsCache.get(cacheKey)!;
   }
@@ -389,46 +392,43 @@ export async function fetchBgisObservationStats(
   const promise = (async () => {
     const searchUrl = '/bgis-api/species/search';
     const listUrl = '/bgis-api/occurrence/speciesList';
-    const keywordsToTry = [scientificName, chineseName].filter(Boolean) as string[];
 
     let targetItem: BgisSearchRecord | null = null;
 
-    for (const kw of keywordsToTry) {
-      try {
-        const searchRes = await fetch(searchUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json, text/plain, */*'
-          },
-          body: JSON.stringify({
-            action: "list_species",
-            type: "species",
-            kw: kw,
-            animal_group: 0,
-            dataset: [],
-            months: [],
-            years: [],
-            page: 1,
-            originMonthFilter: "",
-            originYearFilter: ""
-          })
-        });
+    try {
+      const searchRes = await fetch(searchUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json, text/plain, */*'
+        },
+        body: JSON.stringify({
+          action: "list_species",
+          type: "species",
+          kw: scientificName.trim(),
+          animal_group: 0,
+          dataset: [],
+          months: [],
+          years: [],
+          page: 1,
+          originMonthFilter: "",
+          originYearFilter: ""
+        })
+      });
 
-        if (!searchRes.ok) continue;
+      if (searchRes.ok) {
         const searchData = await searchRes.json();
         const records: BgisSearchRecord[] = searchData.records || [];
 
         if (records.length > 0) {
-          const exactMatch = records.find(
-            r => r.scientific_name?.toLowerCase() === scientificName?.toLowerCase()
-          );
-          targetItem = exactMatch || records[0];
-          break;
+          // BGIS 僅接受學名精確匹配，避免因保育隱藏而誤配相近物種
+          targetItem = records.find(
+            r => normalizeScientificName(r.scientific_name) === normalizedScientificName
+          ) ?? null;
         }
-      } catch (err) {
-        console.error(`[BGIS Stats] 搜尋錯誤:`, err);
       }
+    } catch (err) {
+      console.error(`[BGIS Stats] 搜尋錯誤:`, err);
     }
 
     if (!targetItem) {
