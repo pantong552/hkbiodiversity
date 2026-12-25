@@ -427,8 +427,8 @@ export default function SpeciesPhotoGallery({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-1 gap-2.5 sm:gap-6">
-          <div className="relative aspect-[4/3] sm:aspect-[16/10] bg-slate-900 rounded-[1.5rem] sm:rounded-[2.5rem] overflow-hidden group shadow-2xl">
+        <div className="grid grid-cols-1 lg:grid-cols-1 gap-2.5 sm:gap-3">
+          <div className="relative aspect-[4/3] sm:aspect-[16/10] bg-slate-900 rounded-[1.5rem] sm:rounded-[2.5rem] overflow-hidden group">
             <AnimatePresence mode="wait">
               <motion.div
                 key={currentPhoto?.id}
@@ -488,27 +488,30 @@ export default function SpeciesPhotoGallery({
                 </div>
                 <button 
                   onClick={() => setIsLightboxOpen(true)}
-                  className="p-2 sm:p-4 bg-white/10 backdrop-blur-md border border-white/20 rounded-xl sm:rounded-2xl text-white hover:bg-emerald-500 transition-all shadow-lg shrink-0"
+                  aria-label={language === 'zh' ? '全螢幕檢視' : 'View fullscreen'}
+                  className="p-2 sm:p-2.5 bg-white/10 backdrop-blur-md border border-white/20 rounded-xl text-white hover:bg-emerald-500 transition-all duration-200 shadow-lg shrink-0 sm:opacity-0 sm:pointer-events-none sm:group-hover:opacity-100 sm:group-hover:pointer-events-auto sm:focus-visible:opacity-100 sm:focus-visible:pointer-events-auto"
                 >
-                  <Maximize2 className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
+                  <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </button>
               </div>
             </div>
   
-            {/* 電腦版箭頭 - 行動端隱藏或縮小 */}
+            {/* 電腦版箭頭 - 僅 hover 主圖時顯示 */}
             <button 
               onClick={handlePrev}
               disabled={currentIndex === 0}
-              className={`hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 p-4 rounded-full backdrop-blur-md border border-white/20 text-white transition-all shadow-xl ${currentIndex === 0 ? 'opacity-0 scale-50 pointer-events-none' : 'opacity-80 hover:opacity-100 hover:bg-white/20 active:scale-90'}`}
+              aria-label={language === 'zh' ? '上一張相片' : 'Previous photo'}
+              className={`hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-black/20 backdrop-blur-md border border-white/20 text-white transition-all duration-200 shadow-lg ${currentIndex === 0 ? 'opacity-0 scale-50 pointer-events-none' : 'opacity-0 pointer-events-none group-hover:opacity-85 group-hover:pointer-events-auto hover:!opacity-100 hover:bg-white/20 focus-visible:opacity-100 focus-visible:pointer-events-auto active:scale-90'}`}
             >
-              <ChevronLeft className="w-6 h-6" />
+              <ChevronLeft className="w-4 h-4" />
             </button>
             <button 
               onClick={handleNext}
               disabled={currentIndex === photos.length - 1}
-              className={`hidden sm:flex absolute right-4 top-1/2 -translate-y-1/2 p-4 rounded-full backdrop-blur-md border border-white/20 text-white transition-all shadow-xl ${currentIndex === photos.length - 1 ? 'opacity-0 scale-50 pointer-events-none' : 'opacity-80 hover:opacity-100 hover:bg-white/20 active:scale-90'}`}
+              aria-label={language === 'zh' ? '下一張相片' : 'Next photo'}
+              className={`hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-black/20 backdrop-blur-md border border-white/20 text-white transition-all duration-200 shadow-lg ${currentIndex === photos.length - 1 ? 'opacity-0 scale-50 pointer-events-none' : 'opacity-0 pointer-events-none group-hover:opacity-85 group-hover:pointer-events-auto hover:!opacity-100 hover:bg-white/20 focus-visible:opacity-100 focus-visible:pointer-events-auto active:scale-90'}`}
             >
-              <ChevronRight className="w-6 h-6" />
+              <ChevronRight className="w-4 h-4" />
             </button>
   
             {/* 張數指示器 - 調整至行動端邊角 */}
@@ -566,16 +569,20 @@ export default function SpeciesPhotoGallery({
               )}
             </AnimatePresence>
   
-            <div className={`absolute inset-y-0 left-0 w-12 bg-gradient-to-r from-slate-50 to-transparent z-[1] pointer-events-none transition-opacity duration-300 ${showLeftArrow ? 'opacity-100' : 'opacity-0'}`} />
-            <div className={`absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-slate-50 to-transparent z-[1] pointer-events-none transition-opacity duration-300 ${showRightArrow ? 'opacity-100' : 'opacity-0'}`} />
-  
             <div 
               ref={thumbRef}
               onMouseDown={handleMouseDown}
               onMouseMove={handleMouseMove}
               onMouseUp={handleMouseUp}
               onMouseLeave={handleMouseUp}
-              className={`flex gap-3 sm:gap-4 overflow-x-auto pb-2.5 pt-2 sm:pb-4 sm:pt-4 no-scrollbar scroll-smooth px-2 sm:px-3 items-center cursor-grab active:cursor-grabbing ${isDragging ? 'select-none' : ''}`}
+              style={(() => {
+                if (!showLeftArrow && !showRightArrow) return undefined;
+                const leftStop = showLeftArrow ? 'transparent 8px, black 48px' : 'black 0';
+                const rightStop = showRightArrow ? 'black calc(100% - 48px), transparent calc(100% - 8px)' : 'black 100%';
+                const mask = `linear-gradient(to right, ${leftStop}, ${rightStop})`;
+                return { maskImage: mask, WebkitMaskImage: mask };
+              })()}
+              className={`-mx-2 flex gap-3 sm:gap-3.5 overflow-x-auto pb-2.5 pt-2 no-scrollbar scroll-smooth px-2 items-center cursor-grab active:cursor-grabbing ${isDragging ? 'select-none' : ''}`}
             >
               {photos.map((photo, index) => {
                 const isSelected = galleryImages.some(url =>
@@ -587,7 +594,7 @@ export default function SpeciesPhotoGallery({
                     key={photo.id || `photo-idx-${index}`}
                     onClick={() => !isDragging && setCurrentIndex(index)}
                     title={isSelected ? (language === 'zh' ? '已選圖片' : 'Selected photo') : undefined}
-                    className={`relative flex-shrink-0 w-24 aspect-square rounded-2xl overflow-hidden transition-all duration-300 ${index === currentIndex ? 'ring-2 ring-emerald-500 ring-offset-2 ring-offset-white scale-[1.03] shadow-lg' : 'opacity-60 hover:opacity-100'}`}
+                    className={`relative flex-shrink-0 w-24 sm:w-28 aspect-square rounded-2xl overflow-hidden transition-all duration-300 ${index === currentIndex ? 'ring-2 ring-emerald-500 ring-offset-2 ring-offset-white scale-[1.03]' : 'opacity-60 hover:opacity-100'}`}
                   >
                     <Image
                       src={photo.small_url || photo.url}
@@ -595,7 +602,7 @@ export default function SpeciesPhotoGallery({
                       fill
                       unoptimized={(photo.small_url || photo.url)?.includes('/api/image/transform')}
                       className="object-cover pointer-events-none"
-                      sizes="96px"
+                      sizes="(min-width: 640px) 112px, 96px"
                     />
                     {isSelected && (
                       <span className="absolute right-1.5 top-1.5 text-amber-300/80 drop-shadow-sm">
@@ -612,7 +619,7 @@ export default function SpeciesPhotoGallery({
                   ref={loadMoreSentinelRef}
                   onClick={() => !isLoading && loadMore()}
                   disabled={isLoading}
-                  className="flex-shrink-0 w-24 aspect-square rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 flex flex-col items-center justify-center text-slate-500 gap-1.5 shadow-xs relative overflow-hidden group select-none transition-all active:scale-95 disabled:cursor-not-allowed"
+                  className="flex-shrink-0 w-24 sm:w-28 aspect-square rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 flex flex-col items-center justify-center text-slate-500 gap-1.5 shadow-xs relative overflow-hidden group select-none transition-all active:scale-95 disabled:cursor-not-allowed"
                 >
                   <div className="absolute inset-0 bg-gradient-to-r from-transparent via-slate-100/50 to-transparent -translate-x-full animate-[shimmer_1.5s_infinite]" />
                   <Loader2 className={`w-5 h-5 text-emerald-500 relative z-10 ${isLoading ? 'animate-spin' : 'group-hover:scale-110 transition-transform'}`} />

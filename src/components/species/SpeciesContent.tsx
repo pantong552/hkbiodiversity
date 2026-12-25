@@ -424,11 +424,11 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
 
       </div>
       {/* Main Content */}
-      <div className="max-w-7xl mx-auto px-6 py-6 sm:py-12">
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 sm:gap-12">
+      <div className="max-w-7xl mx-auto px-6 py-6">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
           
           {/* Left Column */}
-          <div className="xl:col-span-9 space-y-6 sm:space-y-12">
+          <div className="xl:col-span-9 space-y-6">
             
 
             {/* Taxonomy Section - Always Card Style now */}
@@ -742,7 +742,7 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
 
           {/* Right Column - Sticky Sidebar */}
           <div className="xl:col-span-3 hidden xl:block">
-            <div className="sticky top-8 space-y-4 sm:space-y-8">
+            <div className="sticky top-8 space-y-4">
               {/* Same-Genus Explorer */}
               <CongenericExplorer species={species} />
             </div>
