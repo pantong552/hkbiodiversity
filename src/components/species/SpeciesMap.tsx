@@ -11,7 +11,6 @@ import { X, Calendar, ExternalLink, MapPin, Loader2, Info, Bird, Layers, Shield,
 import Image from 'next/image';
 import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
-import { FullscreenControl, NavigationControl as MapNavControl } from 'react-map-gl/maplibre';
 
 import { fetchBgisSpeciesList, fetchBgisObservationStats, BgisGridRecord, BgisDatasetItem, BGIS_DATASETS } from '@/utils/bgis';
 import { fetchEbirdGridSummary, getEbirdObservationStats, EbirdGridSummary } from '@/utils/ebird';
@@ -1905,9 +1904,6 @@ export default function SpeciesMap({ taxonId, scientificName, hkbihScientificNam
           );
         }}
       >
-        {!isMobile && <MapNavControl position="top-right" showCompass={false} />}
-        <FullscreenControl containerId="map-container" position="top-right" />
-
         {gridData && (
           <Source id="grid-source" type="geojson" data={gridData}>
             {/* Grid Fill Layer (Chloropleth) - GBIF green.poly style */}

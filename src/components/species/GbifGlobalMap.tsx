@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import Map, { Source, Layer, NavigationControl as MapNavControl, FullscreenControl, type MapRef } from 'react-map-gl/maplibre';
+import Map, { Source, Layer, type MapRef } from 'react-map-gl/maplibre';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { Globe2, Loader2, AlertCircle, Layers, Info, ExternalLink } from 'lucide-react';
+import { Globe2, Loader2, AlertCircle, Info, ExternalLink } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLanguage } from '@/context/LanguageContext';
 
@@ -111,8 +111,6 @@ export default function GbifGlobalMap({ scientificName }: GbifGlobalMapProps) {
 
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [currentStyleId, setCurrentStyleId] = useState('carto-light');
-  const [isBasemapPanelOpen, setIsBasemapPanelOpen] = useState(false);
   const [showAttribution, setShowAttribution] = useState(false);
   const [isMobile, setIsMobile] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
@@ -144,8 +142,8 @@ export default function GbifGlobalMap({ scientificName }: GbifGlobalMapProps) {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [showAttribution, isMobile]);
 
-  const currentStyle = BASEMAPS.find(m => m.id === currentStyleId)?.style || BASEMAPS[0].style;
-  const currentAttribution = (BASEMAPS.find(m => m.id === currentStyleId) || BASEMAPS[0]).attributionText;
+  const currentStyle = BASEMAPS[0].style;
+  const currentAttribution = BASEMAPS[0].attributionText;
 
   // 僅依據 scientificName 獲取 GBIF taxonKey (僅發送 1 次 API 請求)
   useEffect(() => {
@@ -222,9 +220,6 @@ export default function GbifGlobalMap({ scientificName }: GbifGlobalMapProps) {
         mapStyle={currentStyle as unknown as import('maplibre-gl').StyleSpecification}
         attributionControl={false}
       >
-        {!isMobile && <MapNavControl position="top-right" showCompass={false} />}
-        <FullscreenControl containerId="gbif-map-container" position="top-right" />
-
         {taxonKey && (
           <Source
             id="gbif-raster-green"
@@ -245,69 +240,6 @@ export default function GbifGlobalMap({ scientificName }: GbifGlobalMapProps) {
           </Source>
         )}
       </Map>
-
-      {/* 右上角底圖切換器 */}
-      <div className={`absolute ${isMobile ? 'top-[54px]' : 'top-[130px]'} right-[22px] z-40`}>
-        <div className="relative">
-          <button
-            onClick={() => setIsBasemapPanelOpen(!isBasemapPanelOpen)}
-            className={`w-[29px] h-[29px] flex items-center justify-center rounded-lg shadow-md border transition-all duration-300 cursor-pointer ${isBasemapPanelOpen
-              ? 'bg-emerald-500 border-emerald-400 text-white'
-              : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-              }`}
-            title={language === 'zh' ? '底圖切換' : 'Basemap Switcher'}
-          >
-            <Layers className="w-4 h-4" />
-          </button>
-
-          {/* Basemap Selection Panel */}
-          <AnimatePresence>
-            {isBasemapPanelOpen && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.9, y: 0, x: 10 }}
-                animate={{ opacity: 1, scale: 1, y: 0, x: 0 }}
-                exit={{ opacity: 0, scale: 0.9, y: 0, x: 10 }}
-                className="absolute top-0 right-10 w-64 bg-white/95 backdrop-blur-xl border border-slate-200 shadow-2xl rounded-2xl p-3 max-h-[380px] overflow-y-auto custom-scrollbar"
-              >
-                <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3 px-1">
-                  {language === 'zh' ? '底圖切換' : 'Basemap'}
-                </h4>
-                <div className="grid grid-cols-1 gap-2">
-                  {BASEMAPS.map((basemap) => (
-                    <button
-                      key={basemap.id}
-                      onClick={() => {
-                        setCurrentStyleId(basemap.id);
-                        setIsBasemapPanelOpen(false);
-                      }}
-                      className={`flex items-center gap-3 p-2 rounded-xl transition-all border cursor-pointer ${currentStyleId === basemap.id
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700 font-bold'
-                        : 'bg-transparent border-transparent text-slate-600 hover:bg-slate-50 hover:border-slate-100'
-                        }`}
-                    >
-                      <div
-                        className={`w-12 h-12 rounded-lg overflow-hidden flex-shrink-0 bg-slate-100 border relative ${currentStyleId === basemap.id ? 'border-emerald-300' : 'border-slate-200'
-                          }`}
-                      >
-                        <div
-                          className="absolute inset-0 bg-cover bg-center"
-                          style={{ backgroundImage: `url(${basemap.preview})` }}
-                        />
-                        {currentStyleId === basemap.id && (
-                          <div className="absolute inset-0 bg-emerald-500/10 flex items-center justify-center">
-                            <div className="w-2 h-2 bg-emerald-500 rounded-full shadow-glow animate-pulse" />
-                          </div>
-                        )}
-                      </div>
-                      <span className="text-xs truncate">{basemap.name[language === 'zh' ? 'zh' : 'en']}</span>
-                    </button>
-                  ))}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-      </div>
 
       {/* 左下角 Attribution Info 按鈕 (與 SpeciesMap.tsx 同款) */}
       <div

@@ -12,6 +12,7 @@ import TaxonomyDisplay from './TaxonomyDisplay';
 import ConservationStatus from './ConservationStatus';
 import CommentSection from '../comments/CommentSection';
 import SpeciesPhotoGallery from './SpeciesPhotoGallery';
+import FlightPeriodCard from './FlightPeriodCard';
 import { useInaturalistSpeciesPhotos, InatGalleryPhoto } from '@/hooks/useInaturalistSpeciesPhotos';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useRef } from 'react';
@@ -301,12 +302,6 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
         )
       ).sort((a, b) => a - b)
     : [];
-  const monthNamesEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const flightPeriodText = flightPeriodMonths.length > 0
-    ? (language === 'zh'
-      ? flightPeriodMonths.map((m) => `${m}月`).join('、')
-      : flightPeriodMonths.map((m) => monthNamesEn[m - 1]).join(', '))
-    : undefined;
   const detailSections = [
     {
       title: language === 'zh' ? '物種簡介' : 'Introduction',
@@ -343,10 +338,6 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
     {
       title: language === 'zh' ? '幼蟲' : 'Larva',
       content: larva
-    },
-    {
-      title: language === 'zh' ? '飛行期' : 'Flight Period',
-      content: flightPeriodText
     },
     {
       title: language === 'zh' ? '備註' : 'Remarks',
@@ -664,6 +655,13 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
                   ) : null}
                 </AnimatePresence>
               </section>
+            )}
+
+            {flightPeriodMonths.length > 0 && (
+              <FlightPeriodCard
+                months={flightPeriodMonths}
+                language={language}
+              />
             )}
 
             <CuratorApplicationModal
