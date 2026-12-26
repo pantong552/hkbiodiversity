@@ -54,7 +54,7 @@ export const SpeciesPanelProvider: React.FC<{ children: React.ReactNode }> = ({ 
     }));
   };
 
-  const addSpecies = (id: string) => {
+  const addSpecies = React.useCallback((id: string) => {
     setOpenSpeciesIds((prev) => {
       if (prev.includes(id)) {
         setActiveSpeciesId(id);
@@ -72,7 +72,7 @@ export const SpeciesPanelProvider: React.FC<{ children: React.ReactNode }> = ({ 
       setIsExpanded(true);
       return newList;
     });
-  };
+  }, []);
 
   const removeSpecies = (id: string) => {
     setOpenSpeciesIds((prev) => {

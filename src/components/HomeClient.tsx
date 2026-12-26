@@ -73,6 +73,7 @@ export default function HomeClient() {
   const isExpandedRef = useRef(isExpanded);
   isExpandedRef.current = isExpanded;
   const isFromSpeciesClickRef = useRef(false);
+  const lastProcessedSearchRef = useRef<string | null>(null);
 
   // Dynamic width sensing for toolbar labels
   useEffect(() => {
@@ -616,8 +617,15 @@ export default function HomeClient() {
     }
   }, [setIsFilterOpen]); // 嚴格僅執行一次
 
-  // 2. 持續監聽 URL 參數 (species, taxonomy, type, q)
+  // 2. 持續監聽 URL 參數 (species, taxonomy, type, q, taxa_group)
   useEffect(() => {
+    const searchKey = searchParams.toString();
+    // 同一組 URL 參數僅處理一次，避免操作 Sidebar (觸發 Context 重渲染) 時反覆重設篩選並刷新資料庫
+    if (lastProcessedSearchRef.current === searchKey) {
+      return;
+    }
+    lastProcessedSearchRef.current = searchKey;
+
     const speciesId = searchParams.get('species');
     if (speciesId) {
       addSpecies(speciesId);
@@ -625,7 +633,7 @@ export default function HomeClient() {
 
     // 處理類型切換參數 (URL Override)
     const typeFromUrl = searchParams.get('type') as TaxaType | null;
-    if (typeFromUrl && (typeFromUrl === 'fauna' || typeFromUrl === 'flora')) {
+    if (typeFromUrl && (typeFromUrl === 'fauna' || typeFromUrl === 'flora' || typeFromUrl === 'fungi')) {
       setTaxaType(typeFromUrl);
     }
 
@@ -638,30 +646,52 @@ export default function HomeClient() {
       }
     }
 
+    // 處理動物主分類群參數 (例如從首頁 Taxa Group 卡片快速進入)
+    const majorGroupFromUrl = searchParams.get('taxa_group');
+    let hasTaxonomyParam = false;
+
+    if (majorGroupFromUrl) {
+      setTaxaType('fauna');
+      setSelectedFilters({
+        taxonomy: { phylum_eng: [], class_eng: [], order_eng: [], family_eng: [], genus_eng: [], informal_group_eng: [] },
+        majorGroup: [majorGroupFromUrl],
+        iucn: []
+      });
+      setSearchQuery('');
+      // 由首頁 Taxa Group 快速進入時立即收起 Sidebar，直接顯示搜尋結果
+      isFromSpeciesClickRef.current = true;
+      setIsFilterOpen(false);
+      hasTaxonomyParam = true;
+    } else if (typeFromUrl === 'flora' || typeFromUrl === 'fungi') {
+      // 由首頁 Flora / Fungi 卡片進入時同樣立即收起 Sidebar 直接顯示結果
+      isFromSpeciesClickRef.current = true;
+      setIsFilterOpen(false);
+    }
+
     // 處理分類搜尋參數
     const faunaTaxaLevels = ['phylum_eng', 'class_eng', 'order_eng', 'family_eng', 'genus_eng', 'informal_group_eng'];
     const floraTaxaLevels = ['categories', 'families', 'genuses'];
     
-    let hasTaxonomyParam = false;
-    
     // 檢查動物分類
-    for (const level of faunaTaxaLevels) {
-      const val = searchParams.get(level);
-      if (val) {
-        setTaxaType('fauna');
-        const cleanTaxonomy: SelectedFilters['taxonomy'] = {
-          phylum_eng: [], class_eng: [], order_eng: [], family_eng: [], genus_eng: [], informal_group_eng: [] 
-        };
-        if (level in cleanTaxonomy) cleanTaxonomy[level as TaxonomyLevel] = [val];
-        setSelectedFilters({
-          taxonomy: cleanTaxonomy,
-          majorGroup: [],
-          iucn: []
-        });
-        setSearchQuery(''); 
-        setIsFilterOpen(true);
-        hasTaxonomyParam = true;
-        break;
+    if (!hasTaxonomyParam) {
+      for (const level of faunaTaxaLevels) {
+        const val = searchParams.get(level);
+        if (val) {
+          setTaxaType('fauna');
+          const cleanTaxonomy: SelectedFilters['taxonomy'] = {
+            phylum_eng: [], class_eng: [], order_eng: [], family_eng: [], genus_eng: [], informal_group_eng: [] 
+          };
+          if (level in cleanTaxonomy) cleanTaxonomy[level as TaxonomyLevel] = [val];
+          setSelectedFilters({
+            taxonomy: cleanTaxonomy,
+            majorGroup: [],
+            iucn: []
+          });
+          setSearchQuery(''); 
+          setIsFilterOpen(true);
+          hasTaxonomyParam = true;
+          break;
+        }
       }
     }
     

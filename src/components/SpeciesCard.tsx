@@ -471,28 +471,25 @@ export default function SpeciesCard({
                 <Info className="w-3.5 h-3.5" />
               </button>
               
-              {/* Desktop Tooltip (Stay Local) */}
-              <div className={`
-                hidden md:block absolute top-0 right-full mr-3 w-max min-w-[140px] max-w-[calc(180px)] bg-slate-900/95 backdrop-blur-xl p-3 rounded-xl shadow-2xl border border-white/10 opacity-0 invisible group-hover/info:opacity-100 group-hover/info:visible transition-all duration-300 translate-x-2 group-hover/info:translate-x-0 z-30
-              `}>
-                <div className="flex items-center gap-2 mb-2 pb-2 border-b border-white/5">
-                  <div className="relative w-4 h-4">
-                    <Image 
-                      src={isHkbihPhoto ? '/images/partners/hkbih.webp' : '/INaturalist_logo.svg'} 
-                      alt={isHkbihPhoto ? 'HKBIH' : 'iNaturalist'} 
-                      fill
-                      className="object-contain"
-                    />
+              {/* Desktop Tooltip (Minimal White Style) */}
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="hidden md:block absolute top-0 right-full mr-2.5 w-max min-w-[155px] max-w-[220px] bg-white/95 backdrop-blur-xl px-3 py-2 rounded-xl shadow-[0_10px_28px_-6px_rgba(15,23,42,0.16)] ring-1 ring-slate-200/70 opacity-0 invisible group-hover/info:opacity-100 group-hover/info:visible transition-all duration-200 translate-x-1.5 group-hover/info:translate-x-0 z-30"
+              >
+                <div className="flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="relative w-3.5 h-3.5 shrink-0">
+                      <Image 
+                        src={isHkbihPhoto ? '/images/partners/hkbih.webp' : '/INaturalist_logo.svg'} 
+                        alt={isHkbihPhoto ? 'HKBIH' : 'iNaturalist'} 
+                        fill
+                        className="object-contain"
+                      />
+                    </div>
+                    <span className="text-[11px] text-emerald-700 font-bold truncate">
+                      {isHkbihPhoto ? 'HKBIH' : 'iNaturalist'}
+                    </span>
                   </div>
-                  <span className="text-[10px] text-white/50 uppercase font-black tracking-widest">
-                    {isHkbihPhoto ? 'HKBIH' : 'iNaturalist'}
-                  </span>
-                </div>
-
-                <div className="space-y-2.5">
-                  <p className="text-[11px] text-white font-bold leading-snug break-words">
-                    © {cleanAttribution}
-                  </p>
                   
                   {nativePageUrl && (
                     <a 
@@ -500,31 +497,35 @@ export default function SpeciesCard({
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={(e) => e.stopPropagation()}
-                      className="flex items-center gap-1.5 text-[10px] text-emerald-400 hover:text-emerald-300 transition-colors font-black uppercase tracking-wider group/link"
+                      title={isHkbihPhoto ? 'View on HKBIH' : 'View on iNaturalist'}
+                      className="shrink-0 text-slate-400 hover:text-emerald-600 transition-colors"
                     >
-                      View Source
-                      <ExternalLink className="w-2.5 h-2.5 transition-transform group-hover/link:translate-x-0.5 group-hover/link:-translate-y-0.5" />
+                      <ExternalLink className="w-3 h-3" />
                     </a>
                   )}
                 </div>
+
+                <p className="mt-1 text-[10px] text-slate-500 font-medium leading-snug break-words text-left">
+                  © {cleanAttribution}
+                </p>
               </div>
 
-              {/* Mobile Portal */}
+              {/* Mobile Portal (Minimal White Style) */}
               {mounted && showTooltip && createPortal(
                 <div 
-                  className="md:hidden fixed inset-0 z-[9999] flex items-center justify-center p-6 bg-black/40 backdrop-blur-sm transition-all duration-300"
+                  className="md:hidden fixed inset-0 z-[9999] flex items-center justify-center p-6 bg-slate-900/30 backdrop-blur-xs transition-all duration-300"
                   onClick={(e) => {
                     e.stopPropagation();
                     setShowTooltip(false);
                   }}
                 >
                   <div 
-                    className="w-full max-w-sm bg-slate-900/95 border border-white/10 rounded-3xl shadow-2xl p-5 overflow-hidden animate-in fade-in zoom-in duration-200"
+                    className="w-full max-w-xs bg-white rounded-2xl shadow-2xl ring-1 ring-slate-200/70 p-4 overflow-hidden animate-in fade-in zoom-in duration-200"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <div className="flex items-center justify-between mb-4 pb-3 border-b border-white/10">
-                      <div className="flex items-center gap-2.5">
-                        <div className="relative w-5 h-5">
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="flex items-center gap-2">
+                        <div className="relative w-4 h-4">
                           <Image
                             src={isHkbihPhoto ? '/images/partners/hkbih.webp' : '/INaturalist_logo.svg'}
                             alt={isHkbihPhoto ? 'HKBIH' : 'iNaturalist'}
@@ -532,38 +533,34 @@ export default function SpeciesCard({
                             className="object-contain"
                           />
                         </div>
-                        <span className="text-xs text-white/60 font-black uppercase tracking-widest">
-                          {isHkbihPhoto ? 'HKBIH Photo' : 'iNaturalist Photo'}
+                        <span className="text-xs text-emerald-700 font-bold">
+                          {isHkbihPhoto ? 'HKBIH' : 'iNaturalist'}
                         </span>
                       </div>
                       <button 
+                        type="button"
                         onClick={() => setShowTooltip(false)}
-                        className="p-1.5 hover:bg-white/10 rounded-full text-white/40 transition-colors"
+                        className="p-1 hover:bg-slate-100 rounded-full text-slate-400 hover:text-slate-600 transition-colors"
                       >
-                        <X className="w-5 h-5" />
+                        <X className="w-4 h-4" />
                       </button>
                     </div>
 
-                    <div className="space-y-5">
-                      <div className="space-y-1.5">
-                        <span className="text-[10px] text-white/30 font-black uppercase tracking-tighter">Photo Credit</span>
-                        <p className="text-sm text-white font-bold leading-relaxed">
-                          © {cleanAttribution}
-                        </p>
-                      </div>
+                    <p className="text-xs text-slate-600 font-medium leading-relaxed">
+                      © {cleanAttribution}
+                    </p>
 
-                      {nativePageUrl && (
-                        <a 
-                          href={nativePageUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center justify-center gap-2 w-full py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-emerald-400 font-black text-xs uppercase tracking-widest transition-all"
-                        >
-                          {isHkbihPhoto ? 'Visit HKBIH Source' : 'Visit iNaturalist Source'}
-                          <ExternalLink className="w-4 h-4" />
-                        </a>
-                      )}
-                    </div>
+                    {nativePageUrl && (
+                      <a 
+                        href={nativePageUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-3 flex items-center justify-center gap-1.5 w-full py-2 bg-emerald-50 hover:bg-emerald-100 rounded-xl text-emerald-700 font-bold text-xs transition-colors"
+                      >
+                        <span>{isHkbihPhoto ? 'View on HKBIH' : 'View on iNaturalist'}</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
                   </div>
                 </div>,
                 document.body

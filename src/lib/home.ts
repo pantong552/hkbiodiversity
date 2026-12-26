@@ -1,11 +1,19 @@
 import { supabase } from './supabase';
 import { unstable_cache } from 'next/cache';
 
+export interface HomeTaxaGroupStat {
+  group: string;
+  taxaType: 'fauna' | 'flora' | 'fungi';
+  count: number;
+  labelChi?: string | null;
+}
+
 export interface HomeStats {
   faunaCount: number;
   floraCount: number;
+  fungiCount: number;
   totalCount: number;
-  taxaStats: { group: string; count: number }[];
+  taxaStats: HomeTaxaGroupStat[];
 }
 
 export interface LeaderboardUser {
@@ -30,33 +38,81 @@ export interface LatestComment {
 
 /**
  * 獲取首頁統計數據（內部實作）
+ * 動態從資料庫讀取所有 Fauna taxa_group、Flora (plant_species) 與 Fungi (fungi_species)
  */
 async function fetchHomeStats(): Promise<HomeStats> {
-  const { count: faunaCount } = await supabase.from('species').select('*', { count: 'exact', head: true });
-  const { count: floraCount } = await supabase.from('plant_species').select('*', { count: 'exact', head: true });
-  
-  // 獲取分類統計 (範例：依 taxa_group)
-  const { data: taxaData } = await supabase.rpc('get_taxa_stats'); 
-  // 如果 RPC 不存在，我們可以手動查詢或給予預設
-  const taxaStats = taxaData || [
-    { group: 'Birds', count: 580 },
-    { group: 'Butterflies', count: 245 },
-    { group: 'Odonates', count: 132 },
-    { group: 'Mammals', count: 55 },
-    { group: 'Reptiles', count: 95 },
-    { group: 'Amphibians', count: 25 },
-    { group: 'Freshwater Fish', count: 185 },
-    { group: 'Marine Fish', count: 1200 },
-    { group: 'Ants', count: 170 },
-    { group: 'Beetles', count: 230 },
-    { group: 'Plants', count: floraCount || 3300 }
-  ];
+  const [
+    { count: faunaCount },
+    { count: floraCount },
+    { count: fungiCount },
+    { data: filterStats },
+    { data: taxaMappings },
+  ] = await Promise.all([
+    supabase.from('species').select('*', { count: 'exact', head: true }),
+    supabase.from('plant_species').select('*', { count: 'exact', head: true }),
+    supabase.from('fungi_species').select('*', { count: 'exact', head: true }),
+    supabase.rpc('get_species_filter_stats'),
+    supabase
+      .from('taxonomy_mappings')
+      .select('taxa_type, name_eng, name_chi')
+      .eq('rank', 'taxa_group'),
+  ]);
+
+  // 建立資料庫 taxa_group 中文對照表
+  const chiMap = new Map<string, string>();
+  (taxaMappings || []).forEach(
+    (m: { taxa_type?: string | null; name_eng?: string | null; name_chi?: string | null }) => {
+      if (m.name_eng && m.name_chi) {
+        chiMap.set(`${(m.taxa_type || 'fauna').toLowerCase()}:${m.name_eng.trim().toLowerCase()}`, m.name_chi.trim());
+      }
+    }
+  );
+
+  // 1. 動態取得資料庫中所有動物類群 (taxa_group)
+  const rawFaunaGroups = (filterStats as { taxa_group?: { name: string; count: number }[] } | null)?.taxa_group || [];
+  const faunaStats: HomeTaxaGroupStat[] = rawFaunaGroups
+    .filter((item) => Boolean(item?.name) && Number(item.count) > 0)
+    .map((item) => {
+      const groupName = item.name.trim();
+      return {
+        group: groupName,
+        taxaType: 'fauna' as const,
+        count: Number(item.count) || 0,
+        labelChi: chiMap.get(`fauna:${groupName.toLowerCase()}`) || null,
+      };
+    });
+
+  // 2. 加入 Flora（植物）與 Fungi（真菌）
+  const taxaStats: HomeTaxaGroupStat[] = [...faunaStats];
+
+  if ((floraCount || 0) > 0) {
+    taxaStats.push({
+      group: 'Flora',
+      taxaType: 'flora',
+      count: floraCount || 0,
+      labelChi: '植物',
+    });
+  }
+
+  if ((fungiCount || 0) > 0) {
+    taxaStats.push({
+      group: 'Fungi',
+      taxaType: 'fungi',
+      count: fungiCount || 0,
+      labelChi: '真菌',
+    });
+  }
+
+  const safeFauna = faunaCount || 0;
+  const safeFlora = floraCount || 0;
+  const safeFungi = fungiCount || 0;
 
   return {
-    faunaCount: faunaCount || 0,
-    floraCount: floraCount || 0,
-    totalCount: (faunaCount || 0) + (floraCount || 0),
-    taxaStats
+    faunaCount: safeFauna,
+    floraCount: safeFlora,
+    fungiCount: safeFungi,
+    totalCount: safeFauna + safeFlora + safeFungi,
+    taxaStats,
   };
 }
 

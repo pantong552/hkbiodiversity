@@ -26,7 +26,10 @@ import {
   RotateCcw,
   UserPlus,
   AlertTriangle,
-  ClipboardPaste
+  ClipboardPaste,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { renderFormattedText } from '@/utils/formatters';
@@ -160,6 +163,73 @@ export default function ReferenceManager() {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 8;
 
+  // 表格排序與欄位寬度調整
+  type ReferenceSortKey = 'code' | 'zh' | 'en' | 'user';
+  type ReferenceColumnKey = ReferenceSortKey | 'actions';
+  const [sortConfig, setSortConfig] = useState<{ key: ReferenceSortKey; direction: 'asc' | 'desc' }>({
+    key: 'code',
+    direction: 'asc',
+  });
+  const [columnWidths, setColumnWidths] = useState<Record<ReferenceColumnKey, number>>({
+    code: 116,
+    zh: 440,
+    en: 480,
+    user: 112,
+    actions: 84,
+  });
+
+  const handleSort = (key: ReferenceSortKey) => {
+    setSortConfig((prev) => (
+      prev.key === key
+        ? { key, direction: prev.direction === 'asc' ? 'desc' : 'asc' }
+        : { key, direction: 'asc' }
+    ));
+    setCurrentPage(1);
+  };
+
+  const handleColumnResizeStart = (key: ReferenceColumnKey, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX;
+    const startWidth = columnWidths[key];
+    const minWidths: Record<ReferenceColumnKey, number> = {
+      code: 90,
+      zh: 180,
+      en: 180,
+      user: 96,
+      actions: 76,
+    };
+
+    const prevCursor = document.body.style.cursor;
+    const prevUserSelect = document.body.style.userSelect;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    const onMouseMove = (moveEvent: MouseEvent) => {
+      const nextWidth = Math.max(minWidths[key], startWidth + (moveEvent.clientX - startX));
+      setColumnWidths((prev) => ({ ...prev, [key]: nextWidth }));
+    };
+
+    const onMouseUp = () => {
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevUserSelect;
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+  };
+
+  const renderSortIcon = (key: ReferenceSortKey) => {
+    if (sortConfig.key !== key) {
+      return <ArrowUpDown className="w-3 h-3 text-slate-300 group-hover/sort:text-emerald-500 transition-colors shrink-0" />;
+    }
+    return sortConfig.direction === 'asc'
+      ? <ArrowUp className="w-3 h-3 text-emerald-600 shrink-0" />
+      : <ArrowDown className="w-3 h-3 text-emerald-600 shrink-0" />;
+  };
+
   // 新增 / 編輯 Modal 狀態
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingRef, setEditingRef] = useState<Reference | null>(null);
@@ -281,7 +351,9 @@ export default function ReferenceManager() {
         ...r,
         creator: r.created_by && profileMap[r.created_by] ? { username: profileMap[r.created_by] } : null,
         updater: r.updated_by && profileMap[r.updated_by] ? { username: profileMap[r.updated_by] } : null
-      }));
+      })).sort((a, b) =>
+        a.code.localeCompare(b.code, undefined, { numeric: true, sensitivity: 'base' })
+      );
 
       setReferences(enrichedRefs);
     } catch (err) {
@@ -295,18 +367,37 @@ export default function ReferenceManager() {
     fetchReferences();
   }, [fetchReferences]);
 
-  // 搜尋與過濾
+  // 搜尋與過濾（含動態排序）
   const filteredReferences = useMemo(() => {
-    if (!searchQuery.trim()) return references;
-    const q = searchQuery.toLowerCase();
-    return references.filter(ref => 
-      ref.code.toLowerCase().includes(q) ||
-      ref.zh.toLowerCase().includes(q) ||
-      ref.en.toLowerCase().includes(q) ||
-      (ref.creator?.username && ref.creator.username.toLowerCase().includes(q)) ||
-      (ref.updater?.username && ref.updater.username.toLowerCase().includes(q))
-    );
-  }, [references, searchQuery]);
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = !q
+      ? references
+      : references.filter(ref => 
+          ref.code.toLowerCase().includes(q) ||
+          ref.zh.toLowerCase().includes(q) ||
+          ref.en.toLowerCase().includes(q) ||
+          (ref.creator?.username && ref.creator.username.toLowerCase().includes(q)) ||
+          (ref.updater?.username && ref.updater.username.toLowerCase().includes(q))
+        );
+
+    const dir = sortConfig.direction === 'asc' ? 1 : -1;
+    const defaultSystemName = language === 'zh' ? '系統' : 'System';
+
+    return [...filtered].sort((a, b) => {
+      if (sortConfig.key === 'code') {
+        return a.code.localeCompare(b.code, undefined, { numeric: true, sensitivity: 'base' }) * dir;
+      }
+      if (sortConfig.key === 'zh') {
+        return (a.zh || '').localeCompare(b.zh || '', 'zh-Hant', { numeric: true, sensitivity: 'base' }) * dir;
+      }
+      if (sortConfig.key === 'en') {
+        return (a.en || '').localeCompare(b.en || '', 'en', { numeric: true, sensitivity: 'base' }) * dir;
+      }
+      const userA = a.creator?.username || defaultSystemName;
+      const userB = b.creator?.username || defaultSystemName;
+      return userA.localeCompare(userB, undefined, { numeric: true, sensitivity: 'base' }) * dir;
+    });
+  }, [references, searchQuery, sortConfig, language]);
 
   // 分頁資料
   const paginatedReferences = useMemo(() => {
@@ -891,24 +982,104 @@ export default function ReferenceManager() {
       ) : (
         <div className="flex-1 flex flex-col min-h-0">
           {/* Table Container */}
-          <div className="flex-1 overflow-y-auto custom-scrollbar rounded-2xl border border-white bg-white/30 backdrop-blur-xl shadow-sm mb-4">
-            <table className="w-full text-left border-collapse">
+          <div className="flex-1 overflow-auto custom-scrollbar rounded-2xl border border-white bg-white/30 backdrop-blur-xl shadow-sm mb-4">
+            <table
+              style={{
+                width:
+                  columnWidths.code +
+                  columnWidths.zh +
+                  columnWidths.en +
+                  columnWidths.user +
+                  columnWidths.actions,
+              }}
+              className="text-left border-collapse table-fixed"
+            >
+              <colgroup>
+                <col style={{ width: columnWidths.code }} />
+                <col style={{ width: columnWidths.zh }} />
+                <col style={{ width: columnWidths.en }} />
+                <col style={{ width: columnWidths.user }} />
+                <col style={{ width: columnWidths.actions }} />
+              </colgroup>
               <thead>
-                <tr className="bg-slate-50/80 border-b border-slate-100/80 sticky top-0 z-10">
-                  <th className="px-5 py-3.5 text-[9px] font-black text-slate-400 uppercase tracking-widest w-[110px]">
-                    {language === 'zh' ? '文獻編碼' : 'Code'}
+                <tr className="bg-slate-50/90 border-b border-slate-100/80 sticky top-0 z-10">
+                  <th
+                    className="relative group/header px-5 py-3.5 text-[9px] font-black text-slate-400 uppercase tracking-widest select-none"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleSort('code')}
+                      className="group/sort flex items-center gap-1.5 hover:text-emerald-600 transition-colors cursor-pointer"
+                    >
+                      <span className="truncate">{language === 'zh' ? '文獻編碼' : 'Code'}</span>
+                      {renderSortIcon('code')}
+                    </button>
+                    <div
+                      onMouseDown={(e) => handleColumnResizeStart('code', e)}
+                      className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-emerald-500/30 active:bg-emerald-500 transition-colors z-20"
+                      title={language === 'zh' ? '拖曳調整欄寬' : 'Drag to resize column'}
+                    />
                   </th>
-                  <th className="px-5 py-3.5 text-[9px] font-black text-slate-400 uppercase tracking-widest min-w-[240px]">
-                    {language === 'zh' ? '中文 APA 7 格式' : 'Chinese APA 7th'}
+                  <th
+                    className="relative group/header px-5 py-3.5 text-[9px] font-black text-slate-400 uppercase tracking-widest select-none"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleSort('zh')}
+                      className="group/sort flex items-center gap-1.5 hover:text-emerald-600 transition-colors cursor-pointer"
+                    >
+                      <span className="truncate">{language === 'zh' ? '中文' : 'Chinese'}</span>
+                      {renderSortIcon('zh')}
+                    </button>
+                    <div
+                      onMouseDown={(e) => handleColumnResizeStart('zh', e)}
+                      className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-emerald-500/30 active:bg-emerald-500 transition-colors z-20"
+                      title={language === 'zh' ? '拖曳調整欄寬' : 'Drag to resize column'}
+                    />
                   </th>
-                  <th className="px-5 py-3.5 text-[9px] font-black text-slate-400 uppercase tracking-widest min-w-[260px]">
-                    {language === 'zh' ? '英文 APA 7 格式 (含斜體)' : 'English APA 7th (Italicized)'}
+                  <th
+                    className="relative group/header px-5 py-3.5 text-[9px] font-black text-slate-400 uppercase tracking-widest select-none"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleSort('en')}
+                      className="group/sort flex items-center gap-1.5 hover:text-emerald-600 transition-colors cursor-pointer"
+                    >
+                      <span className="truncate">{language === 'zh' ? '英文' : 'English'}</span>
+                      {renderSortIcon('en')}
+                    </button>
+                    <div
+                      onMouseDown={(e) => handleColumnResizeStart('en', e)}
+                      className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-emerald-500/30 active:bg-emerald-500 transition-colors z-20"
+                      title={language === 'zh' ? '拖曳調整欄寬' : 'Drag to resize column'}
+                    />
                   </th>
-                  <th className="px-5 py-3.5 text-[9px] font-black text-slate-400 uppercase tracking-widest w-[140px]">
-                    {language === 'zh' ? '建立者 / 修改者' : 'User (Created / Updated)'}
+                  <th
+                    className="relative group/header px-3 py-3.5 text-[9px] font-black text-slate-400 uppercase tracking-widest select-none"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleSort('user')}
+                      className="group/sort flex items-center gap-1 hover:text-emerald-600 transition-colors cursor-pointer"
+                    >
+                      <span className="truncate">{language === 'zh' ? '建立者' : 'User'}</span>
+                      {renderSortIcon('user')}
+                    </button>
+                    <div
+                      onMouseDown={(e) => handleColumnResizeStart('user', e)}
+                      className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-emerald-500/30 active:bg-emerald-500 transition-colors z-20"
+                      title={language === 'zh' ? '拖曳調整欄寬' : 'Drag to resize column'}
+                    />
                   </th>
-                  <th className="px-5 py-3.5 text-[9px] font-black text-slate-400 uppercase tracking-widest text-right w-[90px]">
-                    {language === 'zh' ? '操作' : 'Actions'}
+                  <th
+                    className="relative group/header px-3 py-3.5 text-[9px] font-black text-slate-400 uppercase tracking-widest text-left select-none"
+                  >
+                    <span>{language === 'zh' ? '操作' : 'Actions'}</span>
+                    <div
+                      onMouseDown={(e) => handleColumnResizeStart('actions', e)}
+                      className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-emerald-500/30 active:bg-emerald-500 transition-colors z-20"
+                      title={language === 'zh' ? '拖曳調整欄寬' : 'Drag to resize column'}
+                    />
                   </th>
                 </tr>
               </thead>
@@ -940,13 +1111,13 @@ export default function ReferenceManager() {
                           </button>
                         </div>
                       </td>
-                      <td className="px-5 py-3 text-xs text-slate-600 leading-relaxed font-semibold align-top">
-                        <div className="line-clamp-3 hover:line-clamp-none transition-all">
+                      <td className="px-5 py-3 text-xs text-slate-600 leading-relaxed font-semibold align-top overflow-hidden [overflow-wrap:anywhere]">
+                        <div className="line-clamp-3 hover:line-clamp-none transition-all [overflow-wrap:anywhere]">
                           {renderFormattedText(ref.zh)}
                         </div>
                       </td>
-                      <td className="px-5 py-3 text-xs text-slate-600 leading-relaxed font-semibold align-top">
-                        <div className="line-clamp-3 hover:line-clamp-none transition-all">
+                      <td className="px-5 py-3 text-xs text-slate-600 leading-relaxed font-semibold align-top overflow-hidden [overflow-wrap:anywhere]">
+                        <div className="line-clamp-3 hover:line-clamp-none transition-all [overflow-wrap:anywhere]">
                           {renderFormattedText(ref.en)}
                         </div>
                         {ref.url && (
@@ -954,29 +1125,29 @@ export default function ReferenceManager() {
                             href={ref.url} 
                             target="_blank" 
                             rel="noopener noreferrer" 
-                            className="inline-flex items-center gap-1 text-[10px] text-emerald-600 hover:text-emerald-700 mt-1 font-mono hover:underline"
+                            className="inline-flex max-w-full items-center gap-1 text-[10px] text-emerald-600 hover:text-emerald-700 mt-1 font-mono hover:underline"
                           >
-                            <ExternalLink className="w-2.5 h-2.5" />
-                            <span className="truncate max-w-[200px]">{ref.url}</span>
+                            <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                            <span className="truncate">{ref.url}</span>
                           </a>
                         )}
                       </td>
-                      <td className="px-5 py-3 text-xs text-slate-500 align-top">
-                        <div className="flex flex-col gap-1 text-[11px]">
-                          <div className="flex items-center gap-1.5" title={language === 'zh' ? '建立者' : 'Created by'}>
-                            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-tight">C:</span>
-                            <span className="font-bold text-slate-700 truncate max-w-[90px]">{creatorName}</span>
+                      <td className="px-3 py-3 text-xs text-slate-500 align-top">
+                        <div className="flex flex-col gap-1 text-[11px] min-w-0">
+                          <div className="flex items-center gap-1 min-w-0" title={language === 'zh' ? '建立者' : 'Created by'}>
+                            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-tight shrink-0">C:</span>
+                            <span className="font-bold text-slate-700 truncate">{creatorName}</span>
                           </div>
                           {updaterName && updaterName !== creatorName && (
-                            <div className="flex items-center gap-1.5 text-emerald-700" title={language === 'zh' ? '最後更新者' : 'Updated by'}>
-                              <span className="text-[9px] font-bold text-emerald-500 uppercase tracking-tight">U:</span>
-                              <span className="font-bold truncate max-w-[90px]">{updaterName}</span>
+                            <div className="flex items-center gap-1 text-emerald-700 min-w-0" title={language === 'zh' ? '最後更新者' : 'Updated by'}>
+                              <span className="text-[9px] font-bold text-emerald-500 uppercase tracking-tight shrink-0">U:</span>
+                              <span className="font-bold truncate">{updaterName}</span>
                             </div>
                           )}
                         </div>
                       </td>
-                      <td className="px-5 py-3 text-right align-top">
-                        <div className="flex items-center justify-end gap-1.5">
+                      <td className="px-3 py-3 text-left align-top">
+                        <div className="flex items-center justify-start gap-1">
                           <button 
                             onClick={() => handleOpenEditModal(ref)}
                             className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-xl transition-all active:scale-95 cursor-pointer"
