@@ -14,6 +14,7 @@ import CommentSection from '../comments/CommentSection';
 import SpeciesPhotoGallery from './SpeciesPhotoGallery';
 import FlightPeriodCard from './FlightPeriodCard';
 import { useInaturalistSpeciesPhotos, InatGalleryPhoto } from '@/hooks/useInaturalistSpeciesPhotos';
+import { fetchHkbihPrimaryPhoto, type HkbihPrimaryPhoto } from '@/utils/bgis';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useRef } from 'react';
 import SpeciesMap, { ObservationChart } from './SpeciesMap';
@@ -280,6 +281,49 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
   const isFauna = !isPlant && String(species.taxa_group || '').trim().toUpperCase() !== 'FUNGI';
   const taxaType = isPlant ? 'flora' : 'fauna';
 
+  // 若 iNaturalist 無圖，動物物種改以 HKBIH 第 1 張圖作為上方 Hero 大 Banner
+  const hkbihHeroQueryKey = `${species.hkbih_scientific_name?.trim() || species.scientific_name || ''}|${species.common_name_chi || ''}`;
+  const [hkbihHeroState, setHkbihHeroState] = React.useState<{ key: string; photo: HkbihPrimaryPhoto | null } | null>(null);
+  const shouldFetchHkbihHero = isFauna && !isLoading && photos.length === 0 && Boolean(species.hkbih_scientific_name?.trim() || species.scientific_name || species.common_name_chi);
+
+  React.useEffect(() => {
+    if (!shouldFetchHkbihHero) return;
+    let cancelled = false;
+    fetchHkbihPrimaryPhoto(
+      species.hkbih_scientific_name?.trim() || species.scientific_name,
+      species.common_name_chi
+    ).then((photo) => {
+      if (!cancelled) {
+        setHkbihHeroState({ key: hkbihHeroQueryKey, photo });
+      }
+    }).catch(() => {
+      if (!cancelled) {
+        setHkbihHeroState({ key: hkbihHeroQueryKey, photo: null });
+      }
+    });
+    return () => { cancelled = true; };
+  }, [shouldFetchHkbihHero, hkbihHeroQueryKey, species.hkbih_scientific_name, species.scientific_name, species.common_name_chi]);
+
+  const hkbihHeroPhoto = hkbihHeroState?.key === hkbihHeroQueryKey ? hkbihHeroState.photo : null;
+  const isHkbihHeroLoading = shouldFetchHkbihHero && hkbihHeroState?.key !== hkbihHeroQueryKey;
+  const heroPhotos = React.useMemo<InatGalleryPhoto[]>(() => {
+    if (photos.length > 0) return photos;
+    if (!hkbihHeroPhoto) return [];
+    return [{
+      id: `hkbih-hero-${species.taxa_id || species.scientific_name}`,
+      url: hkbihHeroPhoto.originalUrl,
+      small_url: hkbihHeroPhoto.thumbnailUrl,
+      medium_url: hkbihHeroPhoto.originalUrl,
+      large_url: hkbihHeroPhoto.originalUrl,
+      original_url: hkbihHeroPhoto.originalUrl,
+      attribution: hkbihHeroPhoto.attribution,
+      licenseCode: 'HKBIH',
+      nativePageUrl: hkbihHeroPhoto.speciesPageUrl,
+      observationUrl: hkbihHeroPhoto.speciesPageUrl,
+      observedOn: null,
+    }];
+  }, [photos, hkbihHeroPhoto, species.taxa_id, species.scientific_name]);
+
   const commonName = language === 'zh' ? species.common_name_chi : species.common_name_eng;
   const description = language === 'zh' ? species.description_chi : species.description_eng;
   const habitat = language === 'zh' ? species.habitat_chi : species.habitat_eng;
@@ -429,9 +473,9 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
       {/* Hero Header */}
       <div className="w-full h-[40vh] min-h-[400px] bg-slate-950 relative overflow-hidden">
         <SpeciesHeroBackground 
-          photos={photos} 
+          photos={heroPhotos} 
           defaultImage={'/images/placeholder/no-species-image.svg'} 
-          isLoading={isLoading}
+          isLoading={isLoading || isHkbihHeroLoading}
         />
         
         <div className={`absolute bottom-0 left-0 w-full p-8 md:p-12 z-20 pointer-events-none transition-opacity duration-300 ${isLightboxOpen ? 'opacity-0' : 'opacity-100'}`}>

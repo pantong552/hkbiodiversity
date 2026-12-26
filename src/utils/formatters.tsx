@@ -31,6 +31,25 @@ export function getSpeciesImageVariantUrl(url: string | undefined | null, size: 
   return url;
 }
 
+const SCIENTIFIC_NAME_ABBREVIATIONS = new Set([
+  'subsp.', 'ssp.', 'var.', 'f.', 'cv.', 'cf.', 'aff.', 'nr.', 'gr.',
+  's.l.', 's.s.', 's.str.', 'sp.', 'spp.', 'nov.', 'comb.', 'ined.', 'sensu', 'auct.'
+]);
+
+// 判斷是否為未定種縮寫或連寫編號（如 sp.、spp.、sp.3、sp.A、spp.12）
+function isOpenNomenclatureSpToken(token: string): boolean {
+  const lower = token.toLowerCase();
+  return lower === 'sp.' || lower === 'spp.' || /^spp?\.[a-z0-9_-]+$/i.test(token);
+}
+
+function isScientificAbbreviation(token: string): boolean {
+  return (
+    SCIENTIFIC_NAME_ABBREVIATIONS.has(token.toLowerCase())
+    || isOpenNomenclatureSpToken(token)
+    || /^\d+[a-z]?$/i.test(token)
+  );
+}
+
 /**
  * 格式化生物學名，確保學名部分根據需要斜體/粗體，而作者、年份、縮寫保持正體/常規。
  * @param scientificName 原始學名字符串
@@ -45,11 +64,6 @@ export function formatScientificName(
 ): React.ReactNode {
   if (!scientificName) return null;
 
-  // 分類縮寫列表
-  const abbreviations = [
-    'subsp.', 'ssp.', 'var.', 'f.', 'cv.', 'cf.', 'aff.', 'sp. nov.', 'comb. nov.', 'sp.', 'spp.'
-  ];
-
   // 將字串拆分為單詞與符號
   const parts = scientificName.split(/(\s+|\(|\)|,)/g);
   
@@ -59,6 +73,7 @@ export function formatScientificName(
   const maxEntities = 3;
   let authorStarted = false;
   let scientificParenthesis = false;
+  let afterSpAbbr = false;
 
   return (
     <>
@@ -68,14 +83,15 @@ export function formatScientificName(
         const trimmed = part.trim();
         if (!trimmed) return <span key={index}>{part}</span>;
 
-        // 符號、縮寫、年份 均保持 Normal/Sans
+        // 符號、縮寫、未定種編號、年份 均保持 Normal/Sans
         const isSymbol = /^[\(\),]$/.test(trimmed);
-        const isAbbr = abbreviations.includes(trimmed.toLowerCase());
+        const isSpToken = isOpenNomenclatureSpToken(trimmed);
+        const isAbbr = isScientificAbbreviation(trimmed);
         const isYear = /^\d{4}$/.test(trimmed);
         const isCapitalized = /^[A-Z]/.test(trimmed);
 
         if (trimmed === '(') {
-          scientificParenthesis = entityCount < 2;
+          scientificParenthesis = !afterSpAbbr && entityCount < 2;
           return <span key={index} className={scientificParenthesis ? `${forceItalic ? 'italic' : 'not-italic'} ${boldName ? 'font-bold' : 'font-medium'}` : 'not-italic font-sans font-normal'}>{part}</span>;
         }
         if (trimmed === ')') {
@@ -86,6 +102,15 @@ export function formatScientificName(
 
         if (scientificParenthesis) {
           return <span key={index} className={`${forceItalic ? 'italic' : 'not-italic'} ${boldName ? 'font-bold' : 'font-medium'}`}>{part}</span>;
+        }
+
+        if (isSpToken) {
+          afterSpAbbr = true;
+          return <span key={index} className="not-italic font-sans font-normal">{part}</span>;
+        }
+
+        if (afterSpAbbr) {
+          return <span key={index} className="not-italic font-sans font-normal">{part}</span>;
         }
 
         if (entityCount >= 2 && isCapitalized) {
@@ -193,14 +218,12 @@ export function HighlightText({
   }
 
   // 依據 formatScientificName 的指引格式化學名
-  const abbreviations = [
-    'subsp.', 'ssp.', 'var.', 'f.', 'cv.', 'cf.', 'aff.', 'sp. nov.', 'comb. nov.', 'sp.', 'spp.'
-  ];
   const tokens = text.split(/(\s+|\(|\)|,)/g);
   let entityCount = 0;
   const maxEntities = 3;
   let authorStarted = false;
   let scientificParenthesis = false;
+  let afterSpAbbr = false;
 
   return (
     <span className={className}>
@@ -212,11 +235,12 @@ export function HighlightText({
         }
 
         const isSymbol = /^[\(\),]$/.test(trimmed);
-        const isAbbr = abbreviations.includes(trimmed.toLowerCase());
+        const isSpToken = isOpenNomenclatureSpToken(trimmed);
+        const isAbbr = isScientificAbbreviation(trimmed);
         const isYear = /^\d{4}$/.test(trimmed);
         const isCapitalized = /^[A-Z]/.test(trimmed);
 
-        if (trimmed === '(') scientificParenthesis = entityCount < 2;
+        if (trimmed === '(') scientificParenthesis = !afterSpAbbr && entityCount < 2;
         if (trimmed === ')') {
           const result = renderPartWithHighlight(token, scientificParenthesis);
           scientificParenthesis = false;
@@ -224,6 +248,13 @@ export function HighlightText({
         }
         if (scientificParenthesis) {
           return <React.Fragment key={index}>{renderPartWithHighlight(token, true)}</React.Fragment>;
+        }
+        if (isSpToken) {
+          afterSpAbbr = true;
+          return <React.Fragment key={index}>{renderPartWithHighlight(token, false)}</React.Fragment>;
+        }
+        if (afterSpAbbr) {
+          return <React.Fragment key={index}>{renderPartWithHighlight(token, false)}</React.Fragment>;
         }
         if (entityCount >= 2 && isCapitalized) authorStarted = true;
 

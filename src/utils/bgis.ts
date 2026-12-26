@@ -178,12 +178,25 @@ function normalizeScientificName(value?: string | null): string {
   return (value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
+// 統一 sp.3 / sp. 3 等未定種空白差異，避免 HKBIH 搜尋或比對漏判
+function expandSpSpacing(value: string): string {
+  return value.trim().replace(/\b(spp?\.)(?=[a-z0-9])/gi, '$1 ');
+}
+
+function normalizeScientificNameForMatch(value?: string | null): string {
+  return normalizeScientificName(expandSpSpacing(value ?? ''));
+}
+
 export async function fetchHkbihSpeciesDetails(
   scientificName: string,
   chineseName?: string,
   signal?: AbortSignal
 ): Promise<HkbihSpeciesDetails | null> {
-  const keywordsToTry = [scientificName, chineseName].filter(Boolean) as string[];
+  const trimmedSci = scientificName.trim();
+  const expandedSci = expandSpSpacing(trimmedSci);
+  const keywordsToTry = Array.from(
+    new Set([trimmedSci, expandedSci, chineseName?.trim()].filter(Boolean) as string[])
+  );
   let targetItem: HkbihSpeciesSearchRecord | null = null;
   let lastError: unknown;
 
@@ -206,10 +219,10 @@ export async function fetchHkbihSpeciesDetails(
       const searchData: { records?: HkbihSpeciesSearchRecord[] } = await searchRes.json();
       const records = Array.isArray(searchData.records) ? searchData.records : [];
       if (records.length > 0) {
-        const normalizedScientificName = normalizeScientificName(scientificName);
+        const normalizedScientificName = normalizeScientificNameForMatch(scientificName);
         const normalizedChineseName = chineseName?.trim();
         const matchedRecord = records.find(record =>
-          (normalizedScientificName && normalizeScientificName(record.scientific_name) === normalizedScientificName)
+          (normalizedScientificName && normalizeScientificNameForMatch(record.scientific_name) === normalizedScientificName)
           || (normalizedChineseName && record.chinese_name_tc?.trim() === normalizedChineseName)
         );
         if (matchedRecord) {
@@ -242,6 +255,129 @@ export async function fetchHkbihSpeciesDetails(
     throw new Error('HKBIH returned invalid species details');
   }
   return responseData;
+}
+
+export interface HkbihPrimaryPhoto {
+  originalUrl: string;
+  thumbnailUrl: string;
+  attribution: string;
+  speciesPageUrl: string;
+}
+
+const HKBIH_PRIMARY_PHOTO_STORAGE_PREFIX = 'hkbih_primary_photo_v1_';
+const hkbihPrimaryPhotoCache = new Map<string, HkbihPrimaryPhoto | null>();
+const hkbihPrimaryPhotoPending = new Map<string, Promise<HkbihPrimaryPhoto | null>>();
+
+export function getHkbihMediaUrl(path?: string | null): string | null {
+  if (!path?.startsWith('/Multimedia/multimedia-dataset/')) return null;
+  return `https://bih.gov.hk${path}`;
+}
+
+/**
+ * 獲取 HKBIH 指定物種的第一張代表圖片（含原圖與原始縮圖 filename_t），
+ * 附帶記憶體與 sessionStorage 快取及併發去重，專供 iNaturalist 無圖時作 fallback。
+ */
+export async function fetchHkbihPrimaryPhoto(
+  scientificName?: string | null,
+  chineseName?: string | null,
+  signal?: AbortSignal
+): Promise<HkbihPrimaryPhoto | null> {
+  const normalizedSci = normalizeScientificName(scientificName);
+  const normalizedChi = (chineseName ?? '').trim();
+  if (!normalizedSci && !normalizedChi) {
+    return null;
+  }
+
+  const cacheKey = `${normalizedSci}|${normalizedChi}`;
+  if (hkbihPrimaryPhotoCache.has(cacheKey)) {
+    return hkbihPrimaryPhotoCache.get(cacheKey) ?? null;
+  }
+
+  if (typeof window !== 'undefined') {
+    try {
+      const stored = window.sessionStorage.getItem(`${HKBIH_PRIMARY_PHOTO_STORAGE_PREFIX}${cacheKey}`);
+      if (stored !== null) {
+        const parsed = JSON.parse(stored) as HkbihPrimaryPhoto | null;
+        hkbihPrimaryPhotoCache.set(cacheKey, parsed);
+        return parsed;
+      }
+    } catch {
+      // 忽略損壞的快取
+    }
+  }
+
+  const existingRequest = hkbihPrimaryPhotoPending.get(cacheKey);
+  if (existingRequest) {
+    return existingRequest;
+  }
+
+  const request = (async (): Promise<HkbihPrimaryPhoto | null> => {
+    try {
+      const details = await fetchHkbihSpeciesDetails(
+        (scientificName ?? '').trim(),
+        normalizedChi || undefined,
+        signal
+      );
+      const mediaList = Array.isArray(details?.media) ? details.media : [];
+      const firstValidMedia = mediaList.find((item) => {
+        const mediaType = (item.multimedia_type ?? '').trim().toLowerCase();
+        if (mediaType && (mediaType.includes('audio') || mediaType.includes('sound') || mediaType.includes('video'))) {
+          return false;
+        }
+        return Boolean(getHkbihMediaUrl(item.filename) || getHkbihMediaUrl(item.filename_t));
+      });
+
+      if (!details || !firstValidMedia) {
+        hkbihPrimaryPhotoCache.set(cacheKey, null);
+        if (typeof window !== 'undefined') {
+          try {
+            window.sessionStorage.setItem(`${HKBIH_PRIMARY_PHOTO_STORAGE_PREFIX}${cacheKey}`, 'null');
+          } catch {
+            // ignore storage quota errors
+          }
+        }
+        return null;
+      }
+
+      const originalUrl = getHkbihMediaUrl(firstValidMedia.filename) || getHkbihMediaUrl(firstValidMedia.filename_t)!;
+      const thumbnailUrl = getHkbihMediaUrl(firstValidMedia.filename_t) || originalUrl;
+      const creditOwner = (
+        firstValidMedia.photographer_en
+        || firstValidMedia.photographer_tc
+        || firstValidMedia.data_owner_en
+        || firstValidMedia.data_owner_tc
+        || firstValidMedia.data_provider_en
+        || firstValidMedia.data_provider_tc
+        || 'HKBIH'
+      ).trim();
+
+      const photo: HkbihPrimaryPhoto = {
+        originalUrl,
+        thumbnailUrl,
+        attribution: creditOwner === 'HKBIH' ? '© HKBIH' : `© ${creditOwner} (HKBIH)`,
+        speciesPageUrl: `https://bih.gov.hk/tc/species-database/species-information/index.html?id=${encodeURIComponent(String(details.species_id))}`,
+      };
+
+      hkbihPrimaryPhotoCache.set(cacheKey, photo);
+      if (typeof window !== 'undefined') {
+        try {
+          window.sessionStorage.setItem(`${HKBIH_PRIMARY_PHOTO_STORAGE_PREFIX}${cacheKey}`, JSON.stringify(photo));
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+      return photo;
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      console.error(`[HKBIH] Primary photo fetch failed (${cacheKey}):`, error);
+      return null;
+    } finally {
+      hkbihPrimaryPhotoPending.delete(cacheKey);
+    }
+  })();
+
+  hkbihPrimaryPhotoPending.set(cacheKey, request);
+  return request;
 }
 
 /**

@@ -172,7 +172,16 @@ interface HoveredSpeciesGrid {
 }
 
 function SpeciesLegendPhoto({ species, language }: { species: SuggestionItem; language: 'zh' | 'en' }) {
-  const { imageUrl, isLoading } = useInaturalistPhoto(species.inat_id || undefined, 'square', true);
+  const { imageUrl, isLoading } = useInaturalistPhoto(
+    species.inat_id || undefined,
+    'square',
+    true,
+    {
+      scientificName: species.hkbih_scientific_name?.trim() || species.scientific_name,
+      chineseName: species.common_name_chi,
+      enabled: species.taxa_group === 'FAUNA',
+    }
+  );
   const [imgError, setImgError] = useState(false);
 
   if (imageUrl && !imgError) {

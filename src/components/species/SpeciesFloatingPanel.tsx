@@ -46,7 +46,17 @@ function SpeciesTabPreview({
   xOffset?: number
 }) {
   const { getTaxonomyChi } = useTaxonomy();
-  const { imageUrl, isLoading } = useInaturalistPhoto(species?.inat_id || undefined);
+  const isFaunaPreview = Boolean(species) && species?.taxa_group !== 'FLORA' && String(species?.taxa_group || '').trim().toUpperCase() !== 'FUNGI';
+  const { imageUrl, isLoading } = useInaturalistPhoto(
+    species?.inat_id || undefined,
+    'square',
+    false,
+    {
+      scientificName: species?.hkbih_scientific_name?.trim() || species?.scientific_name,
+      chineseName: species?.common_name_chi,
+      enabled: isFaunaPreview,
+    }
+  );
   const { profilePictureMap } = useSpeciesPanel();
   const windowWidth = useSyncExternalStore(
     subscribeToWindowResize,
@@ -86,9 +96,10 @@ function SpeciesTabPreview({
                 const globalProfilePic = taxaId ? profilePictureMap[taxaId] : undefined;
                 const effectiveSpecies = globalProfilePic !== undefined ? { ...species, profile_picture: globalProfilePic } : species;
                 
-                // 提升尺寸至 medium 以解決模糊問題
-                const displayImage = getSpeciesImageUrl(effectiveSpecies, 'medium');
-                if (isLoading) {
+                // 提升尺寸至 medium 以解決模糊問題（排除無 inat_id 時的 placeholder，讓 HKBIH fallback 生效）
+                const rawDisplayImage = getSpeciesImageUrl(effectiveSpecies, 'medium');
+                const displayImage = rawDisplayImage && rawDisplayImage !== '/images/placeholder/no-species-image.svg' ? rawDisplayImage : '';
+                if (!displayImage && isLoading) {
                   return (
                     <div className="absolute inset-0 flex items-center justify-center">
                       <Loader2 className="w-6 h-6 text-emerald-500 animate-spin" />

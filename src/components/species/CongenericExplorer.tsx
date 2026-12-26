@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import Image from 'next/image';
@@ -57,7 +57,17 @@ const HorizontalSpeciesCard = ({ species, index, onOpenLightbox }: { species: Sp
     return () => observer.disconnect();
   }, [index, shouldLoad]);
 
-  const { imageUrl, isLoading: isInatLoading } = useInaturalistPhoto(shouldLoad ? species.inat_id : undefined);
+  const isFaunaSpecies = species.taxa_group !== 'FLORA' && String(species.taxa_group || '').trim().toUpperCase() !== 'FUNGI';
+  const { imageUrl, isLoading: isInatLoading } = useInaturalistPhoto(
+    shouldLoad ? species.inat_id : undefined,
+    'medium',
+    false,
+    {
+      scientificName: species.hkbih_scientific_name?.trim() || species.scientific_name,
+      chineseName: species.common_name_chi,
+      enabled: shouldLoad && isFaunaSpecies,
+    }
+  );
   
   const [imgLoaded, setImgLoaded] = useState(false);
   const [isFullyReady, setIsFullyReady] = useState(false);
@@ -67,11 +77,11 @@ const HorizontalSpeciesCard = ({ species, index, onOpenLightbox }: { species: Sp
   const commonName = language === 'zh' ? species.common_name_chi : species.common_name_eng;
 
   useEffect(() => {
-    if (imgLoaded || (!species.inat_id && mounted)) {
+    if (imgLoaded || (!isInatLoading && !imageUrl && mounted)) {
       const timer = setTimeout(() => setIsFullyReady(true), 250);
       return () => clearTimeout(timer);
     }
-  }, [imgLoaded, species.inat_id, mounted]);
+  }, [imgLoaded, isInatLoading, imageUrl, mounted]);
 
   return (
     <motion.div 
@@ -188,7 +198,17 @@ const MiniSpeciesCard = ({ species, index, onOpenLightbox }: { species: Species;
     return () => observer.disconnect();
   }, [index, shouldLoad]);
 
-  const { imageUrl, isLoading: isInatLoading } = useInaturalistPhoto(shouldLoad ? species.inat_id : undefined);
+  const isFaunaSpecies = species.taxa_group !== 'FLORA' && String(species.taxa_group || '').trim().toUpperCase() !== 'FUNGI';
+  const { imageUrl, isLoading: isInatLoading } = useInaturalistPhoto(
+    shouldLoad ? species.inat_id : undefined,
+    'medium',
+    false,
+    {
+      scientificName: species.hkbih_scientific_name?.trim() || species.scientific_name,
+      chineseName: species.common_name_chi,
+      enabled: shouldLoad && isFaunaSpecies,
+    }
+  );
   
   const [imgLoaded, setImgLoaded] = useState(false);
   const [isFullyReady, setIsFullyReady] = useState(false);
@@ -199,11 +219,11 @@ const MiniSpeciesCard = ({ species, index, onOpenLightbox }: { species: Species;
 
   // Handle seamless transition delay
   useEffect(() => {
-    if (imgLoaded || (!species.inat_id && mounted)) {
+    if (imgLoaded || (!isInatLoading && !imageUrl && mounted)) {
       const timer = setTimeout(() => setIsFullyReady(true), 250);
       return () => clearTimeout(timer);
     }
-  }, [imgLoaded, species.inat_id, mounted]);
+  }, [imgLoaded, isInatLoading, imageUrl, mounted]);
 
   return (
     <motion.div 

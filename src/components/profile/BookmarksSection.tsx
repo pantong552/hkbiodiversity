@@ -43,14 +43,25 @@ function BookmarkItem({
   const { addSpecies, setIsAccountOpen } = useSpeciesPanel();
   const [imgLoaded, setImgLoaded] = useState(false);
   
-  // 獲取與 SpeciesCard 同款的動態圖片
-  const { imageUrl: inatPhoto, isLoading: isInatLoading } = useInaturalistPhoto(species.inat_id);
   const { profilePictureMap } = useSpeciesPanel();
 
-  // 優先序：全局即時狀態 > 指定封面 > iNaturalist
+  // 優先序：全局即時狀態 > 指定封面 > iNaturalist (含 HKBIH 原始縮圖 fallback)
   const globalProfilePic = profilePictureMap[species.taxa_id];
   const effectiveSpecies = globalProfilePic !== undefined ? { ...species, profile_picture: globalProfilePic } : species;
-  const displayImage = getSpeciesImageUrl(effectiveSpecies, 'square') || inatPhoto;
+  const rawLocalImage = getSpeciesImageUrl(effectiveSpecies, 'square');
+  const localImage = rawLocalImage && rawLocalImage !== '/images/placeholder/no-species-image.svg' ? rawLocalImage : '';
+  const isFaunaBookmark = !species.taxa_id?.startsWith('flora_') && !species.taxa_id?.startsWith('fungi_');
+  const { imageUrl: inatPhoto, isLoading: isInatLoading } = useInaturalistPhoto(
+    localImage ? undefined : species.inat_id,
+    'square',
+    false,
+    {
+      scientificName: species.scientific_name,
+      chineseName: species.common_name_chi,
+      enabled: !localImage && isFaunaBookmark,
+    }
+  );
+  const displayImage = localImage || inatPhoto;
 
   return (
     <div

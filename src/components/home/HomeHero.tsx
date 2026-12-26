@@ -35,7 +35,16 @@ function MushroomIcon({ className }: { className?: string }) {
 
 // 建議物種頭像/縮圖組件 (動態獲取 iNaturalist 圖片)
 function SuggestionItemAvatar({ item, isSelected }: { item: SuggestionItem; isSelected: boolean }) {
-  const { imageUrl, isLoading } = useInaturalistPhoto(item.inat_id || undefined, 'square', true);
+  const { imageUrl, isLoading } = useInaturalistPhoto(
+    item.inat_id || undefined,
+    'square',
+    true,
+    {
+      scientificName: item.hkbih_scientific_name?.trim() || item.scientific_name,
+      chineseName: item.common_name_chi,
+      enabled: item.taxa_group === 'FAUNA',
+    }
+  );
   const [imgError, setImgError] = useState(false);
 
   if (imageUrl && !imgError) {

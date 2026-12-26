@@ -113,10 +113,6 @@ export default function SpeciesCard({
     return () => setMounted(false);
   }, []);
 
-  const { imageUrl: inatPhoto, isLoading: isInatLoading, attribution, nativePageUrl } = useInaturalistPhoto(
-    normalized.inat_id
-  );
-
   const placeholderImage = '/images/placeholder/no-species-image.svg';
   
   // Current logic for determining if we should use iNaturalist
@@ -124,11 +120,28 @@ export default function SpeciesCard({
   // 尺寸判斷：圖庫模式使用 medium，詳情卡片使用 large
   const isPhoto = mode === 'photo';
   
-  // displayImage 優先序：全局即時狀態 > 資料庫原始資料 > iNaturalist Hook > 佔位圖
+  // displayImage 優先序：全局即時狀態 > 資料庫原始資料 > iNaturalist Hook (含 HKBIH fallback) > 佔位圖
   const globalProfilePic = species.taxa_id ? profilePictureMap[species.taxa_id] : undefined;
   const effectiveSpecies = globalProfilePic !== undefined ? { ...species, profile_picture: globalProfilePic } : species;
-  
-  const formattedUrl = getSpeciesImageUrl(effectiveSpecies, isPhoto ? 'medium' : 'large');
+  const rawFormattedUrl = getSpeciesImageUrl(effectiveSpecies, isPhoto ? 'medium' : 'large');
+  // 排除 getSpeciesImageUrl 在無 inat_id 時回傳的 placeholder，讓無 inat_id 物種仍可觸發 HKBIH fallback
+  const formattedUrl = rawFormattedUrl && rawFormattedUrl !== placeholderImage ? rawFormattedUrl : '';
+
+  const isFaunaCard = !isPlant && String((species as Species).taxa_group || '').trim().toUpperCase() !== 'FUNGI';
+  const hkbihSciName = isFaunaCard ? ((species as Species).hkbih_scientific_name?.trim() || normalized.scientific_name) : undefined;
+  const { imageUrl: inatPhoto, isLoading: isInatLoading, attribution, licenseCode, nativePageUrl } = useInaturalistPhoto(
+    formattedUrl ? undefined : normalized.inat_id,
+    'medium',
+    false,
+    {
+      scientificName: hkbihSciName,
+      chineseName: normalized.common_name_chi,
+      enabled: !formattedUrl && isFaunaCard,
+    }
+  );
+  const isHkbihPhoto = !formattedUrl && (licenseCode === 'HKBIH' || Boolean(inatPhoto?.includes('bih.gov.hk')));
+  const cleanAttribution = attribution ? attribution.replace(/^©\s*/i, '').trim() : '';
+
   const displayImage = formattedUrl || inatPhoto || (isInatLoading ? '' : placeholderImage);
   
   const isPlaceholder = displayImage === placeholderImage;
@@ -465,18 +478,20 @@ export default function SpeciesCard({
                 <div className="flex items-center gap-2 mb-2 pb-2 border-b border-white/5">
                   <div className="relative w-4 h-4">
                     <Image 
-                      src="/INaturalist_logo.svg" 
-                      alt="iNaturalist" 
+                      src={isHkbihPhoto ? '/images/partners/hkbih.webp' : '/INaturalist_logo.svg'} 
+                      alt={isHkbihPhoto ? 'HKBIH' : 'iNaturalist'} 
                       fill
                       className="object-contain"
                     />
                   </div>
-                  <span className="text-[10px] text-white/50 uppercase font-black tracking-widest">iNaturalist</span>
+                  <span className="text-[10px] text-white/50 uppercase font-black tracking-widest">
+                    {isHkbihPhoto ? 'HKBIH' : 'iNaturalist'}
+                  </span>
                 </div>
 
                 <div className="space-y-2.5">
                   <p className="text-[11px] text-white font-bold leading-snug break-words">
-                    © {attribution}
+                    © {cleanAttribution}
                   </p>
                   
                   {nativePageUrl && (
@@ -510,9 +525,16 @@ export default function SpeciesCard({
                     <div className="flex items-center justify-between mb-4 pb-3 border-b border-white/10">
                       <div className="flex items-center gap-2.5">
                         <div className="relative w-5 h-5">
-                          <Image src="/INaturalist_logo.svg" alt="iNaturalist" fill className="object-contain" />
+                          <Image
+                            src={isHkbihPhoto ? '/images/partners/hkbih.webp' : '/INaturalist_logo.svg'}
+                            alt={isHkbihPhoto ? 'HKBIH' : 'iNaturalist'}
+                            fill
+                            className="object-contain"
+                          />
                         </div>
-                        <span className="text-xs text-white/60 font-black uppercase tracking-widest">iNaturalist Photo</span>
+                        <span className="text-xs text-white/60 font-black uppercase tracking-widest">
+                          {isHkbihPhoto ? 'HKBIH Photo' : 'iNaturalist Photo'}
+                        </span>
                       </div>
                       <button 
                         onClick={() => setShowTooltip(false)}
@@ -526,7 +548,7 @@ export default function SpeciesCard({
                       <div className="space-y-1.5">
                         <span className="text-[10px] text-white/30 font-black uppercase tracking-tighter">Photo Credit</span>
                         <p className="text-sm text-white font-bold leading-relaxed">
-                          {attribution}
+                          © {cleanAttribution}
                         </p>
                       </div>
 
@@ -537,7 +559,7 @@ export default function SpeciesCard({
                           rel="noopener noreferrer"
                           className="flex items-center justify-center gap-2 w-full py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-emerald-400 font-black text-xs uppercase tracking-widest transition-all"
                         >
-                          Visit iNaturalist Source
+                          {isHkbihPhoto ? 'Visit HKBIH Source' : 'Visit iNaturalist Source'}
                           <ExternalLink className="w-4 h-4" />
                         </a>
                       )}
