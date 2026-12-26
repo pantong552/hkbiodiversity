@@ -25,11 +25,13 @@ import {
   Globe,
   RotateCcw,
   UserPlus,
-  AlertTriangle
+  AlertTriangle,
+  ClipboardPaste
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { renderFormattedText } from '@/utils/formatters';
 import { getErrorMessage } from '@/utils/errors';
+import { formatApaEnAuthorsList, parseGoogleScholarCitation } from '@/utils/apaCitation';
 import type { LucideIcon } from 'lucide-react';
 
 interface Reference {
@@ -184,6 +186,12 @@ export default function ReferenceManager() {
   const [authors, setAuthors] = useState<AuthorItem[]>([
     { zh: '', enLastName: '', enInitials: '' }
   ]);
+  // Google Scholar 引文快速貼上解析（支援 MLA / APA / ISO 690）
+  const [scholarPasteText, setScholarPasteText] = useState('');
+  const [scholarParseNotice, setScholarParseNotice] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
 
   // 出版年份 (或完整日期，如 2021, June 15–18)
   const [year, setYear] = useState('');
@@ -409,6 +417,48 @@ export default function ReferenceManager() {
     setThesisDegreeZh('');
     setThesisDegreeEn('');
     setDoiUrl('');
+    setScholarPasteText('');
+    setScholarParseNotice(null);
+  };
+
+  // 解析 Google Scholar 的 MLA / APA / ISO 690 引文並自動填入表單轉為 APA 7th
+  const handleParseScholarCitation = (inputText?: string) => {
+    const raw = (inputText ?? scholarPasteText).trim();
+    if (!raw) {
+      setScholarParseNotice(null);
+      return;
+    }
+
+    const parsed = parseGoogleScholarCitation(raw);
+    if (!parsed) {
+      setScholarParseNotice({
+        type: 'error',
+        message: language === 'zh'
+          ? '無法自動辨識此格式，請確認貼上的是 Google Scholar 完整的 MLA、APA 或 ISO 690 引文。'
+          : 'Unable to recognize citation format. Please paste a complete Google Scholar MLA, APA, or ISO 690 citation.',
+      });
+      return;
+    }
+
+    setHelperType(parsed.type);
+    setAuthors(parsed.authors.length > 0 ? parsed.authors : [{ zh: '', enLastName: '', enInitials: '' }]);
+    setYear(parsed.year);
+    setTitleEn(parsed.titleEn);
+    setTitleZh(parsed.titleZh);
+    setSourceNameEn(parsed.sourceNameEn);
+    setSourceNameZh(parsed.sourceNameZh);
+    setPublisherEn(parsed.publisherEn);
+    setPublisherZh(parsed.publisherZh);
+    setVolIssue(parsed.volIssue);
+    setPages(parsed.pages);
+    if (parsed.url) setDoiUrl(parsed.url);
+
+    setScholarParseNotice({
+      type: 'success',
+      message: language === 'zh'
+        ? `已辨識為 ${parsed.detectedFormat} 格式，已自動填入 ${parsed.authors.length} 位作者與欄位並轉換為 APA 7th！`
+        : `Detected ${parsed.detectedFormat} format. Auto-filled ${parsed.authors.length} author(s) and converted to APA 7th!`,
+    });
   };
 
   const handleOpenAddModal = () => {
@@ -534,33 +584,8 @@ export default function ReferenceManager() {
       zhAuthorFormatted = '作者';
     }
 
-    // (B) 格式化英文作者字串
-    const validEnAuthors = authors
-      .map(a => {
-        const last = a.enLastName.trim();
-        const init = a.enInitials.trim();
-        if (last && init) return `${last}, ${init}`;
-        if (last) return last;
-        return '';
-      })
-      .filter(Boolean);
-
-    let enAuthorFormatted = '';
-    if (validEnAuthors.length === 1) {
-      enAuthorFormatted = validEnAuthors[0];
-    } else if (validEnAuthors.length === 2) {
-      enAuthorFormatted = `${validEnAuthors[0]}, & ${validEnAuthors[1]}`;
-    } else if (validEnAuthors.length >= 3 && validEnAuthors.length <= 20) {
-      const allExceptLast = validEnAuthors.slice(0, -1).join(', ');
-      const lastOne = validEnAuthors[validEnAuthors.length - 1];
-      enAuthorFormatted = `${allExceptLast}, & ${lastOne}`;
-    } else if (validEnAuthors.length > 20) {
-      const first19 = validEnAuthors.slice(0, 19).join(', ');
-      const lastOne = validEnAuthors[validEnAuthors.length - 1];
-      enAuthorFormatted = `${first19}, ... ${lastOne}`;
-    } else {
-      enAuthorFormatted = 'Author, A. A.';
-    }
+    // (B) 格式化英文作者字串（自動轉標準 APA 7th Initials 並補齊結尾句點）
+    const enAuthorFormatted = formatApaEnAuthorsList(authors);
 
     // ==========================================
     // 1. 中文 APA 7th 生成邏輯 (依各文獻類型)
@@ -1192,6 +1217,65 @@ export default function ReferenceManager() {
 
                 {/* 右側欄位：APA 常駐產生器輸入表單 (占 7 格) */}
                 <div className="lg:col-span-7 bg-slate-50/60 border border-slate-100 rounded-2xl p-5 flex flex-col gap-4 overflow-visible">
+
+                  {/* 快速匯入 Google Scholar 引文 (MLA / APA / ISO 690 -> APA 7th) */}
+                  <div className="flex flex-col gap-2 bg-emerald-50/50 border border-emerald-200/70 rounded-2xl p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <ClipboardPaste className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        <span className="text-[10px] font-black text-emerald-900 uppercase tracking-wider">
+                          {language === 'zh'
+                            ? 'Google Scholar 快速貼上轉換 (MLA / APA / ISO 690)'
+                            : 'Quick Paste from Google Scholar (MLA / APA / ISO 690)'}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleParseScholarCitation()}
+                        disabled={!scholarPasteText.trim()}
+                        className="flex items-center gap-1 text-[10px] font-black text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed px-2.5 py-1 rounded-lg transition-colors cursor-pointer shrink-0"
+                      >
+                        <Sparkles className="w-3 h-3" />
+                        <span>{language === 'zh' ? '自動轉 APA 7th' : 'Convert to APA 7th'}</span>
+                      </button>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={scholarPasteText}
+                      onChange={(e) => {
+                        setScholarPasteText(e.target.value);
+                        if (scholarParseNotice) setScholarParseNotice(null);
+                      }}
+                      onPaste={(e) => {
+                        const pasted = e.clipboardData.getData('text');
+                        if (pasted.trim()) {
+                          window.setTimeout(() => handleParseScholarCitation(pasted), 0);
+                        }
+                      }}
+                      placeholder={
+                        language === 'zh'
+                          ? '直接從 Google Scholar 複製 MLA、APA 或 ISO 690 引文貼上至此，系統將自動辨識並轉換為 APA 7th...'
+                          : 'Paste an MLA, APA, or ISO 690 citation from Google Scholar to auto-convert to APA 7th...'
+                      }
+                      className="w-full bg-white border border-emerald-200/80 hover:border-emerald-300 focus:border-emerald-500 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 placeholder:text-slate-400 outline-none resize-none"
+                    />
+                    {scholarParseNotice && (
+                      <div
+                        className={`flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1.5 rounded-lg ${
+                          scholarParseNotice.type === 'success'
+                            ? 'bg-emerald-100/80 text-emerald-800'
+                            : 'bg-amber-50 text-amber-800 border border-amber-200/70'
+                        }`}
+                      >
+                        {scholarParseNotice.type === 'success' ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        ) : (
+                          <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        )}
+                        <span>{scholarParseNotice.message}</span>
+                      </div>
+                    )}
+                  </div>
                   
                   {/* 文獻類型 Custom Dropdown Selector */}
                   <div className="flex flex-col gap-1.5 relative" ref={typeDropdownRef}>
@@ -1291,6 +1375,21 @@ export default function ReferenceManager() {
                       </button>
                     </div>
 
+                    {/* 明確的作者欄位表頭（避免姓氏與名字填反） */}
+                    <div className="flex items-center gap-2 px-2 text-[9px] font-black text-slate-400 uppercase tracking-wider">
+                      <span className="w-4 shrink-0 text-center">#</span>
+                      <span className="flex-1 min-w-0">
+                        {language === 'zh' ? '中文姓名 / 機構' : 'Chinese Name / Org'}
+                      </span>
+                      <span className="w-[120px] sm:w-[155px] shrink-0">
+                        {language === 'zh' ? '英文姓氏 (Surname)' : 'Surname / Org'}
+                      </span>
+                      <span className="w-[110px] sm:w-[125px] shrink-0">
+                        {language === 'zh' ? '英文名字 / 縮寫' : 'Given / Initials'}
+                      </span>
+                      <span className="w-6 shrink-0" aria-hidden="true" />
+                    </div>
+
                     <div className="space-y-2 max-h-[160px] overflow-y-auto custom-scrollbar pr-1">
                       {authors.map((author, index) => (
                         <div key={index} className="flex items-center gap-2 bg-slate-50 border border-slate-100 rounded-xl p-2">
@@ -1324,10 +1423,10 @@ export default function ReferenceManager() {
                             className="w-[120px] sm:w-[155px] bg-white border border-slate-200 hover:border-slate-300 focus:border-emerald-500 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-700 outline-none"
                           />
 
-                          {/* 英文縮寫 */}
+                          {/* 英文名字或縮寫（自動轉為 APA 7th Initials，如 Ting Jing -> T. J.） */}
                           <input 
                             type="text"
-                            placeholder="Initials (e.g. V. 或 D.)"
+                            placeholder={language === 'zh' ? '名字或縮寫 (如 Ting Jing)' : 'Given / Initials (e.g. T. J.)'}
                             value={author.enInitials}
                             onChange={(e) => handleUpdateAuthor(index, 'enInitials', e.target.value)}
                             className="w-[110px] sm:w-[125px] bg-white border border-slate-200 hover:border-slate-300 focus:border-emerald-500 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-700 outline-none"
