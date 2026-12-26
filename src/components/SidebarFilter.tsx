@@ -62,6 +62,13 @@ export interface SelectedFilters {
   iucn: string[];
   isCap170?: boolean | null;
   isCap586?: boolean | null;
+  // 植物進階篩選（供 QuickFilterSearch 同步套用）
+  origins?: string[];
+  isCap96?: boolean | null;
+  isRare?: boolean | null;
+  isInChinaRedBook?: boolean | null;
+  floweringMonths?: number[];
+  fruitingMonths?: number[];
 }
 type TaxonomyOption = { name: string; display: string; count: number };
 
@@ -544,7 +551,35 @@ export default function SidebarFilter({
             showSearchButton={!isMapPage}
             taxaType={activeTaxaType || 'fauna'}
             selectionMode={isMapPage ? 'map' : 'default'}
-            suggestionFilters={suggestionFilters}
+            suggestionFilters={
+              suggestionFilters ?? (
+                plantFilters
+                  ? {
+                      taxonomy: {
+                        phylum_eng: [],
+                        class_eng: [],
+                        order_eng: [],
+                        family_eng: plantFilters.filters.families || [],
+                        genus_eng: plantFilters.filters.genuses || [],
+                        informal_group_eng: plantFilters.filters.categories || [],
+                      },
+                      majorGroup: [],
+                      scientificNames: plantFilters.filters.scientificNames || [],
+                      commonNamesChi: plantFilters.filters.commonNamesChi || [],
+                      commonNamesEng: plantFilters.filters.commonNamesEng || [],
+                      iucn: [],
+                      isCap170: null,
+                      isCap586: plantFilters.filters.isCap586 ?? null,
+                      origins: plantFilters.filters.origins || [],
+                      isCap96: plantFilters.filters.isCap96 ?? null,
+                      isRare: plantFilters.filters.isRare ?? null,
+                      isInChinaRedBook: plantFilters.filters.isInChinaRedBook ?? null,
+                      floweringMonths: plantFilters.filters.floweringMonths || [],
+                      fruitingMonths: plantFilters.filters.fruitingMonths || [],
+                    }
+                  : selected
+              )
+            }
             onSpeciesSelect={onSpeciesSelect}
             className="mb-4"
           />

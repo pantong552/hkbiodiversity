@@ -159,6 +159,8 @@ export default function QuickFilterSearch({
         });
         if (selectionMode === 'map') {
           params.set('map', '1');
+        }
+        if (suggestionFilters) {
           params.set('filters', JSON.stringify(suggestionFilters));
         }
         const res = await fetch(`/api/species/suggest?${params}`, { signal: controller.signal });

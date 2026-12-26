@@ -54,6 +54,12 @@ type MapSuggestionFilters = {
   iucn: string[];
   isCap170: boolean;
   isCap586: boolean;
+  origins: string[];
+  isCap96: boolean;
+  isRare: boolean;
+  isInChinaRedBook: boolean;
+  floweringMonths: number[];
+  fruitingMonths: number[];
 };
 
 const TAXONOMY_LEVELS: TaxonomyLevel[] = [
@@ -83,6 +89,12 @@ function parseMapSuggestionFilters(rawFilters: string | null): MapSuggestionFilt
       iucn: [],
       isCap170: false,
       isCap586: false,
+      origins: [],
+      isCap96: false,
+      isRare: false,
+      isInChinaRedBook: false,
+      floweringMonths: [],
+      fruitingMonths: [],
     };
   }
 
@@ -102,24 +114,56 @@ function parseMapSuggestionFilters(rawFilters: string | null): MapSuggestionFilt
       if (!Array.isArray(candidate) || !candidate.every(item => typeof item === 'string')) return null;
       return candidate.filter((item): item is string => typeof item === 'string');
     };
+    const parseNumberArray = (candidate: unknown): number[] | null => {
+      if (candidate === undefined) return [];
+      if (!Array.isArray(candidate) || !candidate.every(item => typeof item === 'number' && Number.isInteger(item))) return null;
+      return candidate.filter((item): item is number => typeof item === 'number' && Number.isInteger(item));
+    };
     const majorGroup = parseStringArray(value.majorGroup);
     const scientificNames = parseStringArray(value.scientificNames);
     const commonNamesChi = parseStringArray(value.commonNamesChi);
     const commonNamesEng = parseStringArray(value.commonNamesEng);
     const iucn = parseStringArray(value.iucn);
+    const origins = parseStringArray(value.origins);
+    const floweringMonths = parseNumberArray(value.floweringMonths);
+    const fruitingMonths = parseNumberArray(value.fruitingMonths);
     const isCap170 = value.isCap170 === true;
     const isCap586 = value.isCap586 === true;
+    const isCap96 = value.isCap96 === true;
+    const isRare = value.isRare === true;
+    const isInChinaRedBook = value.isInChinaRedBook === true;
     if (
       !majorGroup
       || !scientificNames
       || !commonNamesChi
       || !commonNamesEng
       || !iucn
+      || !origins
+      || !floweringMonths
+      || !fruitingMonths
       || (value.isCap170 !== undefined && value.isCap170 !== null && typeof value.isCap170 !== 'boolean')
       || (value.isCap586 !== undefined && value.isCap586 !== null && typeof value.isCap586 !== 'boolean')
+      || (value.isCap96 !== undefined && value.isCap96 !== null && typeof value.isCap96 !== 'boolean')
+      || (value.isRare !== undefined && value.isRare !== null && typeof value.isRare !== 'boolean')
+      || (value.isInChinaRedBook !== undefined && value.isInChinaRedBook !== null && typeof value.isInChinaRedBook !== 'boolean')
     ) return null;
 
-    return { taxonomy, majorGroup, scientificNames, commonNamesChi, commonNamesEng, iucn, isCap170, isCap586 };
+    return {
+      taxonomy,
+      majorGroup,
+      scientificNames,
+      commonNamesChi,
+      commonNamesEng,
+      iucn,
+      isCap170,
+      isCap586,
+      origins,
+      isCap96,
+      isRare,
+      isInChinaRedBook,
+      floweringMonths,
+      fruitingMonths,
+    };
   } catch {
     return null;
   }
@@ -145,9 +189,13 @@ export async function GET(req: NextRequest) {
   const mapMode = searchParams.get('map') === '1';
   const maxResults = mapMode ? MAX_MAP_SUGGESTIONS : MAX_AUTOCOMPLETE_SUGGESTIONS;
   const limit = Math.min(parseInt(searchParams.get('limit') || '8', 10), maxResults);
-  const mapFilters = mapMode ? parseMapSuggestionFilters(searchParams.get('filters')) : null;
+  const rawFilters = searchParams.get('filters');
+  const activeFilters = (mapMode || rawFilters !== null) ? parseMapSuggestionFilters(rawFilters) : null;
 
-  if (mapMode && (!mapFilters || hasUnsupportedMapFilters(type, mapFilters))) {
+  if (mapMode && (!activeFilters || hasUnsupportedMapFilters(type, activeFilters))) {
+    return NextResponse.json({ suggestions: [], error: 'Invalid species filters' }, { status: 400 });
+  }
+  if (!mapMode && rawFilters !== null && !activeFilters) {
     return NextResponse.json({ suggestions: [], error: 'Invalid species filters' }, { status: 400 });
   }
 
@@ -168,23 +216,23 @@ export async function GET(req: NextRequest) {
         .from('species')
         .select(mapMode
           ? 'taxa_id, id, common_name_chi, common_name_eng, scientific_name, phylum_eng, class_eng, order_eng, family_eng, genus_eng, informal_group_eng, major_group:taxa_group, inat_id, hkbih_scientific_name, ebird_species_code, iucn, cap170, cap586'
-          : 'taxa_id, id, common_name_chi, common_name_eng, scientific_name, class_eng, family_eng, order_eng, inat_id');
+          : 'taxa_id, id, common_name_chi, common_name_eng, scientific_name, class_eng, family_eng, order_eng, inat_id, hkbih_scientific_name');
 
       if (searchPattern) {
         faunaQuery = faunaQuery.or(`common_name_chi.ilike.${searchPattern},common_name_eng.ilike.${searchPattern},scientific_name.ilike.${searchPattern},alias_common_name_chi.ilike.${searchPattern},alias_scientific_name.ilike.${searchPattern}`);
       }
 
-      if (mapMode && mapFilters) {
-        for (const [level, values] of Object.entries(mapFilters.taxonomy)) {
+      if (activeFilters) {
+        for (const [level, values] of Object.entries(activeFilters.taxonomy)) {
           if (values?.length) faunaQuery = faunaQuery.in(level, values);
         }
-        if (mapFilters.majorGroup.length) faunaQuery = faunaQuery.in('taxa_group', mapFilters.majorGroup);
-        if (mapFilters.scientificNames.length) faunaQuery = faunaQuery.in('scientific_name', mapFilters.scientificNames);
-        if (mapFilters.commonNamesChi.length) faunaQuery = faunaQuery.in('common_name_chi', mapFilters.commonNamesChi);
-        if (mapFilters.commonNamesEng.length) faunaQuery = faunaQuery.in('common_name_eng', mapFilters.commonNamesEng);
-        if (mapFilters.iucn.length) faunaQuery = faunaQuery.in('iucn', mapFilters.iucn);
-        if (mapFilters.isCap170) faunaQuery = faunaQuery.eq('cap170', 'Y');
-        if (mapFilters.isCap586) faunaQuery = faunaQuery.eq('cap586', 'Y');
+        if (activeFilters.majorGroup.length) faunaQuery = faunaQuery.in('taxa_group', activeFilters.majorGroup);
+        if (activeFilters.scientificNames.length) faunaQuery = faunaQuery.in('scientific_name', activeFilters.scientificNames);
+        if (activeFilters.commonNamesChi.length) faunaQuery = faunaQuery.in('common_name_chi', activeFilters.commonNamesChi);
+        if (activeFilters.commonNamesEng.length) faunaQuery = faunaQuery.in('common_name_eng', activeFilters.commonNamesEng);
+        if (activeFilters.iucn.length) faunaQuery = faunaQuery.in('iucn', activeFilters.iucn);
+        if (activeFilters.isCap170) faunaQuery = faunaQuery.eq('cap170', 'Y');
+        if (activeFilters.isCap586) faunaQuery = faunaQuery.eq('cap586', 'Y');
       }
 
       const { data: faunaData, error: faunaErr } = await faunaQuery.limit(limit);
@@ -212,17 +260,28 @@ export async function GET(req: NextRequest) {
         floraQuery = floraQuery.or(`common_name_chi.ilike.${searchPattern},common_name_eng.ilike.${searchPattern},scientific_name.ilike.${searchPattern},alias_common_name_chi.ilike.${searchPattern},alias_common_name_eng.ilike.${searchPattern},alias_scientific_name.ilike.${searchPattern}`);
       }
 
-      if (mapMode && mapFilters) {
-        const categoryFilters = mapFilters.taxonomy.informal_group_eng;
+      if (activeFilters) {
+        const categoryFilters = activeFilters.taxonomy.informal_group_eng;
         if (categoryFilters?.length) floraQuery = floraQuery.in('category_eng', categoryFilters);
         for (const level of ['family_eng', 'genus_eng'] as const) {
-          const values = mapFilters.taxonomy[level];
+          const values = activeFilters.taxonomy[level];
           if (values?.length) floraQuery = floraQuery.in(level, values);
         }
-        if (mapFilters.scientificNames.length) floraQuery = floraQuery.in('scientific_name', mapFilters.scientificNames);
-        if (mapFilters.commonNamesChi.length) floraQuery = floraQuery.in('common_name_chi', mapFilters.commonNamesChi);
-        if (mapFilters.commonNamesEng.length) floraQuery = floraQuery.in('common_name_eng', mapFilters.commonNamesEng);
-        if (mapFilters.isCap586) floraQuery = floraQuery.eq('is_cap586', 'Y');
+        if (activeFilters.scientificNames.length) floraQuery = floraQuery.in('scientific_name', activeFilters.scientificNames);
+        if (activeFilters.commonNamesChi.length) floraQuery = floraQuery.in('common_name_chi', activeFilters.commonNamesChi);
+        if (activeFilters.commonNamesEng.length) floraQuery = floraQuery.in('common_name_eng', activeFilters.commonNamesEng);
+        if (activeFilters.origins.length) {
+          const expandedOrigins = activeFilters.origins.flatMap((o) => (
+            o === 'Native' ? ['Native', '原生'] : o === 'Exotic' ? ['Exotic', '外來'] : [o]
+          ));
+          floraQuery = floraQuery.in('origin', expandedOrigins);
+        }
+        if (activeFilters.isCap96) floraQuery = floraQuery.eq('is_cap96', 'Y');
+        if (activeFilters.isCap586) floraQuery = floraQuery.eq('is_cap586', 'Y');
+        if (activeFilters.floweringMonths.length) floraQuery = floraQuery.overlaps('flowering_months', activeFilters.floweringMonths);
+        if (activeFilters.fruitingMonths.length) floraQuery = floraQuery.overlaps('fruiting_months', activeFilters.fruitingMonths);
+        if (activeFilters.isRare) floraQuery = floraQuery.neq('hk_rare_precious_note', 'No');
+        if (activeFilters.isInChinaRedBook) floraQuery = floraQuery.neq('china_red_data_book_note', '沒有列入');
       }
 
       const { data: floraData, error: floraErr } = await floraQuery.limit(limit);
@@ -257,14 +316,14 @@ export async function GET(req: NextRequest) {
           fungiQuery = fungiQuery.or(`common_name_chi.ilike.${searchPattern},common_name_eng.ilike.${searchPattern},scientific_name.ilike.${searchPattern},alias_common_name_chi.ilike.${searchPattern},alias_scientific_name.ilike.${searchPattern}`);
         }
 
-        if (mapMode && mapFilters) {
-          for (const [level, values] of Object.entries(mapFilters.taxonomy)) {
+        if (activeFilters) {
+          for (const [level, values] of Object.entries(activeFilters.taxonomy)) {
             if (values?.length) fungiQuery = fungiQuery.in(level, values);
           }
-          if (mapFilters.scientificNames.length) fungiQuery = fungiQuery.in('scientific_name', mapFilters.scientificNames);
-          if (mapFilters.commonNamesChi.length) fungiQuery = fungiQuery.in('common_name_chi', mapFilters.commonNamesChi);
-          if (mapFilters.commonNamesEng.length) fungiQuery = fungiQuery.in('common_name_eng', mapFilters.commonNamesEng);
-          if (mapFilters.iucn.length) fungiQuery = fungiQuery.in('iucn', mapFilters.iucn);
+          if (activeFilters.scientificNames.length) fungiQuery = fungiQuery.in('scientific_name', activeFilters.scientificNames);
+          if (activeFilters.commonNamesChi.length) fungiQuery = fungiQuery.in('common_name_chi', activeFilters.commonNamesChi);
+          if (activeFilters.commonNamesEng.length) fungiQuery = fungiQuery.in('common_name_eng', activeFilters.commonNamesEng);
+          if (activeFilters.iucn.length) fungiQuery = fungiQuery.in('iucn', activeFilters.iucn);
         }
 
         const { data: fungiData, error: fungiErr } = await fungiQuery.limit(limit);

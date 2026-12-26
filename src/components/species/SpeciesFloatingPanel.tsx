@@ -844,14 +844,16 @@ export default function SpeciesFloatingPanel() {
               
               <AnimatePresence mode="wait" initial={false}>
                 <motion.span 
-                  key={isExpanded ? 'hide' : 'view'}
+                  key={`${language}-${isExpanded ? 'hide' : 'view'}`}
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -10 }}
                   transition={{ duration: 0.15 }}
                   className="hidden md:inline-block w-10 text-center text-[10px] font-black uppercase tracking-widest"
                 >
-                  {isExpanded ? 'Hide' : 'View'}
+                  {language === 'zh'
+                    ? (isExpanded ? '隱藏' : '檢視')
+                    : (isExpanded ? 'Hide' : 'View')}
                 </motion.span>
               </AnimatePresence>
             </button>
