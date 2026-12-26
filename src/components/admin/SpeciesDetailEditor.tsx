@@ -1814,7 +1814,7 @@ interface FieldConfig {
   key: string;
   labelChi: string;
   labelEng: string;
-  type: 'text' | 'number' | 'textarea' | 'select';
+  type: 'text' | 'number' | 'textarea' | 'select' | 'months';
   readOnly?: boolean;
   options?: string[];
 }
@@ -1972,6 +1972,9 @@ const faunaFieldGroups = (): FieldGroup[] => [
       {key: 'migration_eng', labelChi: '遷徙 (英)', labelEng: 'Migration (Eng)', type: 'textarea'},
       {key: 'reproduction_chi', labelChi: '繁殖 (中)', labelEng: 'Reproduction (Chi)', type: 'textarea'},
       {key: 'reproduction_eng', labelChi: '繁殖 (英)', labelEng: 'Reproduction (Eng)', type: 'textarea'},
+      {key: 'larva_chi', labelChi: '幼蟲 (中)', labelEng: 'Larva (Chi)', type: 'textarea'},
+      {key: 'larva_eng', labelChi: '幼蟲 (英)', labelEng: 'Larva (Eng)', type: 'textarea'},
+      {key: 'flight_period', labelChi: '飛行期 (月份)', labelEng: 'Flight Period (Months)', type: 'months'},
       {key: 'hk_distribution_chi', labelChi: '香港分布 (中)', labelEng: 'HK Distribution (Chi)', type: 'textarea'},
       {key: 'hk_distribution_eng', labelChi: '香港分布 (英)', labelEng: 'HK Distribution (Eng)', type: 'textarea'},
       {key: 'global_distribution_chi', labelChi: '全球分布 (中)', labelEng: 'Global Distribution (Chi)', type: 'textarea'},
@@ -2325,7 +2328,7 @@ export default function SpeciesDetailEditor({ table, data: inputData, mode = 'ed
   }, [isDirty, onDirtyChange]);
 
   // 5. 處理欄位異動
-  const handleFieldChange = (key: string, val: string, type: 'text' | 'number' | 'textarea' | 'select') => {
+  const handleFieldChange = (key: string, val: string, type: FieldConfig['type']) => {
     let finalVal: string | number | null = val;
     if (type === 'number') {
       finalVal = val === '' ? null : Number(val);
@@ -3037,10 +3040,11 @@ export default function SpeciesDetailEditor({ table, data: inputData, mode = 'ed
               const isReadOnly = field.readOnly || isBirdOnlyFieldDisabled;
               const isTextarea = field.type === 'textarea';
               const isSelect = field.type === 'select';
+              const isMonths = field.type === 'months';
               const label = language === 'zh' ? field.labelChi : field.labelEng;
               const isFieldDirty = checkIsDirty(field.key);
               const isBilingualField = field.key.endsWith('_chi') || field.key.endsWith('_eng');
-              const useFullWidth = (isTextarea && !isBilingualField) || field.key === 'similar_species' || field.key === 'reference_codes' || field.key === 'gallery_images';
+              const useFullWidth = isMonths || (isTextarea && !isBilingualField) || field.key === 'similar_species' || field.key === 'reference_codes' || field.key === 'gallery_images';
 
               return (
                 <div 
@@ -3116,6 +3120,83 @@ export default function SpeciesDetailEditor({ table, data: inputData, mode = 'ed
                           isFieldDirty={isFieldDirty}
                           language={language}
                         />
+                      );
+                    })()
+                  ) : isMonths ? (
+                    (() => {
+                      const rawMonths = Array.isArray(val) ? val : [];
+                      const selectedMonths = Array.from(
+                        new Set(
+                          rawMonths
+                            .map((m) => Number(m))
+                            .filter((m) => Number.isInteger(m) && m >= 1 && m <= 12)
+                        )
+                      ).sort((a, b) => a - b);
+                      const updateMonths = (nextMonths: number[]) => {
+                        const normalized = Array.from(
+                          new Set(nextMonths.filter((m) => Number.isInteger(m) && m >= 1 && m <= 12))
+                        ).sort((a, b) => a - b);
+                        setFormValues(prev => ({
+                          ...prev,
+                          [field.key]: normalized.length > 0 ? normalized : null,
+                        }));
+                      };
+                      const toggleMonth = (month: number) => {
+                        if (selectedMonths.includes(month)) {
+                          updateMonths(selectedMonths.filter((m) => m !== month));
+                        } else {
+                          updateMonths([...selectedMonths, month]);
+                        }
+                      };
+                      return (
+                        <div className="space-y-2">
+                          <div className="grid grid-cols-6 sm:grid-cols-12 gap-1.5">
+                            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((month) => {
+                              const active = selectedMonths.includes(month);
+                              return (
+                                <button
+                                  key={month}
+                                  type="button"
+                                  onClick={() => toggleMonth(month)}
+                                  className={`py-2 rounded-xl text-xs font-black tabular-nums border transition-all cursor-pointer ${
+                                    active
+                                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                      : 'bg-slate-50/70 text-slate-500 border-slate-200/80 hover:bg-white hover:border-emerald-300 hover:text-emerald-700'
+                                  }`}
+                                >
+                                  {language === 'zh' ? `${month}月` : month}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <div className="flex items-center justify-between text-[10px] font-bold text-slate-400">
+                            <span>
+                              {selectedMonths.length > 0
+                                ? (language === 'zh'
+                                  ? `已選：${selectedMonths.map((m) => `${m}月`).join('、')}`
+                                  : `Selected: ${selectedMonths.join(', ')}`)
+                                : (language === 'zh' ? '尚未選擇月份' : 'No months selected')}
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => updateMonths([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])}
+                                className="text-emerald-600 hover:underline cursor-pointer"
+                              >
+                                {language === 'zh' ? '全年' : 'All'}
+                              </button>
+                              {selectedMonths.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => updateMonths([])}
+                                  className="text-slate-400 hover:text-rose-500 hover:underline cursor-pointer"
+                                >
+                                  {language === 'zh' ? '清除' : 'Clear'}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
                       );
                     })()
                   ) : isSelect ? (

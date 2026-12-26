@@ -291,6 +291,22 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
   const diet = language === 'zh' ? species.diet_chi : species.diet_eng;
   const migration = language === 'zh' ? species.migration_chi : species.migration_eng;
   const reproduction = language === 'zh' ? species.reproduction_chi : species.reproduction_eng;
+  const larva = language === 'zh' ? species.larva_chi : species.larva_eng;
+  const flightPeriodMonths = Array.isArray(species.flight_period)
+    ? Array.from(
+        new Set(
+          species.flight_period
+            .map((m) => Number(m))
+            .filter((m) => Number.isInteger(m) && m >= 1 && m <= 12)
+        )
+      ).sort((a, b) => a - b)
+    : [];
+  const monthNamesEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const flightPeriodText = flightPeriodMonths.length > 0
+    ? (language === 'zh'
+      ? flightPeriodMonths.map((m) => `${m}月`).join('、')
+      : flightPeriodMonths.map((m) => monthNamesEn[m - 1]).join(', '))
+    : undefined;
   const detailSections = [
     {
       title: language === 'zh' ? '物種簡介' : 'Introduction',
@@ -323,6 +339,14 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
     {
       title: language === 'zh' ? '繁殖' : 'Reproduction',
       content: reproduction
+    },
+    {
+      title: language === 'zh' ? '幼蟲' : 'Larva',
+      content: larva
+    },
+    {
+      title: language === 'zh' ? '飛行期' : 'Flight Period',
+      content: flightPeriodText
     },
     {
       title: language === 'zh' ? '備註' : 'Remarks',

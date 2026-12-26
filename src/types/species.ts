@@ -91,6 +91,9 @@ export interface Species {
   migration_eng?: string;
   reproduction_chi?: string;
   reproduction_eng?: string;
+  flight_period?: number[] | null;
+  larva_chi?: string;
+  larva_eng?: string;
   similar_species?: string;
 }
 
@@ -98,5 +101,5 @@ export type TaxonomyLevel = 'phylum_eng' | 'class_eng' | 'order_eng' | 'family_e
 
 export type FungiSpecies = Omit<
   Species,
-  'hkbws_cat' | 'afcd' | 'china_vertebrates_red_list' | 'cites' | 'ebird_species_code' | 'cap170' | 'cap586' | 'diet_chi' | 'diet_eng' | 'migration_chi' | 'migration_eng' | 'reproduction_chi' | 'reproduction_eng'
+  'hkbws_cat' | 'afcd' | 'china_vertebrates_red_list' | 'cites' | 'ebird_species_code' | 'cap170' | 'cap586' | 'diet_chi' | 'diet_eng' | 'migration_chi' | 'migration_eng' | 'reproduction_chi' | 'reproduction_eng' | 'flight_period' | 'larva_chi' | 'larva_eng'
 >;
