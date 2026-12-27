@@ -113,7 +113,7 @@ export default function DraftManager() {
   // 篩選出的草稿清單
   const filteredDrafts = drafts.filter(draft => {
     // 1. 分類群 Tab 篩選 (Fauna vs Flora)
-    const isPlant = draft.table_name === 'plant_species' || String(draft.species_id || '').startsWith('flora_') || typeof draft.draft_data.category_chi === 'string';
+    const isPlant = draft.table_name === 'plant_species' || String(draft.species_id || '').startsWith('flora_') || typeof draft.draft_data.category_eng === 'string';
     if (taxaTab === 'fauna' && isPlant) return false;
     if (taxaTab === 'flora' && !isPlant) return false;
 

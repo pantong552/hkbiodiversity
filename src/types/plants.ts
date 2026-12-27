@@ -3,12 +3,9 @@ export interface PlantSpecies {
   taxa_id?: string;
   inat_id: number;
   oid: number;
-  // Taxonomy (Eng / Chi) - _chi 欄位已從資料庫移除，請使用 TaxonomyContext 獲取中文名稱
-  category_chi?: string;
+  // Taxonomy (Eng) - 中文名稱透過 TaxonomyContext 依英文分類名稱對照取得
   category_eng: string;
-  family_chi?: string;
   family_eng: string;
-  genus_chi?: string;
   genus_eng: string;
   scientific_name: string;
   author: string;
@@ -35,6 +32,39 @@ export interface PlantSpecies {
   habitat_chi: string;
   usage_chi: string;
   remark_chi: string;
+
+  // 形態特徵
+  life_form?: string | null;
+  habit?: string | null;
+  branch?: string | null;
+  leaf?: string | null;
+  flower?: string | null;
+  fruit?: string | null;
+  seed?: string | null;
+  root?: string | null;
+  stem?: string | null;
+  sporangium?: string | null;
+  morphology?: string | null;
+  diagnostic_features?: string | null;
+  microspore?: string | null;
+  male_cone?: string | null;
+  megaspore?: string | null;
+  female_cone?: string | null;
+
+  // 生態習性
+  origin_area?: string | null;
+  altitude?: string | null;
+  phenology?: string | null;
+  endemic?: string | null;
+  cultivation?: string | null;
+
+  // 植物志（支援 HTML 格式）
+  flora_hk?: string | null;
+  flora_frps?: string | null;
+  flora_foc_en?: string | null;
+  flora_foc_zh?: string | null;
+  flora_hpc?: string | null;
+  flora_isc?: string | null;
 
   created_at: string;
   updated_at: string;

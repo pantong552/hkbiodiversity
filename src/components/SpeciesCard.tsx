@@ -65,7 +65,11 @@ export default function SpeciesCard({
         common_name_eng: p.common_name_eng,
         scientific_name: p.scientific_name,
         author: p.author,
-        taxa_group: p.category_chi ? { label: p.category_chi, value: p.category_chi, level: 'categories' } : null,
+        taxa_group: p.category_eng ? {
+          label: language === 'zh' ? getTaxonomyChi('category', taxaType, p.category_eng) : p.category_eng,
+          value: p.category_eng,
+          level: 'categories'
+        } : null,
         order: null, 
         family: p.family_eng ? { 
           label: language === 'zh' ? getTaxonomyChi('family', taxaType, p.family_eng) : p.family_eng, 

@@ -29,7 +29,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 interface SpeciesEditModalProps {
   isOpen: boolean;
   onClose: () => void;
-  species: Species & { category_chi?: string | null };
+  species: Species;
   tableName?: string; // 'species' | 'plant_species'
   onSuccess?: () => void;
   reviewDraft?: SpeciesDraft | null;
@@ -59,7 +59,7 @@ export default function SpeciesEditModal({
   const [submitting, setSubmitting] = useState(false);
   const isApprovingRef = React.useRef(false);
   const [activeDraft, setActiveDraft] = useState<SpeciesDraft | null>(null);
-  const [editorData, setEditorData] = useState<Species & { category_chi?: string | null }>(species);
+  const [editorData, setEditorData] = useState<Species>(species);
   const [anatomyIllustrations, setAnatomyIllustrations] = useState<AnatomyIllustration[]>([]);
   const [originalAnatomyIllustrations, setOriginalAnatomyIllustrations] = useState<AnatomyIllustration[]>([]);
   const [loadingAnatomy, setLoadingAnatomy] = useState(false);
@@ -91,7 +91,7 @@ export default function SpeciesEditModal({
       setLoadingDraft(true);
       try {
         const isFungi = tableName === 'fungi_species' || species?.taxa_group === 'FUNGI' || String(species?.taxa_id || '').startsWith('fungi_') || String(speciesId || '').startsWith('fungi_');
-        const isPlant = tableName === 'plant_species' || species?.taxa_group === 'FLORA' || species?.category_chi || String(species?.taxa_id || '').startsWith('flora_') || String(speciesId || '').startsWith('flora_');
+        const isPlant = tableName === 'plant_species' || species?.taxa_group === 'FLORA' || String(species?.taxa_id || '').startsWith('flora_') || String(speciesId || '').startsWith('flora_');
         const targetTable = isFungi ? 'fungi_species' : (isPlant ? 'plant_species' : 'species');
 
         // 1. 調用強健查詢函數抓取 Supabase 正式資料庫中最純淨的正本行數據
@@ -265,7 +265,7 @@ export default function SpeciesEditModal({
       }
 
       const isFungi = tableName === 'fungi_species' || species?.taxa_group === 'FUNGI' || String(species?.taxa_id || '').startsWith('fungi_') || String(speciesId || '').startsWith('fungi_');
-      const isPlant = tableName === 'plant_species' || species?.taxa_group === 'FLORA' || species?.category_chi || String(species?.taxa_id || '').startsWith('flora_') || String(speciesId || '').startsWith('flora_');
+      const isPlant = tableName === 'plant_species' || species?.taxa_group === 'FLORA' || String(species?.taxa_id || '').startsWith('flora_') || String(speciesId || '').startsWith('flora_');
       const targetTable = isFungi ? 'fungi_species' : (isPlant ? 'plant_species' : 'species');
       const speciesFields: Record<string, unknown> = { ...finalUpdatedData };
       delete speciesFields.anatomy_illustrations;
@@ -655,7 +655,7 @@ export default function SpeciesEditModal({
               table={
                 tableName === 'fungi_species' || species?.taxa_group === 'FUNGI' || String(species?.taxa_id || '').startsWith('fungi_') || String(speciesId || '').startsWith('fungi_')
                   ? 'fungi_species'
-                  : tableName === 'plant_species' || species?.taxa_group === 'FLORA' || species?.category_chi || String(species?.taxa_id || '').startsWith('flora_') || String(speciesId || '').startsWith('flora_')
+                  : tableName === 'plant_species' || species?.taxa_group === 'FLORA' || String(species?.taxa_id || '').startsWith('flora_') || String(speciesId || '').startsWith('flora_')
                     ? 'plant_species'
                     : 'species'
               }

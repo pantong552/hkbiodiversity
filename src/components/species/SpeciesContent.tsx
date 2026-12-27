@@ -26,6 +26,7 @@ import BirdSoundCard from './BirdSoundCard';
 import SpeciesContributionCard from './SpeciesContributionCard';
 import HkbihSpeciesCard from './HkbihSpeciesCard';
 import HerbariumSpeciesCard from './HerbariumSpeciesCard';
+import PlantStructuredDetails, { hasPlantStructuredDetails, type PlantStructuredFields } from './PlantStructuredDetails';
 import { useRouter } from 'next/navigation';
 import { useSpeciesPanel } from '@/context/SpeciesPanelContext';
 import { useTaxonomy } from '@/context/TaxonomyContext';
@@ -39,7 +40,7 @@ interface SpeciesContentProps {
   refreshTrigger?: number;
   anatomyCard?: React.ReactNode;
 }
-type SpeciesWithPlantTaxonomy = Species & Partial<Pick<PlantSpecies, 'family_eng' | 'family_chi' | 'genus_eng' | 'genus_chi' | 'oid'>>;
+type SpeciesWithPlantTaxonomy = Species & Partial<Pick<PlantSpecies, 'family_eng' | 'genus_eng' | 'oid'>> & PlantStructuredFields;
 type SpeciesReference = { code: string; zh: string | null; en: string | null; url: string | null };
 
 const SpeciesHeroBackground = ({ photos, defaultImage, isLoading }: { photos: InatGalleryPhoto[], defaultImage: string, isLoading: boolean }) => {
@@ -223,13 +224,10 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
   const router = useRouter();
   const { photos, isLoading } = useInaturalistSpeciesPhotos(species.inat_id);
 
-  const handleBreadcrumbClick = (levelId: string, value: string, chiValue?: string) => {
-    const plant = species as SpeciesWithPlantTaxonomy;
-    const isPlantSpecies = species.taxa_group === 'FLORA' || (!species.phylum_eng && !!plant.family_chi);
-    const searchValue = isPlantSpecies ? (chiValue || value) : value;
-    if (!searchValue) return;
+  const handleBreadcrumbClick = (levelId: string, value: string) => {
+    if (!value) return;
 
-    setPendingTaxonomyFilter({ level: levelId, value: searchValue });
+    setPendingTaxonomyFilter({ level: levelId, value });
     toggleExpand(false);
 
     if (typeof window !== 'undefined' && window.location.pathname !== '/database') {
@@ -277,7 +275,7 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
   }, [species.reference_codes]);
 
   const plant = species as SpeciesWithPlantTaxonomy;
-  const isPlant = species.taxa_group === 'FLORA' || (!species.phylum_eng && !!plant.family_chi);
+  const isPlant = species.taxa_group === 'FLORA' || String(species.taxa_id || '').startsWith('flora_');
   const isFauna = !isPlant && String(species.taxa_group || '').trim().toUpperCase() !== 'FUNGI';
   const taxaType = isPlant ? 'flora' : 'fauna';
 
@@ -397,9 +395,11 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
     }
   ].filter(section => Boolean(section.content?.trim()));
   const detailContentKey = `${species.id ?? species.taxa_id ?? species.scientific_name}`;
+  const hasPlantStructured = isPlant && hasPlantStructuredDetails(plant);
+  const hasSupabaseDetails = detailSections.length > 0 || hasPlantStructured;
   const hasHerbariumRecord = isPlant && Number.isInteger(plant.oid) && Number(plant.oid) > 0;
   const hasDetailSourceTabs = isFauna || hasHerbariumRecord;
-  const defaultDetailTab = detailSections.length > 0
+  const defaultDetailTab = hasSupabaseDetails
     ? 'supabase'
     : isFauna
       ? 'hkbih'
@@ -422,14 +422,14 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
             {isPlant ? (
               <>
                 <span 
-                  onClick={() => handleBreadcrumbClick('families', plant.family_eng || '', plant.family_chi)}
+                  onClick={() => handleBreadcrumbClick('families', plant.family_eng || '')}
                   className="text-emerald-600 hover:text-emerald-700 hover:underline cursor-pointer transition-colors"
                 >
                   {language === 'zh' ? getTaxonomyChi('family', taxaType, plant.family_eng || '') : plant.family_eng}
                 </span>
                 <span>/</span>
                 <span 
-                  onClick={() => handleBreadcrumbClick('genuses', plant.genus_eng || '', plant.genus_chi)}
+                  onClick={() => handleBreadcrumbClick('genuses', plant.genus_eng || '')}
                   className="hover:text-emerald-600 hover:underline cursor-pointer transition-colors"
                 >
                   {language === 'zh' ? getTaxonomyChi('genus', taxaType, plant.genus_eng || '') : plant.genus_eng}
@@ -526,7 +526,7 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
             {anatomyCard}
 
 
-            {(detailSections.length > 0 || hasDetailSourceTabs) && (
+            {(hasSupabaseDetails || hasDetailSourceTabs) && (
               <section className="rounded-[2rem] sm:rounded-[2.5rem] border border-slate-100 bg-white p-6 shadow-sm sm:p-8">
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
                   <div className="flex min-w-0 items-center gap-3">
@@ -632,18 +632,29 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
                       transition={{ duration: shouldReduceMotion ? 0.12 : 0.24, ease: 'easeOut' }}
                       className="min-h-20"
                     >
-                      {detailSections.length > 0 ? (
-                        <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
-                          {detailSections.map(section => (
-                            <article key={section.title} className="rounded-2xl border border-slate-100 bg-slate-50 p-4 sm:p-5">
-                              <h3 className="mb-2 text-sm font-black text-slate-800">
-                                {section.title}
-                              </h3>
-                              <p className="whitespace-pre-line text-sm leading-relaxed text-slate-600">
-                                {section.content}
-                              </p>
-                            </article>
-                          ))}
+                      {hasSupabaseDetails ? (
+                        <div className="space-y-6">
+                          {detailSections.length > 0 && (
+                            <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
+                              {detailSections.map(section => (
+                                <article key={section.title} className="rounded-2xl border border-slate-100 bg-slate-50 p-4 sm:p-5">
+                                  <h3 className="mb-2 text-sm font-black text-slate-800">
+                                    {section.title}
+                                  </h3>
+                                  <p className="whitespace-pre-line text-sm leading-relaxed text-slate-600">
+                                    {section.content}
+                                  </p>
+                                </article>
+                              ))}
+                            </div>
+                          )}
+                          {hasPlantStructured && (
+                            <PlantStructuredDetails
+                              plant={plant}
+                              speciesKey={detailContentKey}
+                              language={language}
+                            />
+                          )}
                         </div>
                       ) : (
                         <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center text-sm leading-relaxed text-slate-500">

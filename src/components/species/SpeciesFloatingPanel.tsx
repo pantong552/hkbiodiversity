@@ -23,7 +23,15 @@ import { SpeciesDraft } from '@/types/speciesDraft';
 import { AnatomyIllustration, EMPTY_ANATOMY_ILLUSTRATION } from '@/types/anatomy';
 import { anatomyIllustrationToDatabase, anatomyIllustrationToLegacyColumns, mapAnatomyIllustrations } from '@/utils/anatomy';
 
-type SpeciesWithPlantCategory = Species & { category_chi?: string | null };
+const resolveSpeciesTableName = (species: Species): 'plant_species' | 'fungi_species' | 'species' => {
+  if (species.taxa_group === 'FLORA' || String(species.taxa_id || '').startsWith('flora_')) {
+    return 'plant_species';
+  }
+  if (species.taxa_group === 'FUNGI' || String(species.taxa_id || '').startsWith('fungi_')) {
+    return 'fungi_species';
+  }
+  return 'species';
+};
 
 const subscribeToWindowResize = (onChange: () => void) => {
   window.addEventListener('resize', onChange);
@@ -209,7 +217,7 @@ export default function SpeciesFloatingPanel() {
   const { language } = useLanguage();
   const { profile } = useAuth();
   const pathname = usePathname();
-  const [speciesData, setSpeciesData] = useState<Record<string, SpeciesWithPlantCategory>>({});
+  const [speciesData, setSpeciesData] = useState<Record<string, Species>>({});
   const [isLoading, setIsLoading] = useState<Record<string, boolean>>({});
   const [hoveredTabId, setHoveredTabId] = useState<string | null>(null);
   const [tooltipX, setTooltipX] = useState<number>(0);
@@ -224,7 +232,7 @@ export default function SpeciesFloatingPanel() {
 
   const handleApproveDraft = async (draft: SpeciesDraft, updatedData?: Record<string, unknown>) => {
     if (!activeSpecies || !profile) return;
-    const targetTable = activeSpecies.taxa_group === 'FLORA' || activeSpecies.category_chi ? 'plant_species' : activeSpecies.taxa_group === 'FUNGI' || String(activeSpecies.taxa_id || '').startsWith('fungi_') ? 'fungi_species' : 'species';
+    const targetTable = resolveSpeciesTableName(activeSpecies);
     const finalData: Record<string, unknown> = { ...(updatedData || draft.draft_data) };
     const savedAnatomy = finalData.anatomy_illustrations ?? finalData.anatomy_illustration;
     const anatomyIllustrations: AnatomyIllustration[] | undefined = savedAnatomy === undefined
@@ -281,7 +289,7 @@ export default function SpeciesFloatingPanel() {
 
   const handleRejectDraft = async (draft: SpeciesDraft, reason: string) => {
     if (!profile || !activeSpecies) return;
-    const targetTable = activeSpecies.taxa_group === 'FLORA' || activeSpecies.category_chi ? 'plant_species' : activeSpecies.taxa_group === 'FUNGI' || String(activeSpecies.taxa_id || '').startsWith('fungi_') ? 'fungi_species' : 'species';
+    const targetTable = resolveSpeciesTableName(activeSpecies);
     
     const { error } = await supabase
       .from('species_drafts')
@@ -477,7 +485,7 @@ export default function SpeciesFloatingPanel() {
           const isFlora = id.startsWith('flora_');
           const isFungi = id.startsWith('fungi_');
           
-          let data: SpeciesWithPlantCategory | null = null;
+          let data: Species | null = null;
 
           if (isFauna) {
             const { data: faunaData } = await supabase
@@ -644,14 +652,14 @@ export default function SpeciesFloatingPanel() {
                 <>
                   <AdminDraftReviewBanner
                     speciesId={String(speciesData[activeSpeciesId].id || speciesData[activeSpeciesId].taxa_id || activeSpeciesId)}
-                    tableName={speciesData[activeSpeciesId].taxa_group === 'FLORA' || speciesData[activeSpeciesId].category_chi ? 'plant_species' : speciesData[activeSpeciesId].taxa_group === 'FUNGI' || String(speciesData[activeSpeciesId].taxa_id || '').startsWith('fungi_') ? 'fungi_species' : 'species'}
+                    tableName={resolveSpeciesTableName(speciesData[activeSpeciesId])}
                     refreshTrigger={bannerRefreshKey}
                     onApproved={async () => {
                       // 重新載入物種資料
-                      const targetTable = speciesData[activeSpeciesId].taxa_group === 'FLORA' || speciesData[activeSpeciesId].category_chi ? 'plant_species' : speciesData[activeSpeciesId].taxa_group === 'FUNGI' || String(speciesData[activeSpeciesId].taxa_id || '').startsWith('fungi_') ? 'fungi_species' : 'species';
+                      const targetTable = resolveSpeciesTableName(speciesData[activeSpeciesId]);
                       const { data } = await supabase.from(targetTable).select('*').eq('id', speciesData[activeSpeciesId].id).maybeSingle();
                       if (data) {
-                        setSpeciesData(prev => ({ ...prev, [activeSpeciesId]: data as SpeciesWithPlantCategory }));
+                        setSpeciesData(prev => ({ ...prev, [activeSpeciesId]: data as Species }));
                       }
                       setBannerRefreshKey(prev => prev + 1);
                     }}
@@ -666,7 +674,7 @@ export default function SpeciesFloatingPanel() {
                     refreshTrigger={bannerRefreshKey}
                     anatomyCard={
                       <SpeciesAnatomyCard
-                      tableName={speciesData[activeSpeciesId].taxa_group === 'FLORA' || speciesData[activeSpeciesId].category_chi ? 'plant_species' : speciesData[activeSpeciesId].taxa_group === 'FUNGI' || String(speciesData[activeSpeciesId].taxa_id || '').startsWith('fungi_') ? 'fungi_species' : 'species'}
+                      tableName={resolveSpeciesTableName(speciesData[activeSpeciesId])}
                       speciesTaxaId={String(speciesData[activeSpeciesId].taxa_id || speciesData[activeSpeciesId].id)}
                       refreshKey={bannerRefreshKey}
                       />
@@ -870,13 +878,13 @@ export default function SpeciesFloatingPanel() {
             setReviewDraft(null);
           }}
           species={activeSpecies}
-          tableName={activeSpecies.taxa_group === 'FLORA' || activeSpecies.category_chi ? 'plant_species' : activeSpecies.taxa_group === 'FUNGI' || String(activeSpecies.taxa_id || '').startsWith('fungi_') ? 'fungi_species' : 'species'}
+          tableName={resolveSpeciesTableName(activeSpecies)}
           reviewDraft={reviewDraft}
           onApproveDraft={handleApproveDraft}
           onRejectDraft={handleRejectDraft}
           onSuccess={async () => {
             if (activeSpeciesId) {
-              const targetTable = activeSpecies.taxa_group === 'FLORA' || activeSpecies.category_chi ? 'plant_species' : activeSpecies.taxa_group === 'FUNGI' || String(activeSpecies.taxa_id || '').startsWith('fungi_') ? 'fungi_species' : 'species';
+              const targetTable = resolveSpeciesTableName(activeSpecies);
               const { data } = await supabase.from(targetTable).select('*').eq('id', activeSpecies.id).maybeSingle();
               if (data) {
                 setSpeciesData(prev => ({ ...prev, [activeSpeciesId]: data as Species }));

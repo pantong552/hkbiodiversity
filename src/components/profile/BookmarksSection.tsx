@@ -7,6 +7,7 @@ import { createClient } from '@/utils/supabase/client';
 import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { useSpeciesPanel } from '@/context/SpeciesPanelContext';
+import { useTaxonomy } from '@/context/TaxonomyContext';
 import { useInaturalistPhoto } from '@/hooks/useInaturalistPhoto';
 import { formatScientificName, getSpeciesImageUrl } from '@/utils/formatters';
 
@@ -40,6 +41,7 @@ function BookmarkItem({
   idx: number
 }) {
   const { language } = useLanguage();
+  const { getTaxonomyChi } = useTaxonomy();
   const { addSpecies, setIsAccountOpen } = useSpeciesPanel();
   const [imgLoaded, setImgLoaded] = useState(false);
   
@@ -115,7 +117,11 @@ function BookmarkItem({
 
       {/* 物種分類小標 */}
       <span className="hidden sm:inline-flex px-2.5 py-1 bg-slate-50 text-[10px] font-bold text-slate-400 rounded-lg border border-slate-100 flex-shrink-0 group-hover:bg-emerald-100 group-hover:text-emerald-700 transition-colors">
-        {language === 'zh' ? species.informal_group_chi : species.informal_group_eng}
+        {language === 'zh'
+          ? (species.taxa_id.startsWith('flora_')
+              ? getTaxonomyChi('category', 'flora', species.informal_group_eng)
+              : species.informal_group_chi || getTaxonomyChi('informal_group', 'fauna', species.informal_group_eng))
+          : species.informal_group_eng}
       </span>
 
       {/* 移除按鈕 */}
@@ -194,7 +200,7 @@ export default function BookmarksSection() {
                       scientific_name: p.scientific_name,
                       iucn: '',
                       informal_group_eng: p.category_eng,
-                      informal_group_chi: p.category_chi,
+                      informal_group_chi: '',
                       profile_picture: p.profile_picture,
                       favorite_id: fav.id,
                       bookmarked_at: fav.created_at,

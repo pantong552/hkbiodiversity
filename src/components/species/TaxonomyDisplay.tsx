@@ -38,7 +38,7 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
   const [error, setError] = useState<string | null>(null);
 
   // 判斷是否為植物或真菌
-  const isPlant = species.taxa_group === 'FLORA' || (!species.phylum_eng && !!species.family_chi);
+  const isPlant = species.taxa_group === 'FLORA' || String(species.taxa_id || '').startsWith('flora_');
   const isFungi = species.taxa_group === 'FUNGI' || String(species.taxa_id || '').startsWith('fungi_');
   const taxaType = isPlant ? 'flora' : (isFungi ? 'fungi' : 'fauna');
 
