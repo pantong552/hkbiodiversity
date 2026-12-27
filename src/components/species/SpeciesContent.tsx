@@ -506,7 +506,7 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
             
 
             {/* Taxonomy Section - Always Card Style now */}
-            <section className="rounded-[2rem] sm:rounded-[2.5rem] shadow-sm bg-white p-5 sm:p-8 border border-slate-100">
+            <section className="rounded-[2rem] sm:rounded-[2.5rem] shadow-sm bg-white p-4 sm:p-8 border border-slate-100">
               <TaxonomyDisplay species={species} />
             </section>
 

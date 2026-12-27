@@ -58,7 +58,7 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
     },
     {
       id: 'species', labelChi: '種', labelEng: 'Species',
-      chi: species.scientific_name, eng: species.species_eng,
+      chi: species.species_eng, eng: species.species_eng,
       isScientific: true,
       isCurrent: true
     },
@@ -86,7 +86,7 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
     },
     {
       id: 'species', labelChi: '種', labelEng: 'Species',
-      chi: species.scientific_name, eng: species.species_eng,
+      chi: species.species_eng, eng: species.species_eng,
       isScientific: true,
       isCurrent: true
     },
@@ -134,16 +134,18 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
   const chiAliases = parseAliases(species.alias_common_name_chi);
   const engAliases = parseAliases(species.alias_common_name_eng);
   const sciAliases = parseAliases(species.alias_scientific_name);
+  const visibleLevels = levels.filter((level) => Boolean(level.chi || level.eng));
+  const hasAnyMobileAliases = (language === 'zh' && chiAliases.length > 0) || engAliases.length > 0 || sciAliases.length > 0;
 
   return (
 
     <div className="flex flex-col">
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 sm:gap-4 mb-6 sm:mb-8">
-        <h2 className="text-xl sm:text-2xl font-black text-slate-800 flex items-center justify-between flex-1 truncate">
+      <div className="flex items-center justify-between gap-2 sm:gap-4 mb-3.5 sm:mb-8">
+        <h2 className="text-lg sm:text-2xl font-black text-slate-800 flex items-center justify-between flex-1 truncate">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-emerald-50 flex items-center justify-center shrink-0">
-              <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600" />
+            <div className="w-7 h-7 sm:w-10 sm:h-10 rounded-lg sm:rounded-2xl bg-emerald-50 flex items-center justify-center shrink-0">
+              <BookOpen className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-emerald-600" />
             </div>
             <span className="truncate">{language === 'zh' ? '基本資料' : 'Basic Information'}</span>
           </div>
@@ -153,6 +155,7 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
               href={`https://www.inaturalist.org/taxa/${species.inat_id}`}
               target="_blank"
               rel="noopener noreferrer"
+              aria-label="iNaturalist"
               className="w-8 h-8 flex items-center justify-center bg-white border border-slate-200 rounded-xl shadow-sm active:bg-slate-50 transition-colors"
             >
               <Image src="/INaturalist_logo.svg" alt="iNaturalist" width={16} height={16} className="w-4 h-4 object-contain" />
@@ -184,8 +187,191 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
         </div>
       </div>
 
-      {/* Main Grid: Left = Basic Specs & Aliases (7 col), Right = Taxonomy Hierarchy (5 col) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
+      {/* Mobile Compact Redesigned Layout (< lg) */}
+      <div className="flex flex-col gap-3 lg:hidden">
+        {/* 1. 名稱與別名整合緊湊卡片 */}
+        <div className="bg-slate-50/80 rounded-2xl p-3.5 border border-slate-100/80">
+          {/* 學名 */}
+          <div className="pb-2">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block leading-tight">
+              {language === 'zh' ? '學名' : 'Scientific Name'}
+            </span>
+            <p className="text-[13px] font-bold text-slate-800 leading-snug mt-0.5">
+              {species.scientific_name ? (
+                <>
+                  {formatScientificName(species.scientific_name, true)}
+                  {species.author && (
+                    <span className="text-[11px] font-normal text-slate-500 ml-1.5">
+                      {species.author}
+                    </span>
+                  )}
+                </>
+              ) : (
+                <span className="text-slate-400 font-normal">-</span>
+              )}
+            </p>
+          </div>
+
+          {/* 中文名與英文名並排 */}
+          <div className={`grid ${language === 'zh' ? 'grid-cols-2' : 'grid-cols-1'} gap-x-3 pt-2 border-t border-slate-200/60`}>
+            {language === 'zh' && (
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold text-slate-400 block leading-tight">
+                  中文名
+                </span>
+                <p className="text-[13px] font-bold text-slate-800 leading-snug mt-0.5 break-words">
+                  {species.common_name_chi || <span className="text-slate-400 font-normal">-</span>}
+                </p>
+              </div>
+            )}
+            <div className="min-w-0">
+              <span className="text-[10px] font-bold text-slate-400 block leading-tight">
+                {language === 'zh' ? '英文名' : 'English Common Name'}
+              </span>
+              <p className="text-[13px] font-bold text-slate-800 leading-snug mt-0.5 break-words">
+                {species.common_name_eng || <span className="text-slate-400 font-normal">-</span>}
+              </p>
+            </div>
+          </div>
+
+          {/* 別名與同物異名（僅在有資料時顯示，避免空白欄位佔用高度） */}
+          {hasAnyMobileAliases && (
+            <div className="mt-2.5 pt-2.5 border-t border-slate-200/60 space-y-2">
+              {language === 'zh' && chiAliases.length > 0 && (
+                <div className="flex items-baseline gap-2 text-[12px] leading-snug">
+                  <span className="text-[10px] font-bold text-slate-400 shrink-0">中文別名</span>
+                  <span className="font-semibold text-slate-700 break-words">
+                    {chiAliases.join('、')}
+                  </span>
+                </div>
+              )}
+
+              {engAliases.length > 0 && (
+                <div className="flex items-baseline gap-2 text-[12px] leading-snug">
+                  <span className="text-[10px] font-bold text-slate-400 shrink-0">
+                    {language === 'zh' ? '英文別名' : 'Aliases'}
+                  </span>
+                  <span className="font-semibold text-slate-700 break-words">
+                    {engAliases.join(' · ')}
+                  </span>
+                </div>
+              )}
+
+              {sciAliases.length > 0 && (
+                <div className="text-[12px] leading-snug">
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="text-[10px] font-bold text-slate-400">
+                      {language === 'zh' ? '同物異名' : 'Synonyms'}
+                    </span>
+                    {sciAliases.length > 2 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllSynonyms(prev => !prev)}
+                        className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-600 active:text-emerald-700"
+                      >
+                        <span>
+                          {showAllSynonyms
+                            ? (language === 'zh' ? '收起' : 'Less')
+                            : (language === 'zh' ? `更多 (+${sciAliases.length - 2})` : `+${sciAliases.length - 2} more`)}
+                        </span>
+                        <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${showAllSynonyms ? 'rotate-180' : ''}`} />
+                      </button>
+                    )}
+                  </div>
+                  <div className="space-y-0.5 font-semibold text-slate-700">
+                    {sciAliases.slice(0, 2).map((syn, idx) => (
+                      <div key={`m-syn-fixed-${idx}`} className="truncate">
+                        {formatScientificName(syn, true)}
+                      </div>
+                    ))}
+                    {sciAliases.length > 2 && (
+                      <AnimatePresence initial={false}>
+                        {showAllSynonyms && (
+                          <motion.div
+                            initial={{ height: 0, opacity: 0 }}
+                            animate={{ height: 'auto', opacity: 1 }}
+                            exit={{ height: 0, opacity: 0 }}
+                            transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
+                            className="overflow-hidden space-y-0.5 pt-0.5"
+                          >
+                            {sciAliases.slice(2).map((syn, idx) => (
+                              <div key={`m-syn-extra-${idx}`} className="truncate">
+                                {formatScientificName(syn, true)}
+                              </div>
+                            ))}
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* 2. 分類階層 2 欄緊湊網格 */}
+        <div className="bg-slate-50/80 rounded-2xl p-3 border border-slate-100/80">
+          <div className="flex items-center justify-between mb-2 px-0.5">
+            <h3 className="text-[11px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
+              <Layers className="w-3 h-3 text-emerald-500" />
+              {language === 'zh' ? '分類階層' : 'Taxonomy'}
+            </h3>
+            <span className="text-[10px] font-medium text-slate-400">
+              {language === 'zh' ? '點擊篩選' : 'Tap to filter'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            {visibleLevels.map((level, idx) => {
+              const isClickable = !level.isCurrent;
+              return (
+                <button
+                  key={`m-tax-${idx}`}
+                  type="button"
+                  disabled={!isClickable}
+                  onClick={() => isClickable && handleTaxonomyClick(level.id, level.eng || '', level.chi)}
+                  className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-left transition-colors min-w-0 ${
+                    level.isCurrent
+                      ? 'bg-emerald-50/90 border-emerald-200 ring-1 ring-emerald-500/15 cursor-default'
+                      : 'bg-white border-slate-100 active:bg-emerald-50 active:border-emerald-300 cursor-pointer'
+                  }`}
+                >
+                  <span
+                    className={`shrink-0 flex items-center justify-center rounded-md border font-bold ${
+                      language === 'zh'
+                        ? 'w-5 h-5 text-[10px]'
+                        : 'px-1.5 h-5 text-[8px] font-black uppercase tracking-wider'
+                    } ${
+                      level.isCurrent
+                        ? 'bg-emerald-600 border-emerald-500 text-white'
+                        : 'bg-slate-100 border-slate-200 text-slate-600'
+                    }`}
+                  >
+                    {language === 'zh' ? level.labelChi : level.labelEng}
+                  </span>
+                  <div className="flex flex-col min-w-0 flex-1">
+                    <span className={`text-[12px] font-bold truncate leading-tight ${level.isCurrent ? 'text-emerald-900' : 'text-slate-800'}`}>
+                      {level.id === 'species'
+                        ? formatScientificName(level.eng ?? undefined)
+                        : (language === 'zh' ? (level.chi || level.eng) : level.eng)
+                      }
+                    </span>
+                    {language === 'zh' && level.eng && level.id !== 'species' && (
+                      <span className={`text-[9px] font-medium text-slate-400 truncate leading-tight mt-0.5 ${level.isScientific ? 'italic font-serif' : ''}`}>
+                        {level.eng}
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Desktop Main Grid: Left = Basic Specs & Aliases (7 col), Right = Taxonomy Hierarchy (5 col) */}
+      <div className="hidden lg:grid lg:grid-cols-12 gap-6 lg:gap-8">
         
         {/* Left Column: 基本資料 & 別名 (佔比 7/12 ~ 58.3%, 即 3:2 比例) */}
         <div className="lg:col-span-7 flex flex-col space-y-6">
@@ -327,7 +513,7 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
                       )}
 
                       {/* Toggle 按鈕 */}
-                      {sciAliases.length > 6 && (
+                      {sciAliases.length > 4 && (
                         <button
                           onClick={() => setShowAllSynonyms(prev => !prev)}
                           className="mt-1.5 flex items-center gap-1 text-[11px] font-bold text-emerald-600 hover:text-emerald-700 transition-colors focus:outline-none"
@@ -391,7 +577,7 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
                         <div className="flex flex-col min-w-0 flex-1">
                           <span className={`text-[13px] font-bold truncate leading-tight ${level.isCurrent ? 'text-emerald-900' : 'text-slate-800'}`}>
                             {level.id === 'species'
-                              ? formatScientificName(level.chi)
+                              ? formatScientificName(level.eng ?? undefined)
                               : (language === 'zh' ? (level.chi || level.eng) : level.eng)
                             }
                           </span>
@@ -415,23 +601,24 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
 
 
       {/* Expandable Area */}
-      <div className="mt-4 sm:mt-8 pt-0">
+      <div className="mt-3 sm:mt-8 pt-0">
         <button
+          type="button"
           onClick={toggleFullTaxonomy}
-          className={`w-full flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 rounded-xl sm:rounded-2xl transition-all duration-500 group ${isExpanded ? 'bg-slate-900 text-white' : 'bg-slate-50 text-slate-600 hover:bg-emerald-50'}`}
+          className={`w-full flex items-center justify-between px-3.5 sm:px-6 py-2.5 sm:py-4 rounded-xl sm:rounded-2xl transition-all duration-500 group ${isExpanded ? 'bg-slate-900 text-white' : 'bg-slate-50 text-slate-600 hover:bg-emerald-50'}`}
         >
-          <div className="flex items-center gap-4">
-            <div className={`p-2 rounded-xl transition-colors ${isExpanded ? 'bg-white/10 text-emerald-400' : 'bg-white text-slate-400 shadow-sm'}`}>
-              <Sparkles className="w-5 h-5" />
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+            <div className={`p-1.5 sm:p-2 rounded-lg sm:rounded-xl shrink-0 transition-colors ${isExpanded ? 'bg-white/10 text-emerald-400' : 'bg-white text-slate-400 shadow-sm'}`}>
+              <Sparkles className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <div className="flex flex-col items-start">
-              <span className="text-sm font-black uppercase tracking-widest leading-tight">{language === 'zh' ? '完整分類階層' : 'Full Taxonomy Tree'}</span>
-              <span className={`text-[10px] font-medium opacity-60 leading-tight mt-0.5 ${isExpanded ? 'text-white' : 'text-slate-500'}`}>
+            <div className="flex flex-col items-start min-w-0">
+              <span className="text-xs sm:text-sm font-black uppercase tracking-widest leading-tight">{language === 'zh' ? '完整分類階層' : 'Full Taxonomy Tree'}</span>
+              <span className={`text-[10px] font-medium opacity-60 leading-tight mt-0.5 truncate max-w-full ${isExpanded ? 'text-white' : 'text-slate-500'}`}>
                 {language === 'zh' ? '來自 Catalogue of Life 的詳細數據' : 'Detailed data from Catalogue of Life'}
               </span>
             </div>
           </div>
-          <ChevronDown className={`w-5 h-5 transition-transform duration-500 ${isExpanded ? 'rotate-180' : ''}`} />
+          <ChevronDown className={`w-4 h-4 sm:w-5 sm:h-5 shrink-0 transition-transform duration-500 ${isExpanded ? 'rotate-180' : ''}`} />
         </button>
 
         <AnimatePresence>
