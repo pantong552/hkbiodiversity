@@ -213,6 +213,10 @@ const nextConfig: NextConfig = {
         search: '',
       },
       {
+        pathname: '/images/partners/col_logo.webp',
+        search: '',
+      },
+      {
         pathname: '/api/image/transform',
         search: '',
       },

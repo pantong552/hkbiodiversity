@@ -605,20 +605,44 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
         <button
           type="button"
           onClick={toggleFullTaxonomy}
-          className={`w-full flex items-center justify-between px-3.5 sm:px-6 py-2.5 sm:py-4 rounded-xl sm:rounded-2xl transition-all duration-500 group ${isExpanded ? 'bg-slate-900 text-white' : 'bg-slate-50 text-slate-600 hover:bg-emerald-50'}`}
+          className={`w-full flex items-center justify-between px-3.5 sm:px-5 py-2.5 sm:py-3.5 rounded-xl sm:rounded-2xl border transition-all duration-300 group ${
+            isExpanded
+              ? 'bg-emerald-50/90 text-emerald-950 border-emerald-200 shadow-sm ring-1 ring-emerald-500/20'
+              : 'bg-slate-50 text-slate-700 border-slate-200/70 hover:bg-emerald-50/60 hover:border-emerald-200/80'
+          }`}
         >
-          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-            <div className={`p-1.5 sm:p-2 rounded-lg sm:rounded-xl shrink-0 transition-colors ${isExpanded ? 'bg-white/10 text-emerald-400' : 'bg-white text-slate-400 shadow-sm'}`}>
-              <Sparkles className="w-4 h-4 sm:w-5 sm:h-5" />
+          <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
+            <div className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl overflow-hidden shrink-0 shadow-xs transition-all ${
+              isExpanded ? 'ring-2 ring-emerald-400/50' : 'ring-1 ring-black/5'
+            }`}>
+              <Image
+                src="/images/partners/col_logo.webp"
+                alt="Catalogue of Life"
+                fill
+                sizes="36px"
+                className="object-cover"
+              />
             </div>
             <div className="flex flex-col items-start min-w-0">
-              <span className="text-xs sm:text-sm font-black uppercase tracking-widest leading-tight">{language === 'zh' ? '完整分類階層' : 'Full Taxonomy Tree'}</span>
-              <span className={`text-[10px] font-medium opacity-60 leading-tight mt-0.5 truncate max-w-full ${isExpanded ? 'text-white' : 'text-slate-500'}`}>
+              <span className={`text-xs sm:text-sm font-black tracking-wider leading-tight ${
+                isExpanded ? 'text-emerald-900' : 'text-slate-700'
+              }`}>
+                {language === 'zh' ? 'COL 分類階層' : 'COL Taxonomic Hierarchy'}
+              </span>
+              <span className={`text-[10px] font-medium leading-tight mt-0.5 truncate max-w-full ${
+                isExpanded ? 'text-emerald-700/80' : 'text-slate-500 opacity-75'
+              }`}>
                 {language === 'zh' ? '來自 Catalogue of Life 的詳細數據' : 'Detailed data from Catalogue of Life'}
               </span>
             </div>
           </div>
-          <ChevronDown className={`w-4 h-4 sm:w-5 sm:h-5 shrink-0 transition-transform duration-500 ${isExpanded ? 'rotate-180' : ''}`} />
+          <div className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+            isExpanded
+              ? 'bg-emerald-100 text-emerald-700'
+              : 'text-slate-400 group-hover:text-emerald-600'
+          }`}>
+            <ChevronDown className={`w-4 h-4 sm:w-5 sm:h-5 transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''}`} />
+          </div>
         </button>
 
         <AnimatePresence>
@@ -630,7 +654,7 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
               transition={{ duration: 0.5 }}
               className="overflow-hidden"
             >
-              <div className="pt-6 space-y-6">
+              <div className="pt-4 sm:pt-6 space-y-4 sm:space-y-6">
                 {isLoading ? (
                   <div className="py-20 flex flex-col items-center justify-center gap-4 bg-white/50 rounded-[2rem] border border-slate-100">
                     <Loader2 className="w-10 h-10 text-emerald-500 animate-spin" />
@@ -646,8 +670,8 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
                 ) : fullData && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
                     {/* Left: Classification Path */}
-                    <div className="bg-white rounded-[2rem] p-5 md:p-8 shadow-sm border border-slate-100 flex flex-col">
-                      <div className="space-y-1 relative flex-1 -mx-2 md:mx-0">
+                    <div className="bg-white rounded-[2rem] px-4 py-3 md:px-6 md:py-4 shadow-sm border border-slate-100 flex flex-col">
+                      <div className="relative flex-1 flex flex-col -mx-1 md:mx-0">
                         {fullData.classification.map((item, idx) => {
                           const rankLower = item.rank.toLowerCase();
                           const rankMap: Record<string, string> = {
@@ -662,28 +686,41 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
                           };
                           const rankChi = rankMap[rankLower] || '';
                           const needsItalic = ['genus', 'subgenus', 'species', 'subspecies'].includes(rankLower);
+                          const isFirst = idx === 0;
+                          const isLast = idx === fullData.classification.length - 1;
 
                           return (
-                            <div key={idx} className="grid grid-cols-[90px_24px_1fr] items-center group/line hover:bg-emerald-50/40 rounded-lg py-1 px-1 transition-all duration-300">
-                              <div className="text-center pr-2">
+                            <div key={idx} className="grid grid-cols-[96px_28px_1fr] items-stretch group/line hover:bg-emerald-50/40 rounded-lg px-1 transition-colors duration-200">
+                              <div className="flex flex-col justify-center text-center pr-2 py-1.5">
                                 {language === 'zh' && rankChi && (
-                                  <span className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter block leading-tight">{rankChi}</span>
+                                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-tighter block leading-tight">{rankChi}</span>
                                 )}
-                                <span className="text-[8px] font-black text-slate-300 uppercase tracking-widest block leading-tight">{item.rank}</span>
+                                <span className="text-[9px] font-black text-slate-300 uppercase tracking-widest block leading-tight">{item.rank}</span>
                               </div>
 
-                              {/* Modern Step Connector */}
-                              <div className="relative flex justify-center h-full items-center">
-                                {/* Vertical segments for tree continuity */}
-                                <div className={`absolute w-[1px] bg-slate-100 ${idx === 0 ? 'top-1/2 h-1/2' : idx === fullData.classification.length - 1 ? 'top-0 h-1/2' : 'top-0 h-full'}`} />
+                              {/* Modern Step Connector - 無縫貫穿上下節點 */}
+                              <div className="relative flex justify-center items-center">
+                                {fullData.classification.length > 1 && (
+                                  <div
+                                    className={`absolute w-[1.5px] bg-slate-200 ${
+                                      isFirst
+                                        ? 'top-1/2 bottom-0'
+                                        : isLast
+                                          ? 'top-0 bottom-1/2'
+                                          : 'top-0 bottom-0'
+                                    }`}
+                                  />
+                                )}
                                 {/* Horizontal connector */}
-                                <div className="absolute left-1/2 w-2 h-[1px] bg-slate-100" />
+                                <div className="absolute left-1/2 w-2.5 h-[1.5px] bg-slate-200" />
                                 {/* Diamond Node */}
-                                <div className="relative w-1.5 h-1.5 bg-slate-200 rounded-sm rotate-45 group-hover/line:bg-emerald-500 group-hover/line:rotate-0 transition-all duration-300 z-10 shadow-sm" />
+                                <div className="relative w-2 h-2 bg-slate-300 rounded-[2px] rotate-45 group-hover/line:bg-emerald-500 group-hover/line:rotate-0 transition-all duration-300 z-10 shadow-xs" />
                               </div>
 
-                              <div className="text-[13px] text-slate-600 leading-normal pl-2 group-hover/line:translate-x-0.5 transition-transform">
-                                {formatScientificName(item.authorship ? `${item.name} ${item.authorship}` : item.name, needsItalic, true)}
+                              <div className="flex items-center text-sm text-slate-700 leading-snug pl-2 py-1.5 group-hover/line:translate-x-0.5 transition-transform">
+                                <span>
+                                  {formatScientificName(item.authorship ? `${item.name} ${item.authorship}` : item.name, needsItalic, true)}
+                                </span>
                               </div>
                             </div>
                           );
