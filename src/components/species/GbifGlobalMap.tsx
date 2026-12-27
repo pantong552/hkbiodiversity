@@ -9,6 +9,25 @@ import { useLanguage } from '@/context/LanguageContext';
 
 interface GbifGlobalMapProps {
   scientificName: string;
+  kingdom?: string;
+}
+
+const SPECIES_LEVEL_RANKS = new Set(['SPECIES', 'SUBSPECIES', 'VARIETY', 'FORM']);
+// Catalogue of Life (COL) checklistKey，與新版 GBIF 網站預設使用的多分類名錄一致
+const GBIF_COL_CHECKLIST_KEY = '7ddf754f-d193-4cc9-b351-99906754a03b';
+
+interface GbifResolvedTaxon {
+  taxonKey: string;
+  matchedName: string;
+  checklistKey: string | null;
+}
+
+function isSpeciesLevelQuery(name: string): boolean {
+  const normalized = name.trim().replace(/\s+/g, ' ');
+  const parts = normalized.split(' ');
+  if (parts.length < 2) return false;
+  const secondToken = parts[1].toLowerCase().replace(/\.$/, '');
+  return secondToken !== 'sp' && secondToken !== 'spp';
 }
 
 const CARTO_API_KEY = process.env.NEXT_PUBLIC_CARTO_API_KEY || '';
@@ -104,7 +123,7 @@ const BASEMAPS = [
   },
 ];
 
-export default function GbifGlobalMap({ scientificName }: GbifGlobalMapProps) {
+export default function GbifGlobalMap({ scientificName, kingdom }: GbifGlobalMapProps) {
   const { language } = useLanguage();
   const mapRef = useRef<MapRef | null>(null);
   const attributionRef = useRef<HTMLDivElement>(null);
@@ -118,7 +137,7 @@ export default function GbifGlobalMap({ scientificName }: GbifGlobalMapProps) {
     }
     return false;
   });
-  const [taxonKey, setTaxonKey] = useState<number | null>(null);
+  const [resolvedTaxon, setResolvedTaxon] = useState<GbifResolvedTaxon | null>(null);
 
   // 實時監聽 window resize 事件以動態切換 isMobile
   useEffect(() => {
@@ -145,31 +164,113 @@ export default function GbifGlobalMap({ scientificName }: GbifGlobalMapProps) {
   const currentStyle = BASEMAPS[0].style;
   const currentAttribution = BASEMAPS[0].attributionText;
 
-  // 僅依據 scientificName 獲取 GBIF taxonKey (僅發送 1 次 API 請求)
+  // 優先使用 GBIF v2 + Catalogue of Life (COL) 嚴格配對，若無結果再 fallback 至舊版 GBIF Backbone，嚴禁退回上層分類階級
   useEffect(() => {
     let isMounted = true;
     if (!scientificName) return;
+
+    async function matchGbifV2Col(name: string, kingdomName?: string): Promise<GbifResolvedTaxon | null> {
+      const params = new URLSearchParams({
+        scientificName: name,
+        checklistKey: GBIF_COL_CHECKLIST_KEY,
+        strict: 'true',
+      });
+      if (kingdomName) {
+        params.set('kingdom', kingdomName);
+      }
+
+      const res = await fetch(`https://api.gbif.org/v2/species/match?${params.toString()}`);
+      if (!res.ok) return null;
+      const data = await res.json();
+
+      const matchType = data.diagnostics?.matchType;
+      const isInvalidMatchType =
+        !matchType || matchType === 'NONE' || matchType === 'HIGHERRANK';
+      if (isInvalidMatchType) return null;
+
+      const targetUsage = data.acceptedUsage || data.usage;
+      const resolvedKey = targetUsage?.key ? String(targetUsage.key) : null;
+      const resolvedRank = targetUsage?.rank ? String(targetUsage.rank).toUpperCase() : '';
+
+      const requiresSpeciesRank = isSpeciesLevelQuery(name);
+      if (!resolvedKey || (requiresSpeciesRank && !SPECIES_LEVEL_RANKS.has(resolvedRank))) {
+        return null;
+      }
+
+      return {
+        taxonKey: resolvedKey,
+        matchedName: targetUsage.name || targetUsage.canonicalName || name,
+        checklistKey: GBIF_COL_CHECKLIST_KEY,
+      };
+    }
+
+    async function matchGbifV1Backbone(name: string, kingdomName?: string): Promise<GbifResolvedTaxon | null> {
+      const params = new URLSearchParams({
+        name,
+        strict: 'true',
+      });
+      if (kingdomName) {
+        params.set('kingdom', kingdomName);
+      }
+
+      const res = await fetch(`https://api.gbif.org/v1/species/match?${params.toString()}`);
+      if (!res.ok) return null;
+      const data = await res.json();
+
+      const resolvedKey =
+        data.status === 'SYNONYM' && data.acceptedUsageKey
+          ? String(data.acceptedUsageKey)
+          : data.usageKey
+            ? String(data.usageKey)
+            : null;
+
+      const isInvalidMatchType =
+        !data.matchType || data.matchType === 'NONE' || data.matchType === 'HIGHERRANK';
+
+      const requiresSpeciesRank = isSpeciesLevelQuery(name);
+      const isInvalidRank =
+        requiresSpeciesRank &&
+        (!data.rank || !SPECIES_LEVEL_RANKS.has(String(data.rank).toUpperCase()));
+
+      if (!resolvedKey || isInvalidMatchType || isInvalidRank) {
+        return null;
+      }
+
+      return {
+        taxonKey: resolvedKey,
+        matchedName: data.scientificName || data.canonicalName || name,
+        checklistKey: null,
+      };
+    }
 
     async function fetchGbifData() {
       try {
         setLoading(true);
         setError(null);
+        setResolvedTaxon(null);
 
-        const matchRes = await fetch(
-          `https://api.gbif.org/v1/species/match?name=${encodeURIComponent(scientificName)}`
-        );
-        const matchData = await matchRes.json();
+        const trimmedName = scientificName.trim();
+        const trimmedKingdom = kingdom?.trim() || undefined;
 
-        if (!matchData.usageKey) {
+        let matched = await matchGbifV2Col(trimmedName, trimmedKingdom);
+        if (!matched) {
+          matched = await matchGbifV1Backbone(trimmedName, trimmedKingdom);
+        }
+
+        if (!matched) {
           if (isMounted) {
-            setError(language === 'zh' ? '於 GBIF 找不到該物種之全球數據' : 'No GBIF taxon key found');
+            setError(
+              language === 'zh'
+                ? 'GBIF 資料庫暫無此物種的獨立全球分布數據'
+                : 'No species-level GBIF distribution data available'
+            );
             setLoading(false);
           }
           return;
         }
 
         if (isMounted) {
-          setTaxonKey(matchData.usageKey);
+          setResolvedTaxon(matched);
           setLoading(false);
         }
       } catch {
@@ -185,7 +286,29 @@ export default function GbifGlobalMap({ scientificName }: GbifGlobalMapProps) {
     return () => {
       isMounted = false;
     };
-  }, [scientificName, language]);
+  }, [scientificName, kingdom, language]);
+
+  const taxonKey = resolvedTaxon?.taxonKey ?? null;
+  const matchedName = resolvedTaxon?.matchedName ?? null;
+  const checklistKey = resolvedTaxon?.checklistKey ?? null;
+
+  const tileUrl = taxonKey
+    ? `https://api.gbif.org/v2/map/occurrence/density/{z}/{x}/{y}@2x.png?srs=EPSG:3857${
+        checklistKey ? `&checklistKey=${encodeURIComponent(checklistKey)}` : ''
+      }&taxonKey=${encodeURIComponent(taxonKey)}&style=purpleWhite.poly&bin=square&squareSize=128`
+    : null;
+
+  const rawGbifUrl = taxonKey
+    ? checklistKey
+      ? `https://www.gbif.org/occurrence/search?taxonKey=${encodeURIComponent(taxonKey)}&view=map`
+      : `https://www.gbif.org/occurrence/search?taxon_key=${encodeURIComponent(taxonKey)}&view=map`
+    : null;
+
+  const speciesGbifUrl = taxonKey
+    ? checklistKey
+      ? `https://www.gbif.org/occurrence/search?taxonKey=${encodeURIComponent(taxonKey)}&view=map`
+      : `https://www.gbif.org/species/${encodeURIComponent(taxonKey)}`
+    : 'https://www.gbif.org';
 
   return (
     <div id="gbif-map-container" className="rounded-[2rem] sm:rounded-[2.5rem] shadow-sm relative w-full h-[420px] sm:h-[550px] overflow-hidden bg-slate-100 border border-slate-200 group">
@@ -220,11 +343,11 @@ export default function GbifGlobalMap({ scientificName }: GbifGlobalMapProps) {
         mapStyle={currentStyle as unknown as import('maplibre-gl').StyleSpecification}
         attributionControl={false}
       >
-        {taxonKey && (
+        {tileUrl && (
           <Source
-            id="gbif-raster-green"
+            id={`gbif-raster-${taxonKey}`}
             type="raster"
-            tiles={[`https://api.gbif.org/v2/map/occurrence/density/{z}/{x}/{y}@2x.png?srs=EPSG:3857&taxonKey=${taxonKey}&style=purpleWhite.poly&bin=square&squareSize=128`]}
+            tiles={[tileUrl]}
             tileSize={256}
             minzoom={0}
             maxzoom={7}
@@ -261,7 +384,7 @@ export default function GbifGlobalMap({ scientificName }: GbifGlobalMapProps) {
                 <div className="flex items-center justify-between gap-3 pb-1.5 border-b border-white/10">
                   <span className="text-emerald-400 font-bold">&copy; GBIF Occurrence Data</span>
                   <a
-                    href="https://www.gbif.org"
+                    href={speciesGbifUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold text-[9px] transition-all shadow-xs"
@@ -270,6 +393,12 @@ export default function GbifGlobalMap({ scientificName }: GbifGlobalMapProps) {
                     <span>GBIF.org</span>
                   </a>
                 </div>
+
+                {matchedName && taxonKey && (
+                  <div className="text-slate-200 text-[9px] font-mono">
+                    {matchedName} (#{taxonKey})
+                  </div>
+                )}
 
                 {/* Basemap Credit */}
                 <div className="text-slate-300 text-[9px] opacity-80 font-mono">
@@ -288,6 +417,28 @@ export default function GbifGlobalMap({ scientificName }: GbifGlobalMapProps) {
           </button>
         </div>
       </div>
+
+      {/* 右下角 GBIF 原始數據來源連結按鈕 */}
+      {rawGbifUrl && !loading && !error && (
+        <div className={`absolute ${isMobile ? 'bottom-4 right-4' : 'bottom-6 right-6'} z-40`}>
+          <a
+            href={rawGbifUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={
+              matchedName && taxonKey
+                ? `GBIF Raw Data: ${matchedName} (taxonKey=${taxonKey})`
+                : language === 'zh'
+                  ? '查看 GBIF 原始數據'
+                  : 'View Raw GBIF Data'
+            }
+            className="inline-flex items-center gap-1.5 bg-white/95 hover:bg-emerald-50 backdrop-blur-md border border-slate-200/90 hover:border-emerald-300 text-slate-700 hover:text-emerald-700 shadow-lg rounded-2xl px-3 py-1.5 text-[11px] sm:text-xs font-bold transition-all active:scale-95"
+          >
+            <span>{language === 'zh' ? 'GBIF 原始數據' : 'Raw GBIF Data'}</span>
+            <ExternalLink className="w-3.5 h-3.5 text-emerald-600" />
+          </a>
+        </div>
+      )}
 
       {/* Loading Overlay */}
       {loading && (

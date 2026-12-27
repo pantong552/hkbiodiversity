@@ -741,7 +741,10 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
 
               {/* GBIF 全球分布地圖 */}
               {species.scientific_name && (
-                <GbifGlobalMap scientificName={species.scientific_name} />
+                <GbifGlobalMap
+                  scientificName={species.scientific_name}
+                  kingdom={isPlant ? 'Plantae' : isFauna ? 'Animalia' : 'Fungi'}
+                />
               )}
 
             </section>
