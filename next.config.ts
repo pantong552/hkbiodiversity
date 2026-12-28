@@ -217,6 +217,10 @@ const nextConfig: NextConfig = {
         search: '',
       },
       {
+        pathname: '/images/partners/powo_logo.webp',
+        search: '',
+      },
+      {
         pathname: '/api/image/transform',
         search: '',
       },

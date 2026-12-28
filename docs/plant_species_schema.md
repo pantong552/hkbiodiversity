@@ -1,6 +1,6 @@
 # `public.plant_species` 資料表欄位與用法說明
 
-本文件說明 Supabase PostgreSQL 中 `public.plant_species` 資料表的完整欄位結構、資料格式、約束條件，以及在前端（包含 `SpeciesFloatingPanel` 與資料庫搜尋頁）的基本用法。
+本文件說明 Supabase PostgreSQL 中 `public.plant_species` 資料表的完整欄位結構（含雙語形態特徵與生態習性欄位）、資料格式、約束條件，以及在前端（包含 `SpeciesFloatingPanel` 與資料庫搜尋頁）的基本用法。
 
 ---
 
@@ -68,42 +68,42 @@
 
 ---
 
-## 5. 形態特徵欄位（結構化）
+## 5. 形態特徵欄位（結構化、雙語）
 
-顯示於 `SpeciesFloatingPanel`（透過 `PlantStructuredDetails`）的「**形態特徵**」區塊。皆為 `text`（純文字，支援 `\n` 換行），空白或 `NULL` 時自動隱藏。
+顯示於 `SpeciesFloatingPanel`（透過 `PlantStructuredDetails`）的「**形態特徵**」區塊，依網站語系自動讀取 `*_chi` 或 `*_eng`。皆為 `text`（純文字，支援 `\n` 換行），空白或 `NULL` 時自動隱藏。
 
-| 欄位名稱 | 型別 | 對應中文欄位 | 排版與說明 |
+| 欄位名稱（中／英） | 型別 | 對應中文欄位 | 排版與說明 |
 | :--- | :--- | :--- | :--- |
-| `life_form` | `text` | 形態特徵\_生活型 | 喬木、灌木、藤本、草本等。 |
-| `diagnostic_features` | `text` | 形態特徵\_識別要點 | 關鍵辨識特徵（前端跨兩欄寬版顯示）。 |
-| `morphology` | `text` | 形態特徵\_形態特徵 | 綜合形態描述（前端跨兩欄寬版顯示）。 |
-| `habit` | `text` | 形態特徵\_株 | 植株整體高度、樹形等特徵。 |
-| `root` | `text` | 形態特徵\_根 | 根部特徵。 |
-| `stem` | `text` | 形態特徵\_莖 | 莖部特徵。 |
-| `branch` | `text` | 形態特徵\_枝 | 枝條特徵。 |
-| `leaf` | `text` | 形態特徵\_葉 | 葉片特徵。 |
-| `flower` | `text` | 形態特徵\_花 | 花朵、花序特徵。 |
-| `fruit` | `text` | 形態特徵\_果 | 果實特徵。 |
-| `seed` | `text` | 形態特徵\_種子 | 種子特徵。 |
-| `sporangium` | `text` | 形態特徵\_孢子囊 | 蕨類／孢子植物孢子囊特徵。 |
-| `microspore` | `text` | 形態特徵\_小孢子 | 小孢子特徵。 |
-| `male_cone` | `text` | 形態特徵\_雄球花 | 裸子植物雄球花特徵。 |
-| `megaspore` | `text` | 形態特徵\_大孢子 | 大孢子特徵。 |
-| `female_cone` | `text` | 形態特徵\_雌球花 | 裸子植物雌球花特徵。 |
+| `life_form_chi` / `life_form_eng` | `text` | 形態特徵\_生活型 | 喬木、灌木、藤本、草本等。 |
+| `diagnostic_features_chi` / `diagnostic_features_eng` | `text` | 形態特徵\_識別要點 | 關鍵辨識特徵（前端跨兩欄寬版顯示）。 |
+| `morphology_chi` / `morphology_eng` | `text` | 形態特徵\_形態特徵 | 綜合形態描述（前端跨兩欄寬版顯示）。 |
+| `habit_chi` / `habit_eng` | `text` | 形態特徵\_株 | 植株整體高度、樹形等特徵。 |
+| `root_chi` / `root_eng` | `text` | 形態特徵\_根 | 根部特徵。 |
+| `stem_chi` / `stem_eng` | `text` | 形態特徵\_莖 | 莖部特徵。 |
+| `branch_chi` / `branch_eng` | `text` | 形態特徵\_枝 | 枝條特徵。 |
+| `leaf_chi` / `leaf_eng` | `text` | 形態特徵\_葉 | 葉片特徵。 |
+| `flower_chi` / `flower_eng` | `text` | 形態特徵\_花 | 花朵、花序特徵。 |
+| `fruit_chi` / `fruit_eng` | `text` | 形態特徵\_果 | 果實特徵。 |
+| `seed_chi` / `seed_eng` | `text` | 形態特徵\_種子 | 種子特徵。 |
+| `sporangium_chi` / `sporangium_eng` | `text` | 形態特徵\_孢子囊 | 蕨類／孢子植物孢子囊特徵。 |
+| `microspore_chi` / `microspore_eng` | `text` | 形態特徵\_小孢子 | 小孢子特徵。 |
+| `male_cone_chi` / `male_cone_eng` | `text` | 形態特徵\_雄球花 | 裸子植物雄球花特徵。 |
+| `megaspore_chi` / `megaspore_eng` | `text` | 形態特徵\_大孢子 | 大孢子特徵。 |
+| `female_cone_chi` / `female_cone_eng` | `text` | 形態特徵\_雌球花 | 裸子植物雌球花特徵。 |
 
 ---
 
-## 6. 生態習性欄位（結構化）
+## 6. 生態習性欄位（結構化、雙語）
 
-顯示於 `SpeciesFloatingPanel` 的「**生態習性**」區塊。皆為 `text`，空白或 `NULL` 時自動隱藏。
+顯示於 `SpeciesFloatingPanel` 的「**生態習性**」區塊，依網站語系自動讀取 `*_chi` 或 `*_eng`。皆為 `text`，空白或 `NULL` 時自動隱藏。
 
-| 欄位名稱 | 型別 | 對應中文欄位 | 說明 |
+| 欄位名稱（中／英） | 型別 | 對應中文欄位 | 說明 |
 | :--- | :--- | :--- | :--- |
-| `origin_area` | `text` | 生態習性\_產地 | 原產地／產地文字描述（前端跨兩欄顯示；獨立於篩選用的 `origin` 欄位）。 |
-| `altitude` | `text` | 生態習性\_海拔 | 海拔分布文字或區間（例如 `100-800m`、`低海拔山谷`）。 |
-| `phenology` | `text` | 生態習性\_物候 | 花期、果期等物候文字描述。 |
-| `endemic` | `text` | 生態習性\_特有 | 是否為特有種之**文字描述**（例如 `中國特有`、`香港特有`）。 |
-| `cultivation` | `text` | 生態習性\_栽培 | 栽培資訊與園藝條件。 |
+| `origin_area_chi` / `origin_area_eng` | `text` | 生態習性\_產地 | 原產地／產地文字描述（前端跨兩欄顯示；獨立於篩選用的 `origin` 欄位）。 |
+| `altitude_chi` / `altitude_eng` | `text` | 生態習性\_海拔 | 海拔分布文字或區間（例如 `100-800m`、`低海拔山谷`）。 |
+| `phenology_chi` / `phenology_eng` | `text` | 生態習性\_物候 | 花期、果期等物候文字描述。 |
+| `endemic_chi` / `endemic_eng` | `text` | 生態習性\_特有 | 是否為特有種之**文字描述**（例如 `中國特有`、`香港特有`）。 |
+| `cultivation_chi` / `cultivation_eng` | `text` | 生態習性\_栽培 | 栽培資訊與園藝條件。 |
 
 ---
 
@@ -160,10 +160,11 @@ WHERE taxa_id = 'flora_0001';
 ```sql
 UPDATE public.plant_species
 SET
-  life_form = '常綠喬木',
-  leaf = '葉革質，卵狀披針形，長 6–12 厘米。',
-  origin_area = '廣東、廣西、福建及香港。',
-  endemic = '華南常見種',
+  life_form_chi = '常綠喬木',
+  life_form_eng = 'Evergreen tree',
+  leaf_chi = '葉革質，卵狀披針形，長 6–12 厘米。',
+  origin_area_chi = '廣東、廣西、福建及香港。',
+  endemic_chi = '華南常見種',
   flora_hk = '<p>常綠喬木，高達 12 米。</p><p>花期 5–6 月；果期 10–11 月。</p>'
 WHERE scientific_name = 'Machilus chekiangensis';
 ```
@@ -189,3 +190,4 @@ FROM public.plant_species;
 - 近期結構化欄位 Migration：
   - `supabase/migrations/202612270001_add_morphology_ecology_flora_columns_to_plant_species.sql`
   - `supabase/migrations/202612270002_add_flora_hk_to_plant_species.sql`
+  - `supabase/migrations/202612280001_bilingual_plant_morphology_and_ecology_columns.sql`

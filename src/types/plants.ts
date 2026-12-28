@@ -33,30 +33,51 @@ export interface PlantSpecies {
   usage_chi: string;
   remark_chi: string;
 
-  // 形態特徵
-  life_form?: string | null;
-  habit?: string | null;
-  branch?: string | null;
-  leaf?: string | null;
-  flower?: string | null;
-  fruit?: string | null;
-  seed?: string | null;
-  root?: string | null;
-  stem?: string | null;
-  sporangium?: string | null;
-  morphology?: string | null;
-  diagnostic_features?: string | null;
-  microspore?: string | null;
-  male_cone?: string | null;
-  megaspore?: string | null;
-  female_cone?: string | null;
+  // 形態特徵（雙語）
+  life_form_chi?: string | null;
+  life_form_eng?: string | null;
+  habit_chi?: string | null;
+  habit_eng?: string | null;
+  branch_chi?: string | null;
+  branch_eng?: string | null;
+  leaf_chi?: string | null;
+  leaf_eng?: string | null;
+  flower_chi?: string | null;
+  flower_eng?: string | null;
+  fruit_chi?: string | null;
+  fruit_eng?: string | null;
+  seed_chi?: string | null;
+  seed_eng?: string | null;
+  root_chi?: string | null;
+  root_eng?: string | null;
+  stem_chi?: string | null;
+  stem_eng?: string | null;
+  sporangium_chi?: string | null;
+  sporangium_eng?: string | null;
+  morphology_chi?: string | null;
+  morphology_eng?: string | null;
+  diagnostic_features_chi?: string | null;
+  diagnostic_features_eng?: string | null;
+  microspore_chi?: string | null;
+  microspore_eng?: string | null;
+  male_cone_chi?: string | null;
+  male_cone_eng?: string | null;
+  megaspore_chi?: string | null;
+  megaspore_eng?: string | null;
+  female_cone_chi?: string | null;
+  female_cone_eng?: string | null;
 
-  // 生態習性
-  origin_area?: string | null;
-  altitude?: string | null;
-  phenology?: string | null;
-  endemic?: string | null;
-  cultivation?: string | null;
+  // 生態習性（雙語）
+  origin_area_chi?: string | null;
+  origin_area_eng?: string | null;
+  altitude_chi?: string | null;
+  altitude_eng?: string | null;
+  phenology_chi?: string | null;
+  phenology_eng?: string | null;
+  endemic_chi?: string | null;
+  endemic_eng?: string | null;
+  cultivation_chi?: string | null;
+  cultivation_eng?: string | null;
 
   // 植物志（支援 HTML 格式）
   flora_hk?: string | null;

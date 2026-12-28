@@ -7,27 +7,48 @@ import type { PlantSpecies } from '@/types/plants';
 export type PlantStructuredFields = Partial<
   Pick<
     PlantSpecies,
-    | 'life_form'
-    | 'habit'
-    | 'branch'
-    | 'leaf'
-    | 'flower'
-    | 'fruit'
-    | 'seed'
-    | 'root'
-    | 'stem'
-    | 'sporangium'
-    | 'morphology'
-    | 'diagnostic_features'
-    | 'microspore'
-    | 'male_cone'
-    | 'megaspore'
-    | 'female_cone'
-    | 'origin_area'
-    | 'altitude'
-    | 'phenology'
-    | 'endemic'
-    | 'cultivation'
+    | 'life_form_chi'
+    | 'life_form_eng'
+    | 'habit_chi'
+    | 'habit_eng'
+    | 'branch_chi'
+    | 'branch_eng'
+    | 'leaf_chi'
+    | 'leaf_eng'
+    | 'flower_chi'
+    | 'flower_eng'
+    | 'fruit_chi'
+    | 'fruit_eng'
+    | 'seed_chi'
+    | 'seed_eng'
+    | 'root_chi'
+    | 'root_eng'
+    | 'stem_chi'
+    | 'stem_eng'
+    | 'sporangium_chi'
+    | 'sporangium_eng'
+    | 'morphology_chi'
+    | 'morphology_eng'
+    | 'diagnostic_features_chi'
+    | 'diagnostic_features_eng'
+    | 'microspore_chi'
+    | 'microspore_eng'
+    | 'male_cone_chi'
+    | 'male_cone_eng'
+    | 'megaspore_chi'
+    | 'megaspore_eng'
+    | 'female_cone_chi'
+    | 'female_cone_eng'
+    | 'origin_area_chi'
+    | 'origin_area_eng'
+    | 'altitude_chi'
+    | 'altitude_eng'
+    | 'phenology_chi'
+    | 'phenology_eng'
+    | 'endemic_chi'
+    | 'endemic_eng'
+    | 'cultivation_chi'
+    | 'cultivation_eng'
     | 'flora_hk'
     | 'flora_frps'
     | 'flora_foc_en'
@@ -37,38 +58,40 @@ export type PlantStructuredFields = Partial<
   >
 >;
 
-interface FieldConfig {
-  key: keyof PlantStructuredFields;
+interface BilingualFieldConfig {
+  id: string;
+  chiKey: keyof PlantStructuredFields;
+  engKey: keyof PlantStructuredFields;
   zh: string;
   en: string;
   fullWidth?: boolean;
 }
 
-const MORPHOLOGY_FIELDS: FieldConfig[] = [
-  { key: 'life_form', zh: '生活型', en: 'Life Form' },
-  { key: 'diagnostic_features', zh: '識別要點', en: 'Diagnostic Features', fullWidth: true },
-  { key: 'morphology', zh: '綜合形態特徵', en: 'Morphology', fullWidth: true },
-  { key: 'habit', zh: '株', en: 'Habit' },
-  { key: 'root', zh: '根', en: 'Root' },
-  { key: 'stem', zh: '莖', en: 'Stem' },
-  { key: 'branch', zh: '枝', en: 'Branch' },
-  { key: 'leaf', zh: '葉', en: 'Leaf' },
-  { key: 'flower', zh: '花', en: 'Flower' },
-  { key: 'fruit', zh: '果', en: 'Fruit' },
-  { key: 'seed', zh: '種子', en: 'Seed' },
-  { key: 'sporangium', zh: '孢子囊', en: 'Sporangium' },
-  { key: 'microspore', zh: '小孢子', en: 'Microspore' },
-  { key: 'male_cone', zh: '雄球花', en: 'Male Cone' },
-  { key: 'megaspore', zh: '大孢子', en: 'Megaspore' },
-  { key: 'female_cone', zh: '雌球花', en: 'Female Cone' },
+const MORPHOLOGY_FIELDS: BilingualFieldConfig[] = [
+  { id: 'life_form', chiKey: 'life_form_chi', engKey: 'life_form_eng', zh: '生活型', en: 'Life Form' },
+  { id: 'diagnostic_features', chiKey: 'diagnostic_features_chi', engKey: 'diagnostic_features_eng', zh: '識別要點', en: 'Diagnostic Features', fullWidth: true },
+  { id: 'morphology', chiKey: 'morphology_chi', engKey: 'morphology_eng', zh: '綜合形態特徵', en: 'Morphology', fullWidth: true },
+  { id: 'habit', chiKey: 'habit_chi', engKey: 'habit_eng', zh: '株', en: 'Habit' },
+  { id: 'root', chiKey: 'root_chi', engKey: 'root_eng', zh: '根', en: 'Root' },
+  { id: 'stem', chiKey: 'stem_chi', engKey: 'stem_eng', zh: '莖', en: 'Stem' },
+  { id: 'branch', chiKey: 'branch_chi', engKey: 'branch_eng', zh: '枝', en: 'Branch' },
+  { id: 'leaf', chiKey: 'leaf_chi', engKey: 'leaf_eng', zh: '葉', en: 'Leaf' },
+  { id: 'flower', chiKey: 'flower_chi', engKey: 'flower_eng', zh: '花', en: 'Flower' },
+  { id: 'fruit', chiKey: 'fruit_chi', engKey: 'fruit_eng', zh: '果', en: 'Fruit' },
+  { id: 'seed', chiKey: 'seed_chi', engKey: 'seed_eng', zh: '種子', en: 'Seed' },
+  { id: 'sporangium', chiKey: 'sporangium_chi', engKey: 'sporangium_eng', zh: '孢子囊', en: 'Sporangium' },
+  { id: 'microspore', chiKey: 'microspore_chi', engKey: 'microspore_eng', zh: '小孢子', en: 'Microspore' },
+  { id: 'male_cone', chiKey: 'male_cone_chi', engKey: 'male_cone_eng', zh: '雄球花', en: 'Male Cone' },
+  { id: 'megaspore', chiKey: 'megaspore_chi', engKey: 'megaspore_eng', zh: '大孢子', en: 'Megaspore' },
+  { id: 'female_cone', chiKey: 'female_cone_chi', engKey: 'female_cone_eng', zh: '雌球花', en: 'Female Cone' },
 ];
 
-const ECOLOGY_FIELDS: FieldConfig[] = [
-  { key: 'origin_area', zh: '產地', en: 'Origin & Distribution Area', fullWidth: true },
-  { key: 'altitude', zh: '海拔', en: 'Altitude' },
-  { key: 'phenology', zh: '物候', en: 'Phenology' },
-  { key: 'endemic', zh: '特有', en: 'Endemic' },
-  { key: 'cultivation', zh: '栽培', en: 'Cultivation' },
+const ECOLOGY_FIELDS: BilingualFieldConfig[] = [
+  { id: 'origin_area', chiKey: 'origin_area_chi', engKey: 'origin_area_eng', zh: '產地', en: 'Origin & Distribution Area', fullWidth: true },
+  { id: 'altitude', chiKey: 'altitude_chi', engKey: 'altitude_eng', zh: '海拔', en: 'Altitude' },
+  { id: 'phenology', chiKey: 'phenology_chi', engKey: 'phenology_eng', zh: '物候', en: 'Phenology' },
+  { id: 'endemic', chiKey: 'endemic_chi', engKey: 'endemic_eng', zh: '特有', en: 'Endemic' },
+  { id: 'cultivation', chiKey: 'cultivation_chi', engKey: 'cultivation_eng', zh: '栽培', en: 'Cultivation' },
 ];
 
 const FLORA_FIELDS: { key: keyof PlantStructuredFields; zh: string; en: string; shortLabel: string }[] = [
@@ -80,17 +103,31 @@ const FLORA_FIELDS: { key: keyof PlantStructuredFields; zh: string; en: string; 
   { key: 'flora_isc', zh: '中國高等植物圖鑑 (ISC)', en: 'Iconographia Cormophytorum Sinicorum (ISC)', shortLabel: 'ISC' },
 ];
 
-const ALL_PLANT_STRUCTURED_KEYS: (keyof PlantStructuredFields)[] = [
-  ...MORPHOLOGY_FIELDS.map((f) => f.key),
-  ...ECOLOGY_FIELDS.map((f) => f.key),
-  ...FLORA_FIELDS.map((f) => f.key),
-];
+function getLocalizedFieldValue(
+  plant: PlantStructuredFields,
+  field: BilingualFieldConfig,
+  isZh: boolean
+): string {
+  const raw = isZh ? plant[field.chiKey] : plant[field.engKey];
+  return typeof raw === 'string' ? raw.trim() : '';
+}
 
-/** 判斷植物資料是否包含任何形態特徵、生態習性或植物志欄位內容 */
-export function hasPlantStructuredDetails(plant: PlantStructuredFields | null | undefined): boolean {
+/** 判斷植物資料在目前語系下是否包含形態特徵、生態習性或植物志欄位內容 */
+export function hasPlantStructuredDetails(
+  plant: PlantStructuredFields | null | undefined,
+  language = 'zh'
+): boolean {
   if (!plant) return false;
-  return ALL_PLANT_STRUCTURED_KEYS.some((key) => {
-    const val = plant[key];
+  const isZh = language === 'zh';
+
+  const hasMorphology = MORPHOLOGY_FIELDS.some((f) => getLocalizedFieldValue(plant, f, isZh).length > 0);
+  if (hasMorphology) return true;
+
+  const hasEcology = ECOLOGY_FIELDS.some((f) => getLocalizedFieldValue(plant, f, isZh).length > 0);
+  if (hasEcology) return true;
+
+  return FLORA_FIELDS.some((f) => {
+    const val = plant[f.key];
     return typeof val === 'string' && val.trim().length > 0;
   });
 }
@@ -190,15 +227,15 @@ export default function PlantStructuredDetails({
 }: PlantStructuredDetailsProps) {
   const isZh = language === 'zh';
 
-  const morphologyItems = MORPHOLOGY_FIELDS.filter((field) => {
-    const val = plant[field.key];
-    return typeof val === 'string' && val.trim().length > 0;
-  });
+  const morphologyItems = MORPHOLOGY_FIELDS.map((field) => ({
+    ...field,
+    value: getLocalizedFieldValue(plant, field, isZh),
+  })).filter((item) => item.value.length > 0);
 
-  const ecologyItems = ECOLOGY_FIELDS.filter((field) => {
-    const val = plant[field.key];
-    return typeof val === 'string' && val.trim().length > 0;
-  });
+  const ecologyItems = ECOLOGY_FIELDS.map((field) => ({
+    ...field,
+    value: getLocalizedFieldValue(plant, field, isZh),
+  })).filter((item) => item.value.length > 0);
 
   const floraItems = FLORA_FIELDS.filter((field) => {
     const val = plant[field.key];
@@ -236,24 +273,21 @@ export default function PlantStructuredDetails({
             </h3>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
-            {morphologyItems.map((field) => {
-              const value = (plant[field.key] as string).trim();
-              return (
-                <article
-                  key={field.key}
-                  className={`rounded-2xl border border-slate-100 bg-slate-50 p-4 sm:p-5 ${
-                    field.fullWidth ? 'sm:col-span-2' : ''
-                  }`}
-                >
-                  <h4 className="mb-1.5 text-xs font-black tracking-wide text-slate-800 sm:text-sm">
-                    {isZh ? field.zh : field.en}
-                  </h4>
-                  <p className="whitespace-pre-line text-sm leading-relaxed text-slate-600">
-                    {value}
-                  </p>
-                </article>
-              );
-            })}
+            {morphologyItems.map((field) => (
+              <article
+                key={field.id}
+                className={`rounded-2xl border border-slate-100 bg-slate-50 p-4 sm:p-5 ${
+                  field.fullWidth ? 'sm:col-span-2' : ''
+                }`}
+              >
+                <h4 className="mb-1.5 text-xs font-black tracking-wide text-slate-800 sm:text-sm">
+                  {isZh ? field.zh : field.en}
+                </h4>
+                <p className="whitespace-pre-line text-sm leading-relaxed text-slate-600">
+                  {field.value}
+                </p>
+              </article>
+            ))}
           </div>
         </div>
       )}
@@ -268,24 +302,21 @@ export default function PlantStructuredDetails({
             </h3>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
-            {ecologyItems.map((field) => {
-              const value = (plant[field.key] as string).trim();
-              return (
-                <article
-                  key={field.key}
-                  className={`rounded-2xl border border-slate-100 bg-slate-50 p-4 sm:p-5 ${
-                    field.fullWidth ? 'sm:col-span-2' : ''
-                  }`}
-                >
-                  <h4 className="mb-1.5 text-xs font-black tracking-wide text-slate-800 sm:text-sm">
-                    {isZh ? field.zh : field.en}
-                  </h4>
-                  <p className="whitespace-pre-line text-sm leading-relaxed text-slate-600">
-                    {value}
-                  </p>
-                </article>
-              );
-            })}
+            {ecologyItems.map((field) => (
+              <article
+                key={field.id}
+                className={`rounded-2xl border border-slate-100 bg-slate-50 p-4 sm:p-5 ${
+                  field.fullWidth ? 'sm:col-span-2' : ''
+                }`}
+              >
+                <h4 className="mb-1.5 text-xs font-black tracking-wide text-slate-800 sm:text-sm">
+                  {isZh ? field.zh : field.en}
+                </h4>
+                <p className="whitespace-pre-line text-sm leading-relaxed text-slate-600">
+                  {field.value}
+                </p>
+              </article>
+            ))}
           </div>
         </div>
       )}

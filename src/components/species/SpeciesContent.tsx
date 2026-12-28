@@ -395,7 +395,7 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
     }
   ].filter(section => Boolean(section.content?.trim()));
   const detailContentKey = `${species.id ?? species.taxa_id ?? species.scientific_name}`;
-  const hasPlantStructured = isPlant && hasPlantStructuredDetails(plant);
+  const hasPlantStructured = isPlant && hasPlantStructuredDetails(plant, language);
   const hasSupabaseDetails = detailSections.length > 0 || hasPlantStructured;
   const hasHerbariumRecord = isPlant && Number.isInteger(plant.oid) && Number(plant.oid) > 0;
   const hasDetailSourceTabs = isFauna || hasHerbariumRecord;
