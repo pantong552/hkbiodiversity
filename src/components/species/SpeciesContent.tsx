@@ -323,12 +323,12 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
   }, [photos, hkbihHeroPhoto, species.taxa_id, species.scientific_name]);
 
   const commonName = language === 'zh' ? species.common_name_chi : species.common_name_eng;
-  const description = language === 'zh' ? species.description_chi : species.description_eng;
-  const habitat = language === 'zh' ? species.habitat_chi : species.habitat_eng;
+  const description = isPlant ? '' : (language === 'zh' ? species.description_chi : species.description_eng);
+  const habitat = isPlant ? '' : (language === 'zh' ? species.habitat_chi : species.habitat_eng);
   const hostPlants = language === 'zh' ? species.host_plants_chi : species.host_plants_eng;
   const remarks = language === 'zh' ? species.remarks_chi : species.remarks_eng;
-  const hkDist = language === 'zh' ? species.hk_distribution_chi : species.hk_distribution_eng;
-  const globalDist = language === 'zh' ? species.global_distribution_chi : species.global_distribution_eng;
+  const hkDist = isPlant ? '' : (language === 'zh' ? species.hk_distribution_chi : species.hk_distribution_eng);
+  const globalDist = isPlant ? '' : (language === 'zh' ? species.global_distribution_chi : species.global_distribution_eng);
   const introduction = language === 'zh' ? species.introduction_chi : species.introduction_eng;
   const microhabitat = language === 'zh' ? species.microhabitat_chi : species.microhabitat_eng;
   const diet = language === 'zh' ? species.diet_chi : species.diet_eng;
@@ -637,8 +637,8 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
                           {detailSections.length > 0 && (
                             <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
                               {detailSections.map(section => (
-                                <article key={section.title} className="rounded-2xl border border-slate-100 bg-slate-50 p-4 sm:p-5">
-                                  <h3 className="mb-2 text-sm font-black text-slate-800">
+                                <article key={section.title} className="rounded-2xl border border-slate-100 bg-slate-50 px-3.5 py-3 sm:px-4 sm:py-3.5">
+                                  <h3 className="mb-1.5 text-sm font-black text-slate-800">
                                     {section.title}
                                   </h3>
                                   <p className="whitespace-pre-line text-sm leading-relaxed text-slate-600">

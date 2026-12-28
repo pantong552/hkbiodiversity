@@ -515,8 +515,6 @@ export default function SpeciesFloatingPanel() {
                     phylum_eng: 'Tracheophyta',
                     class_eng: plantData.category_eng,
                     order_eng: plantData.family_eng,
-                    description_chi: plantData.description_chi,
-                    description_eng: plantData.description_eng,
                     remarks_chi: plantData.remark_chi,
                     remarks_eng: plantData.remark_eng,
                     hk_distribution_chi: plantData.local_distribution_chi,

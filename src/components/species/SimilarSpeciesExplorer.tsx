@@ -282,8 +282,6 @@ function mapPlantToSpecies(plantData: PlantSpecies): Species {
     order_eng: plantData.family_eng,
     habitat_chi: plantData.habitat_chi,
     habitat_eng: plantData.habitat_eng,
-    description_chi: plantData.description_chi,
-    description_eng: plantData.description_eng,
     remarks_chi: plantData.remark_chi,
     remarks_eng: plantData.remark_eng,
   } as unknown as Species;

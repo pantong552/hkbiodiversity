@@ -59,7 +59,6 @@
 
 | 欄位名稱 | 型別 | 對應語言／用途 |
 | :--- | :--- | :--- |
-| `description_chi` / `description_eng` | `text` | 形態特徵描述（中／英，純文字支援 `\n` 換行） |
 | `habitat_chi` / `habitat_eng` | `text` | 棲息地描述（中／英） |
 | `local_distribution_chi` / `local_distribution_eng` | `text` | 香港本地分布（中／英；前端映射為 `hk_distribution_*`） |
 | `global_distribution_chi` / `global_distribution_eng` | `text` | 全球分布（中／英） |
@@ -76,7 +75,6 @@
 | :--- | :--- | :--- | :--- |
 | `life_form_chi` / `life_form_eng` | `text` | 形態特徵\_生活型 | 喬木、灌木、藤本、草本等。 |
 | `diagnostic_features_chi` / `diagnostic_features_eng` | `text` | 形態特徵\_識別要點 | 關鍵辨識特徵（前端跨兩欄寬版顯示）。 |
-| `morphology_chi` / `morphology_eng` | `text` | 形態特徵\_形態特徵 | 綜合形態描述（前端跨兩欄寬版顯示）。 |
 | `habit_chi` / `habit_eng` | `text` | 形態特徵\_株 | 植株整體高度、樹形等特徵。 |
 | `root_chi` / `root_eng` | `text` | 形態特徵\_根 | 根部特徵。 |
 | `stem_chi` / `stem_eng` | `text` | 形態特徵\_莖 | 莖部特徵。 |
@@ -191,3 +189,4 @@ FROM public.plant_species;
   - `supabase/migrations/202612270001_add_morphology_ecology_flora_columns_to_plant_species.sql`
   - `supabase/migrations/202612270002_add_flora_hk_to_plant_species.sql`
   - `supabase/migrations/202612280001_bilingual_plant_morphology_and_ecology_columns.sql`
+  - `supabase/migrations/202612280003_drop_description_and_morphology_from_plant_species.sql`

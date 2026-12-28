@@ -2039,8 +2039,6 @@ const floraFieldGroups = (): FieldGroup[] => [
     nameEng: 'Descriptions',
     icon: <MapPin className="w-4 h-4" />,
     fields: [
-      { key: 'description_chi', labelChi: '記述 (中)', labelEng: 'Description (Chi)', type: 'textarea' },
-      { key: 'description_eng', labelChi: '記述 (英)', labelEng: 'Description (Eng)', type: 'textarea' },
       { key: 'local_distribution_chi', labelChi: '本地分布 (中)', labelEng: 'Local Distribution (Chi)', type: 'textarea' },
       { key: 'local_distribution_eng', labelChi: '本地分布 (英)', labelEng: 'Local Distribution (Eng)', type: 'textarea' },
       { key: 'global_distribution_chi', labelChi: '全球分布 (中)', labelEng: 'Global Distribution (Chi)', type: 'textarea' },

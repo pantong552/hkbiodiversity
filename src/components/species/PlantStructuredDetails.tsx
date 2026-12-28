@@ -27,8 +27,6 @@ export type PlantStructuredFields = Partial<
     | 'stem_eng'
     | 'sporangium_chi'
     | 'sporangium_eng'
-    | 'morphology_chi'
-    | 'morphology_eng'
     | 'diagnostic_features_chi'
     | 'diagnostic_features_eng'
     | 'microspore_chi'
@@ -49,6 +47,12 @@ export type PlantStructuredFields = Partial<
     | 'endemic_eng'
     | 'cultivation_chi'
     | 'cultivation_eng'
+    | 'habitat_chi'
+    | 'habitat_eng'
+    | 'local_distribution_chi'
+    | 'local_distribution_eng'
+    | 'global_distribution_chi'
+    | 'global_distribution_eng'
     | 'flora_hk'
     | 'flora_frps'
     | 'flora_foc_en'
@@ -56,21 +60,24 @@ export type PlantStructuredFields = Partial<
     | 'flora_hpc'
     | 'flora_isc'
   >
->;
+> & {
+  hk_distribution_chi?: string | null;
+  hk_distribution_eng?: string | null;
+};
 
 interface BilingualFieldConfig {
   id: string;
   chiKey: keyof PlantStructuredFields;
   engKey: keyof PlantStructuredFields;
+  fallbackChiKey?: keyof PlantStructuredFields;
+  fallbackEngKey?: keyof PlantStructuredFields;
   zh: string;
   en: string;
-  fullWidth?: boolean;
 }
 
 const MORPHOLOGY_FIELDS: BilingualFieldConfig[] = [
   { id: 'life_form', chiKey: 'life_form_chi', engKey: 'life_form_eng', zh: '生活型', en: 'Life Form' },
-  { id: 'diagnostic_features', chiKey: 'diagnostic_features_chi', engKey: 'diagnostic_features_eng', zh: '識別要點', en: 'Diagnostic Features', fullWidth: true },
-  { id: 'morphology', chiKey: 'morphology_chi', engKey: 'morphology_eng', zh: '綜合形態特徵', en: 'Morphology', fullWidth: true },
+  { id: 'diagnostic_features', chiKey: 'diagnostic_features_chi', engKey: 'diagnostic_features_eng', zh: '識別要點', en: 'Diagnostic Features' },
   { id: 'habit', chiKey: 'habit_chi', engKey: 'habit_eng', zh: '株', en: 'Habit' },
   { id: 'root', chiKey: 'root_chi', engKey: 'root_eng', zh: '根', en: 'Root' },
   { id: 'stem', chiKey: 'stem_chi', engKey: 'stem_eng', zh: '莖', en: 'Stem' },
@@ -87,7 +94,18 @@ const MORPHOLOGY_FIELDS: BilingualFieldConfig[] = [
 ];
 
 const ECOLOGY_FIELDS: BilingualFieldConfig[] = [
-  { id: 'origin_area', chiKey: 'origin_area_chi', engKey: 'origin_area_eng', zh: '產地', en: 'Origin & Distribution Area', fullWidth: true },
+  { id: 'habitat', chiKey: 'habitat_chi', engKey: 'habitat_eng', zh: '棲息地', en: 'Habitat' },
+  {
+    id: 'hk_distribution',
+    chiKey: 'local_distribution_chi',
+    engKey: 'local_distribution_eng',
+    fallbackChiKey: 'hk_distribution_chi',
+    fallbackEngKey: 'hk_distribution_eng',
+    zh: '香港分布',
+    en: 'HK Distribution',
+  },
+  { id: 'global_distribution', chiKey: 'global_distribution_chi', engKey: 'global_distribution_eng', zh: '全球分布', en: 'Global Distribution' },
+  { id: 'origin_area', chiKey: 'origin_area_chi', engKey: 'origin_area_eng', zh: '產地', en: 'Origin & Distribution Area' },
   { id: 'altitude', chiKey: 'altitude_chi', engKey: 'altitude_eng', zh: '海拔', en: 'Altitude' },
   { id: 'phenology', chiKey: 'phenology_chi', engKey: 'phenology_eng', zh: '物候', en: 'Phenology' },
   { id: 'endemic', chiKey: 'endemic_chi', engKey: 'endemic_eng', zh: '特有', en: 'Endemic' },
@@ -108,8 +126,18 @@ function getLocalizedFieldValue(
   field: BilingualFieldConfig,
   isZh: boolean
 ): string {
-  const raw = isZh ? plant[field.chiKey] : plant[field.engKey];
-  return typeof raw === 'string' ? raw.trim() : '';
+  const primary = isZh ? plant[field.chiKey] : plant[field.engKey];
+  if (typeof primary === 'string' && primary.trim().length > 0) {
+    return primary.trim();
+  }
+  const fallbackKey = isZh ? field.fallbackChiKey : field.fallbackEngKey;
+  if (fallbackKey) {
+    const fallback = plant[fallbackKey];
+    if (typeof fallback === 'string' && fallback.trim().length > 0) {
+      return fallback.trim();
+    }
+  }
+  return '';
 }
 
 /** 判斷植物資料在目前語系下是否包含形態特徵、生態習性或植物志欄位內容 */
@@ -276,9 +304,7 @@ export default function PlantStructuredDetails({
             {morphologyItems.map((field) => (
               <article
                 key={field.id}
-                className={`rounded-2xl border border-slate-100 bg-slate-50 p-4 sm:p-5 ${
-                  field.fullWidth ? 'sm:col-span-2' : ''
-                }`}
+                className="rounded-2xl border border-slate-100 bg-slate-50 px-3.5 py-3 sm:px-4 sm:py-3.5"
               >
                 <h4 className="mb-1.5 text-xs font-black tracking-wide text-slate-800 sm:text-sm">
                   {isZh ? field.zh : field.en}
@@ -305,9 +331,7 @@ export default function PlantStructuredDetails({
             {ecologyItems.map((field) => (
               <article
                 key={field.id}
-                className={`rounded-2xl border border-slate-100 bg-slate-50 p-4 sm:p-5 ${
-                  field.fullWidth ? 'sm:col-span-2' : ''
-                }`}
+                className="rounded-2xl border border-slate-100 bg-slate-50 px-3.5 py-3 sm:px-4 sm:py-3.5"
               >
                 <h4 className="mb-1.5 text-xs font-black tracking-wide text-slate-800 sm:text-sm">
                   {isZh ? field.zh : field.en}
@@ -360,7 +384,7 @@ export default function PlantStructuredDetails({
             )}
           </div>
 
-          <article className="rounded-2xl border border-slate-100 bg-slate-50 p-4 sm:p-6">
+          <article className="rounded-2xl border border-slate-100 bg-slate-50 px-4 py-3.5 sm:px-5 sm:py-4">
             <h4 className="mb-3 text-sm font-black text-slate-800">
               {isZh ? activeFloraItem.zh : activeFloraItem.en}
             </h4>

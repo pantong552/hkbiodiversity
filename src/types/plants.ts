@@ -20,13 +20,11 @@ export interface PlantSpecies {
   fruiting_period: string;
   flowering_months: number[];
   fruiting_months: number[];
-  description_eng: string;
   local_distribution_eng: string;
   global_distribution_eng: string;
   habitat_eng: string;
   usage_eng: string;
   remark_eng: string;
-  description_chi: string;
   local_distribution_chi: string;
   global_distribution_chi: string;
   habitat_chi: string;
@@ -54,8 +52,6 @@ export interface PlantSpecies {
   stem_eng?: string | null;
   sporangium_chi?: string | null;
   sporangium_eng?: string | null;
-  morphology_chi?: string | null;
-  morphology_eng?: string | null;
   diagnostic_features_chi?: string | null;
   diagnostic_features_eng?: string | null;
   microspore_chi?: string | null;
