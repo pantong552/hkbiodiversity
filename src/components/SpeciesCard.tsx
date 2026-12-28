@@ -425,14 +425,13 @@ export default function SpeciesCard({
               {iucnConfig.label.en}
             </span>
           )}
-          {isPlant && normalized.origin && (
+          {!isPhoto && isPlant && normalized.origin && (
             <span className={`
-              px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest shadow-lg flex items-center gap-1.5 pointer-events-auto w-max
+              px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest shadow-lg pointer-events-auto w-max
               ${(normalized.origin.toLowerCase() === 'native' || normalized.origin === '原生')
                 ? 'bg-emerald-500 text-white' 
                 : 'bg-indigo-500 text-white'}
             `}>
-              <Leaf className="w-3 h-3" /> 
               {formatNativeStatus(normalized.origin, language)}
             </span>
           )}

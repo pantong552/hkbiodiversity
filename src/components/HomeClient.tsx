@@ -129,13 +129,20 @@ export default function HomeClient() {
     setCurrentPage(1);
   };
 
+  const handlePlantFiltersChange: React.Dispatch<React.SetStateAction<PlantFilterState>> = useCallback((updater) => {
+    setPlantFilters(updater);
+    setCurrentPage(1);
+  }, []);
+
   const resetPlantFilters = useCallback(() => {
     setPlantFilters(INITIAL_PLANT_FILTERS);
     setSearchQuery('');
+    setCurrentPage(1);
   }, []);
 
   const handleSidebarSearchSubmit = useCallback((value: string) => {
     setSearchQuery(value);
+    setCurrentPage(1);
     if (taxaType === 'flora') {
       setPlantFilters(prev => ({ ...prev, searchQuery: value }));
     }
@@ -408,7 +415,16 @@ export default function HomeClient() {
         query = query.range((currentPage - 1) * safeItemsPerPage, currentPage * safeItemsPerPage - 1);
 
         const { data, error: fetchError, count } = await query;
-        if (fetchError) throw fetchError;
+        if (fetchError) {
+          // 若目前頁碼超出篩選後的總頁數 (PostgREST 416 PGRST103)，自動退回第 1 頁重新查詢
+          if (fetchError.code === 'PGRST103' && currentPage > 1) {
+            if (currentFetchId === fetchIdRef.current) {
+              setCurrentPage(1);
+            }
+            return;
+          }
+          throw fetchError;
+        }
 
         // 檢查此請求是否過時 (這就是解決載入兩次的關鍵)
         if (currentFetchId !== fetchIdRef.current) return;
@@ -818,7 +834,7 @@ export default function HomeClient() {
                 onTaxaChange={handleTaxaChange}
                 plantFilters={taxaType === 'flora' ? {
                   filters: plantFilters,
-                  setFilters: setPlantFilters,
+                  setFilters: handlePlantFiltersChange,
                   availableCategories: availablePlantMeta.categories,
                   availableFamilies: availablePlantMeta.families,
                   availableGenuses: availablePlantMeta.genuses,
