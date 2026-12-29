@@ -47,7 +47,7 @@ interface RequestedTaxaItem {
   group: string;
 }
 
-const SPECIES_POOL_TTL_MS = 60 * 60 * 1000; // 資料庫物種池快取 1 小時
+const SPECIES_POOL_TTL_MS = 5 * 60 * 1000; // 資料庫物種池快取 5 分鐘
 const HK_PLACE_ID = '7613';
 const CANDIDATES_PER_GROUP = 4; // 每個類群隨機抽 4 個候選物種，確保高命中率
 
@@ -125,16 +125,21 @@ function pickRandomItems<T>(items: T[], count: number): T[] {
 }
 
 /**
- * 從 Supabase 動態讀取某個 Taxa Group 具有 inat_id 的物種池（含快取）
+ * 從 Supabase 動態讀取某個 Taxa Group 具有 inat_id 的物種池（含快取；不快取空陣列，且支援繞過快取）
  */
-async function getSpeciesPool(item: RequestedTaxaItem): Promise<DbSpeciesCandidate[]> {
+async function getSpeciesPool(
+  item: RequestedTaxaItem,
+  bypassCache = false
+): Promise<DbSpeciesCandidate[]> {
   const cached = speciesPoolCache.get(item.key);
-  if (cached && cached.expiresAt > Date.now()) {
+  if (!bypassCache && cached && cached.expiresAt > Date.now() && cached.candidates.length > 0) {
     return cached.candidates;
   }
 
-  const existing = inFlightDbQueries.get(item.key);
-  if (existing) return existing;
+  if (!bypassCache) {
+    const existing = inFlightDbQueries.get(item.key);
+    if (existing) return existing;
+  }
 
   const queryPromise = (async (): Promise<DbSpeciesCandidate[]> => {
     try {
@@ -168,21 +173,30 @@ async function getSpeciesPool(item: RequestedTaxaItem): Promise<DbSpeciesCandida
         (r) => typeof r.inat_id === 'number' && Number.isFinite(r.inat_id) && r.inat_id > 0
       );
 
-      speciesPoolCache.set(item.key, {
-        candidates: validRows,
-        expiresAt: Date.now() + SPECIES_POOL_TTL_MS,
-      });
+      // 僅在查到有效候選物種時寫入快取，避免空結果被鎖定快取
+      if (validRows.length > 0) {
+        speciesPoolCache.set(item.key, {
+          candidates: validRows,
+          expiresAt: Date.now() + SPECIES_POOL_TTL_MS,
+        });
+      } else {
+        speciesPoolCache.delete(item.key);
+      }
 
       return validRows;
     } catch (error) {
       console.warn(`[taxa-thumbnails] DB query failed for ${item.key}:`, error);
       return cached?.candidates || [];
     } finally {
-      inFlightDbQueries.delete(item.key);
+      if (!bypassCache) {
+        inFlightDbQueries.delete(item.key);
+      }
     }
   })();
 
-  inFlightDbQueries.set(item.key, queryPromise);
+  if (!bypassCache) {
+    inFlightDbQueries.set(item.key, queryPromise);
+  }
   return queryPromise;
 }
 
@@ -313,6 +327,7 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const itemsParam = searchParams.get('items');
   const excludeParam = searchParams.get('exclude');
+  const bypassCache = searchParams.get('refresh') === '1' || searchParams.get('refresh') === 'true';
 
   if (!itemsParam) {
     return NextResponse.json({ thumbnails: {} }, { headers: { 'Cache-Control': 'no-store' } });
@@ -342,11 +357,11 @@ export async function GET(request: NextRequest) {
       .filter((id) => Number.isFinite(id) && id > 0)
   );
 
-  // 1. 並行取得每個類群的資料庫物種池（有快取）
+  // 1. 並行取得每個類群的資料庫物種池（有快取；refresh=1 時繞過快取直接重查）
   const pools = await Promise.all(
     requestedItems.map(async (item) => ({
       item,
-      pool: await getSpeciesPool(item),
+      pool: await getSpeciesPool(item, bypassCache),
     }))
   );
 

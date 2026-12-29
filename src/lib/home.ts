@@ -225,7 +225,7 @@ async function fetchLatestNews() {
 }
 
 // 匯出附帶 Next.js unstable_cache 快取的對外函數，減少對資料庫的頻繁請求
-export const getHomeStats = unstable_cache(fetchHomeStats, ['home-stats'], { revalidate: 600 });
+export const getHomeStats = unstable_cache(fetchHomeStats, ['home-stats'], { revalidate: 60 });
 export const getLeaderboard = unstable_cache(fetchLeaderboard, ['home-leaderboard'], { revalidate: 600 });
 export const getLatestComments = unstable_cache(fetchLatestComments, ['home-latest-comments'], { revalidate: 60 });
 export const getLatestSpecies = unstable_cache(fetchLatestSpecies, ['home-latest-species'], { revalidate: 300 });

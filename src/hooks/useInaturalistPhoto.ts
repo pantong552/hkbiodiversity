@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { fetchHkbihPrimaryPhoto } from '@/utils/bgis';
 
-const PHOTO_CACHE_KEY = 'inat_photo_cache_v2';
+const PHOTO_CACHE_KEY = 'inat_photo_cache_v3';
 interface InatApiPhoto {
   id: string | number;
   url: string;
@@ -15,6 +15,7 @@ interface InatApiPhoto {
   attribution_name?: string | null;
 }
 interface InatTaxonResult {
+  id?: number | string;
   default_photo?: InatApiPhoto;
   taxon_photos?: { photo: InatApiPhoto }[];
   photos?: InatApiPhoto[];
@@ -22,7 +23,99 @@ interface InatTaxonResult {
 interface InatApiResponse {
   results?: InatTaxonResult[];
 }
-const pendingRequests = new Map<string, Promise<InatApiResponse>>();
+
+// --- Micro-batching Loader for /v1/taxa/{ids} (每次最多合併 30 個 ID，100 張卡僅需 4 次請求) ---
+const BATCH_MAX_IDS = 30;
+const BATCH_WINDOW_MS = 50;
+const TAXON_MEMORY_CACHE_MAX = 1000;
+
+interface BatchWaiter {
+  resolve: (taxon: InatTaxonResult | undefined) => void;
+  reject: (error: unknown) => void;
+}
+
+const batchWaiters = new Map<string, BatchWaiter[]>();
+const inFlightTaxonPromises = new Map<string, Promise<InatTaxonResult | undefined>>();
+// 跨尺寸共用的 taxon 記憶體快取（例如卡片 medium 與 Tab 預覽 square 共用同一份 API 回應）
+const taxonMemoryCache = new Map<string, InatTaxonResult | undefined>();
+let batchFlushTimer: ReturnType<typeof setTimeout> | null = null;
+
+function setTaxonMemoryCache(id: string, taxon: InatTaxonResult | undefined) {
+  if (taxonMemoryCache.size >= TAXON_MEMORY_CACHE_MAX) {
+    const oldestKey = taxonMemoryCache.keys().next().value;
+    if (oldestKey !== undefined) taxonMemoryCache.delete(oldestKey);
+  }
+  taxonMemoryCache.set(id, taxon);
+}
+
+function flushTaxonBatch() {
+  if (batchFlushTimer) {
+    clearTimeout(batchFlushTimer);
+    batchFlushTimer = null;
+  }
+
+  const allIds = Array.from(batchWaiters.keys());
+  if (allIds.length === 0) return;
+
+  // 取出目前佇列中的所有 waiters
+  const snapshot = new Map<string, BatchWaiter[]>();
+  for (const id of allIds) {
+    snapshot.set(id, batchWaiters.get(id) || []);
+    batchWaiters.delete(id);
+  }
+
+  // 每批最多 30 個 ID 送出單一請求
+  for (let i = 0; i < allIds.length; i += BATCH_MAX_IDS) {
+    const chunk = allIds.slice(i, i + BATCH_MAX_IDS);
+    const url = `https://api.inaturalist.org/v1/taxa/${chunk.join(',')}`;
+
+    fetchWithRetry(url)
+      .then((data) => {
+        const resultMap = new Map<string, InatTaxonResult>();
+        for (const taxon of data.results || []) {
+          if (taxon?.id !== undefined && taxon?.id !== null) {
+            resultMap.set(String(taxon.id), taxon);
+          }
+        }
+        for (const id of chunk) {
+          const matched = resultMap.get(id);
+          setTaxonMemoryCache(id, matched);
+          snapshot.get(id)?.forEach((w) => w.resolve(matched));
+          inFlightTaxonPromises.delete(id);
+        }
+      })
+      .catch((error) => {
+        for (const id of chunk) {
+          snapshot.get(id)?.forEach((w) => w.reject(error));
+          inFlightTaxonPromises.delete(id);
+        }
+      });
+  }
+}
+
+function fetchTaxonBatched(tId: string): Promise<InatTaxonResult | undefined> {
+  if (taxonMemoryCache.has(tId)) {
+    return Promise.resolve(taxonMemoryCache.get(tId));
+  }
+
+  const existing = inFlightTaxonPromises.get(tId);
+  if (existing) return existing;
+
+  const promise = new Promise<InatTaxonResult | undefined>((resolve, reject) => {
+    const waiters = batchWaiters.get(tId) || [];
+    waiters.push({ resolve, reject });
+    batchWaiters.set(tId, waiters);
+
+    if (batchWaiters.size >= BATCH_MAX_IDS) {
+      flushTaxonBatch();
+    } else if (!batchFlushTimer) {
+      batchFlushTimer = setTimeout(flushTaxonBatch, BATCH_WINDOW_MS);
+    }
+  });
+
+  inFlightTaxonPromises.set(tId, promise);
+  return promise;
+}
 
 // --- Concurrency Control Queue ---
 const MAX_CONCURRENT = 3; 
@@ -40,7 +133,7 @@ async function enqueueRequest() {
 }
 
 function releaseRequest() {
-  currentActive--;
+  currentActive = Math.max(0, currentActive - 1);
   const next = queue.shift();
   if (next) {
     currentActive++;
@@ -110,13 +203,20 @@ const getRewriteUrl = (url: string, size: 'square' | 'small' | 'medium' | 'large
 async function fetchWithRetry(url: string, retries = 3, delay = 1000): Promise<InatApiResponse> {
   // Wait for our turn in the queue
   await enqueueRequest();
-  
+  let released = false;
+  const releaseOnce = () => {
+    if (!released) {
+      released = true;
+      releaseRequest();
+    }
+  };
+
   try {
     const response = await fetch(url);
     if (!response.ok) {
       if (response.status === 429 && retries > 0) {
         // Rate limited - release early, wait, then will re-enqueue in next retry
-        releaseRequest();
+        releaseOnce();
         await new Promise(resolve => setTimeout(resolve, delay * 2));
         return fetchWithRetry(url, retries - 1, delay * 2);
       }
@@ -126,14 +226,14 @@ async function fetchWithRetry(url: string, retries = 3, delay = 1000): Promise<I
     return data;
   } catch (error) {
     if (retries > 0) {
-      releaseRequest();
+      releaseOnce();
       await new Promise(resolve => setTimeout(resolve, delay));
       return fetchWithRetry(url, retries - 1, delay * 1.5);
     }
     throw error;
   } finally {
-    // Release the spot in the queue
-    releaseRequest();
+    // Release the spot in the queue (guarded against double-release)
+    releaseOnce();
   }
 }
 
@@ -200,24 +300,13 @@ export function useInaturalistPhoto(
       setIsLoading(true);
       try {
         let finalData: InatPhoto | null = null;
+        let inatRequestFailed = false;
 
         if (taxonId) {
           try {
-            let requestPromise = pendingRequests.get(tId);
-            
-            if (!requestPromise) {
-              requestPromise = fetchWithRetry(`https://api.inaturalist.org/v1/taxa/${tId}`);
-              pendingRequests.set(tId, requestPromise);
-              
-              requestPromise.finally(() => {
-                pendingRequests.delete(tId);
-              });
-            }
-
-            const data = await requestPromise;
+            const result = await fetchTaxonBatched(tId);
             if (!isMounted) return;
 
-            const result = data.results?.[0];
             if (result) {
               const allTaxonPhotos = [
                 result.default_photo,
@@ -294,7 +383,8 @@ export function useInaturalistPhoto(
               }
             }
           } catch (error) {
-            console.error(`Failed to fetch iNaturalist photo for taxon ${tId}:`, error);
+            inatRequestFailed = true;
+            console.warn(`Failed to fetch iNaturalist photo for taxon ${tId}:`, error);
           }
         }
 
@@ -305,7 +395,8 @@ export function useInaturalistPhoto(
 
         if (isMounted) {
           setPhotoData(finalData);
-          if (finalData) {
+          // 僅在 iNaturalist 請求正常完成時寫入快取，避免暫時性 429／逾時把 HKBIH fallback 鎖死在 sessionStorage
+          if (finalData && !inatRequestFailed) {
             try {
               sessionStorage.setItem(cacheKey, JSON.stringify(finalData));
             } catch {

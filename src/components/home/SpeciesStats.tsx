@@ -96,7 +96,7 @@ function TaxaCircleCard({
           onClick={() => setIsFilterOpen(false)}
           className="block relative w-full h-full rounded-full overflow-hidden bg-emerald-50/50 shadow-[0_10px_28px_-8px_rgba(62,129,87,0.18)] group-hover:shadow-[0_16px_34px_-8px_rgba(62,129,87,0.3)] ring-[3px] ring-emerald-50/90 group-hover:ring-emerald-200/90 ring-offset-[3px] ring-offset-white transition-all duration-500 ease-out group-hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-4"
         >
-          {/* 隨機 iNaturalist 生態相片 */}
+          {/* 隨機 iNaturalist 生態相片（API 於首頁開啟即預抓，圖片本身採 lazy load） */}
           {hasValidPhoto && photo && (
             <Image
               key={photo.url}
@@ -104,6 +104,8 @@ function TaxaCircleCard({
               alt={primaryLabel}
               fill
               unoptimized
+              loading="lazy"
+              decoding="async"
               sizes="(max-width: 640px) 104px, (max-width: 1024px) 120px, 136px"
               onLoad={() => setLoadedUrl(photo.url)}
               onError={() => setFailedUrl(photo.url)}
@@ -332,6 +334,7 @@ export default function SpeciesStats({ stats }: SpeciesStatsProps) {
       try {
         const params = new URLSearchParams({ items: itemsQuery });
         if (excludeCurrent) {
+          params.set('refresh', '1');
           const currentIds = Object.values(thumbnailsRef.current)
             .map((p) => p?.photoId)
             .filter((id): id is number => Boolean(id));
@@ -378,12 +381,12 @@ export default function SpeciesStats({ stats }: SpeciesStatsProps) {
             <div className="w-1.5 h-8 rounded-full bg-gradient-to-b from-emerald-400 to-emerald-600 shrink-0" />
             <div>
               <h2 className="text-lg sm:text-xl md:text-2xl font-black text-slate-800 tracking-tight leading-tight">
-                {language === 'zh' ? '探索物種分類群' : 'Explore by Taxa Group'}
+                {language === 'zh' ? '探索已收錄物種' : 'Explore Catalogued Species'}
               </h2>
               <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-[0.18em] mt-0.5">
                 {language === 'zh'
-                  ? '隨機呈現香港 iNaturalist 生態紀錄'
-                  : 'Featuring random Hong Kong iNaturalist photos'}
+                  ? '瀏覽香港各類群生物名錄與生態資料'
+                  : 'Browse recorded Hong Kong taxa and species profiles'}
               </p>
             </div>
           </div>

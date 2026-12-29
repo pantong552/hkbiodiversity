@@ -171,47 +171,87 @@ export default function BookmarksSection() {
           return;
       }
 
-      // 使用 taxa_id 全局獲取功能獲取物種細節
-      const fetchPromises = data.map(async (fav: { id: string; taxa_id: string; created_at: string }) => {
-          if (!fav.taxa_id) return null;
-          
-          const isFauna = fav.taxa_id.startsWith('fauna_');
-          const isFlora = fav.taxa_id.startsWith('flora_');
-          
-          let speciesInfo: BookmarkedSpecies | null = null;
-          if (isFauna) {
-              const { data: s } = await supabase.from('species').select('*').eq('taxa_id', fav.taxa_id).maybeSingle();
-              if (s) {
-                  speciesInfo = {
-                      ...s,
-                      favorite_id: fav.id,
-                      bookmarked_at: fav.created_at
-                  } as BookmarkedSpecies;
-              }
-          } else if (isFlora) {
-              const { data: p } = await supabase.from('plant_species').select('*').eq('taxa_id', fav.taxa_id).maybeSingle();
-              if (p) {
-                  speciesInfo = {
-                      id: p.id,
-                      taxa_id: p.taxa_id,
-                      inat_id: p.inat_id,
-                      common_name_chi: p.common_name_chi,
-                      common_name_eng: p.common_name_eng,
-                      scientific_name: p.scientific_name,
-                      iucn: '',
-                      informal_group_eng: p.category_eng,
-                      informal_group_chi: '',
-                      profile_picture: p.profile_picture,
-                      favorite_id: fav.id,
-                      bookmarked_at: fav.created_at,
-                  } as BookmarkedSpecies;
-              }
-          }
-          return speciesInfo;
+      // 依物種類群分組，以 .in() 批次查詢取代逐筆 N+1 查詢（最多僅需 3 次請求）
+      const typedFavs = data as { id: string; taxa_id: string | null; created_at: string }[];
+      const faunaIds = Array.from(new Set(typedFavs.map((f) => f.taxa_id).filter((id): id is string => Boolean(id && id.startsWith('fauna_')))));
+      const floraIds = Array.from(new Set(typedFavs.map((f) => f.taxa_id).filter((id): id is string => Boolean(id && id.startsWith('flora_')))));
+      const fungiIds = Array.from(new Set(typedFavs.map((f) => f.taxa_id).filter((id): id is string => Boolean(id && id.startsWith('fungi_')))));
+
+      const [faunaRes, floraRes, fungiRes] = await Promise.all([
+        faunaIds.length > 0
+          ? supabase.from('species').select('*').in('taxa_id', faunaIds)
+          : Promise.resolve({ data: [] as Record<string, unknown>[] }),
+        floraIds.length > 0
+          ? supabase.from('plant_species').select('*').in('taxa_id', floraIds)
+          : Promise.resolve({ data: [] as Record<string, unknown>[] }),
+        fungiIds.length > 0
+          ? supabase.from('fungi_species').select('*').in('taxa_id', fungiIds)
+          : Promise.resolve({ data: [] as Record<string, unknown>[] }),
+      ]);
+
+      const faunaMap = new Map<string, Record<string, unknown>>();
+      (faunaRes.data || []).forEach((row: Record<string, unknown>) => {
+        if (typeof row.taxa_id === 'string') faunaMap.set(row.taxa_id, row);
       });
 
-      const results = await Promise.all(fetchPromises);
-      const validResults = results.filter(r => r !== null && r.inat_id !== undefined) as BookmarkedSpecies[];
+      const floraMap = new Map<string, Record<string, unknown>>();
+      (floraRes.data || []).forEach((row: Record<string, unknown>) => {
+        if (typeof row.taxa_id === 'string') floraMap.set(row.taxa_id, row);
+      });
+
+      const fungiMap = new Map<string, Record<string, unknown>>();
+      (fungiRes.data || []).forEach((row: Record<string, unknown>) => {
+        if (typeof row.taxa_id === 'string') fungiMap.set(row.taxa_id, row);
+      });
+
+      const results = typedFavs.map((fav): BookmarkedSpecies | null => {
+        if (!fav.taxa_id) return null;
+
+        if (fav.taxa_id.startsWith('fauna_')) {
+          const s = faunaMap.get(fav.taxa_id);
+          if (!s) return null;
+          return {
+            ...s,
+            favorite_id: fav.id,
+            bookmarked_at: fav.created_at,
+          } as BookmarkedSpecies;
+        }
+
+        if (fav.taxa_id.startsWith('flora_')) {
+          const p = floraMap.get(fav.taxa_id);
+          if (!p) return null;
+          return {
+            id: p.id as number,
+            taxa_id: p.taxa_id as string,
+            inat_id: p.inat_id as number,
+            common_name_chi: (p.common_name_chi as string) || '',
+            common_name_eng: (p.common_name_eng as string) || '',
+            scientific_name: (p.scientific_name as string) || '',
+            iucn: '',
+            informal_group_eng: (p.category_eng as string) || '',
+            informal_group_chi: '',
+            profile_picture: p.profile_picture as string | undefined,
+            favorite_id: fav.id,
+            bookmarked_at: fav.created_at,
+          };
+        }
+
+        if (fav.taxa_id.startsWith('fungi_')) {
+          const f = fungiMap.get(fav.taxa_id);
+          if (!f) return null;
+          return {
+            ...f,
+            informal_group_eng: (f.informal_group_eng as string) || 'Macro-fungi',
+            informal_group_chi: (f.informal_group_chi as string) || '',
+            favorite_id: fav.id,
+            bookmarked_at: fav.created_at,
+          } as BookmarkedSpecies;
+        }
+
+        return null;
+      });
+
+      const validResults = results.filter((r): r is BookmarkedSpecies => r !== null && r.inat_id !== undefined);
       setBookmarks(validResults);
     } catch (err) {
       console.error('Error fetching bookmarks:', err);

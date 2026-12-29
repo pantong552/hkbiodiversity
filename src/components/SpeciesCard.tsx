@@ -637,7 +637,7 @@ export default function SpeciesCard({
           <div className="mb-0">
             <h3 className={`
               font-black tracking-tight leading-tight transition-colors duration-500 text-sm line-clamp-1
-              ${isPlaceholder ? 'text-slate-900' : 'text-white text-sm drop-shadow-md group-hover:text-emerald-400'}
+              ${isPlaceholder ? 'text-slate-900' : 'text-white text-sm drop-shadow-md'}
             `}>
               {language === 'zh' ? normalized.common_name_chi : normalized.common_name_eng}
             </h3>

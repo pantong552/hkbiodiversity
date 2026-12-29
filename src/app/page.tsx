@@ -10,7 +10,7 @@ import { getHomeStats, getLeaderboard, getLatestComments, getLatestSpecies, getL
 import Link from 'next/link';
 import { Mail, Shield, BookOpen, Users } from 'lucide-react';
 
-export const revalidate = 600; // 每 10 分鐘重新驗證快取一次 (ISR)
+export const revalidate = 60; // 每 60 秒重新驗證快取一次 (ISR)
 
 export const metadata: Metadata = {
   title: 'Hong Kong Biodiversity Collective | 香港自然生態匯誌',
