@@ -15,6 +15,7 @@ interface MobileToolbarProps {
   onDisplayModeChange: (val: 'detail' | 'photo' | 'table') => void;
   pageSizeOptions: number[];
   totalCount: number;
+  activeFilterCount?: number;
   onFilterOpen: () => void;
 }
 
@@ -28,6 +29,7 @@ export default function MobileToolbar({
   onDisplayModeChange,
   pageSizeOptions,
   totalCount,
+  activeFilterCount = 0,
   onFilterOpen
 }: MobileToolbarProps) {
   const { t } = useLanguage();
@@ -75,7 +77,7 @@ export default function MobileToolbar({
     <div className={`
       fixed left-1/2 -translate-x-1/2 z-50 transition-all duration-500 ease-in-out md:hidden
       w-[94%] max-w-[400px]
-      ${hasActiveTabs ? 'bottom-[92px]' : 'bottom-6'}
+      ${hasActiveTabs ? 'bottom-[72px]' : 'bottom-4'}
       ${isVisible && !shouldHideDueToPanel && !isUploadModalOpen && !isFilterOpen ? 'translate-y-0 opacity-100' : 'translate-y-32 opacity-0 pointer-events-none'}
     `}>
       <div className="bg-white/90 backdrop-blur-3xl border border-white/50 shadow-[0_20px_50px_rgba(0,0,0,0.2)] rounded-[1.75rem] p-3 flex flex-col gap-3">
@@ -87,6 +89,11 @@ export default function MobileToolbar({
         >
           <Layers className="w-4 h-4" />
           <span className="text-xs font-black uppercase tracking-[0.2em]">{t?.('filter.title') || 'Filter & Search'}</span>
+          {activeFilterCount > 0 && (
+            <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-white text-emerald-700 text-[11px] font-black leading-none shadow-sm">
+              {activeFilterCount}
+            </span>
+          )}
         </button>
 
         {/* Row 1: Sort (Left) & Mode (Right) */}

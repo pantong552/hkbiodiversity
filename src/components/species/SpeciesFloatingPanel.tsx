@@ -1,7 +1,7 @@
 'use client';
 
 import Image from 'next/image';
-import React, { useState, useEffect, useRef, useSyncExternalStore } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ChevronUp, Loader2, Share2, Check } from 'lucide-react';
 import { useSpeciesPanel } from '@/context/SpeciesPanelContext';
@@ -223,6 +223,9 @@ export default function SpeciesFloatingPanel() {
   const [tooltipX, setTooltipX] = useState<number>(0);
   const [showRightGradient, setShowRightGradient] = useState(false);
   const tabsRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const scrollPositionsRef = useRef<Record<string, number>>({});
+  const lastScrolledSpeciesIdRef = useRef<string | null>(null);
   const { share, isCopied } = useShare();
 
   const isCanEdit = profile?.role === 'admin' || profile?.role === 'curator';
@@ -579,8 +582,43 @@ export default function SpeciesFloatingPanel() {
     };
   }, [isExpanded, activeSpeciesId]);
 
-  // 3. (Removed Sync Header Space logic as it was causing layout thrashing and scroll flicker)
-  // Instead, we use a static spacer that naturally scrolls out of view.
+  // 3. 維護每個物種分頁獨立的捲動位置：已關閉的分頁清除紀錄，下次重開時從最頂顯示
+  useEffect(() => {
+    const openSet = new Set(openSpeciesIds);
+    for (const id of Object.keys(scrollPositionsRef.current)) {
+      if (!openSet.has(id)) {
+        delete scrollPositionsRef.current[id];
+      }
+    }
+  }, [openSpeciesIds]);
+
+  // 4. 切換物種或展開面板時恢復該物種的獨立捲動位置（新開的物種自動捲至最頂 0）
+  const hasActiveSpeciesData = Boolean(activeSpecies);
+  useLayoutEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container || !activeSpeciesId || !isExpanded) return;
+
+    const targetScrollTop = scrollPositionsRef.current[activeSpeciesId] ?? 0;
+    lastScrolledSpeciesIdRef.current = activeSpeciesId;
+
+    const applyScrollTop = () => {
+      if (scrollContainerRef.current && lastScrolledSpeciesIdRef.current === activeSpeciesId) {
+        scrollContainerRef.current.scrollTop = targetScrollTop;
+        // 派發 scroll 事件以同步 Header 顯示狀態（特別是新開分頁回到最頂時）
+        scrollContainerRef.current.dispatchEvent(new Event('scroll'));
+      }
+    };
+
+    applyScrollTop();
+    const rafId = requestAnimationFrame(applyScrollTop);
+    return () => cancelAnimationFrame(rafId);
+  }, [activeSpeciesId, isExpanded, hasActiveSpeciesData]);
+
+  const handlePanelScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    if (!activeSpeciesId || !isExpanded) return;
+    if (lastScrolledSpeciesIdRef.current !== activeSpeciesId) return;
+    scrollPositionsRef.current[activeSpeciesId] = e.currentTarget.scrollTop;
+  };
 
   if (openSpeciesIds.length === 0) return null;
 
@@ -615,7 +653,9 @@ export default function SpeciesFloatingPanel() {
 
       {/* Main Panel Content (Only visible when expanded) */}
       <motion.div 
+        ref={scrollContainerRef}
         id="species-panel-scroll-container" 
+        onScroll={handlePanelScroll}
         initial={false}
         animate={{ 
           opacity: isExpanded ? 1 : 0,

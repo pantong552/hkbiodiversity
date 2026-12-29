@@ -9,6 +9,7 @@ import SpeciesTable from '@/components/species/SpeciesTable';
 import SidebarFilter, { SelectedFilters } from '@/components/SidebarFilter';
 import { TaxaType } from '@/components/search/TaxaGroupSwitcher';
 import Header from '@/components/Header';
+import DatabaseEcoBackground from '@/components/DatabaseEcoBackground';
 import CustomDropdown from '@/components/ui/CustomDropdown';
 import { Species, TaxonomyLevel } from '@/types/species';
 import { PlantSpecies, PlantFilterState } from '@/types/plants';
@@ -123,6 +124,44 @@ export default function HomeClient() {
   const [currentPage, setCurrentPage] = useState(1);
 
   const totalPages = Math.ceil(totalResultCount / itemsPerPage);
+
+  // 計算目前啟用中的篩選條件總數（供 MobileToolbar 物種篩選按鈕顯示）
+  const activeFilterCount = useMemo(() => {
+    if (taxaType === 'flora') {
+      return (
+        ((searchQuery.trim() || plantFilters.searchQuery.trim()) ? 1 : 0) +
+        plantFilters.categories.length +
+        plantFilters.families.length +
+        plantFilters.genuses.length +
+        (plantFilters.scientificNames?.length || 0) +
+        (plantFilters.commonNamesChi?.length || 0) +
+        (plantFilters.commonNamesEng?.length || 0) +
+        plantFilters.origins.length +
+        plantFilters.floweringMonths.length +
+        plantFilters.fruitingMonths.length +
+        (plantFilters.isCap96 !== null ? 1 : 0) +
+        (plantFilters.isCap586 !== null ? 1 : 0) +
+        (plantFilters.isRare !== null ? 1 : 0) +
+        (plantFilters.isInChinaRedBook !== null ? 1 : 0)
+      );
+    }
+
+    const taxonomyCount = Object.values(selectedFilters.taxonomy).reduce(
+      (sum, arr) => sum + arr.length,
+      0
+    );
+    return (
+      (searchQuery.trim() ? 1 : 0) +
+      taxonomyCount +
+      selectedFilters.majorGroup.length +
+      (selectedFilters.scientificNames?.length || 0) +
+      (selectedFilters.commonNamesChi?.length || 0) +
+      (selectedFilters.commonNamesEng?.length || 0) +
+      selectedFilters.iucn.length +
+      (selectedFilters.isCap170 !== null && selectedFilters.isCap170 !== undefined ? 1 : 0) +
+      (selectedFilters.isCap586 !== null && selectedFilters.isCap586 !== undefined ? 1 : 0)
+    );
+  }, [taxaType, searchQuery, plantFilters, selectedFilters]);
 
   const handleSidebarFilterChange = (filters: SelectedFilters) => {
     setSelectedFilters(filters);
@@ -814,7 +853,8 @@ export default function HomeClient() {
   }
 
   return (
-    <div className="min-h-screen text-slate-900 font-sans selection:bg-emerald-100 selection:text-emerald-900">
+    <div className="relative min-h-screen text-slate-900 font-sans selection:bg-emerald-100 selection:text-emerald-900">
+      <DatabaseEcoBackground />
       <Header />
 
       <main className={`max-w-[1920px] mx-auto px-6 md:px-8 lg:px-10 xl:px-16 pt-28 md:pt-36 transition-all duration-500 ${openSpeciesIds.length > 0 ? 'pb-32' : 'pb-10'}`}>
@@ -976,6 +1016,7 @@ export default function HomeClient() {
               onDisplayModeChange={handleDisplayModeChange}
               pageSizeOptions={PAGE_SIZE_OPTIONS[displayMode]}
               totalCount={totalResultCount}
+              activeFilterCount={activeFilterCount}
               onFilterOpen={() => setIsFilterOpen(true)}
             />
 

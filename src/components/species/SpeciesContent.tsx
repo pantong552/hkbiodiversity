@@ -159,10 +159,10 @@ const SpeciesHeroBackground = ({ photos, defaultImage, isLoading }: { photos: In
           {/* Dynamic Photo Credit Layer (Inside AnimatePresence for individual photo fade) */}
           {hasPhotos && (
             <div 
-              className="absolute top-6 md:top-auto right-6 md:right-8 md:bottom-6 z-30 flex items-center gap-2 px-3 py-1.5 bg-black/40 backdrop-blur-md rounded-full border border-white/10 hover:bg-black/60 transition-colors group cursor-default pointer-events-auto"
+              className="absolute top-3 md:top-auto right-3 md:right-8 md:bottom-6 z-30 flex items-center gap-1.5 md:gap-2 max-w-[calc(100%-1.5rem)] md:max-w-none px-2.5 py-1 md:px-3 md:py-1.5 bg-black/40 backdrop-blur-md rounded-full border border-white/10 hover:bg-black/60 transition-colors group cursor-default pointer-events-auto"
               onClick={(e) => e.stopPropagation()}
             >
-              <span className="text-[10px] font-medium text-white/90 tracking-wide drop-shadow-sm select-none">
+              <span className="text-[10px] font-medium text-white/90 tracking-wide drop-shadow-sm select-none truncate">
                 {displayPhotos[index].attribution}
               </span>
               {displayPhotos[index].observationUrl && (
@@ -170,7 +170,7 @@ const SpeciesHeroBackground = ({ photos, defaultImage, isLoading }: { photos: In
                   href={displayPhotos[index].observationUrl} 
                   target="_blank" 
                   rel="noopener noreferrer"
-                  className="text-white/60 hover:text-emerald-400 p-0.5 rounded transition-colors"
+                  className="text-white/60 hover:text-emerald-400 p-0.5 rounded transition-colors shrink-0"
                   title="View on iNaturalist"
                 >
                   <ExternalLink className="w-3 h-3" />
@@ -471,27 +471,27 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
       )}
 
       {/* Hero Header */}
-      <div className="w-full h-[40vh] min-h-[400px] bg-slate-950 relative overflow-hidden">
+      <div className="w-full h-[30vh] min-h-[300px] md:h-[40vh] md:min-h-[400px] bg-slate-950 relative overflow-hidden">
         <SpeciesHeroBackground 
           photos={heroPhotos} 
           defaultImage={'/images/placeholder/no-species-image.svg'} 
           isLoading={isLoading || isHkbihHeroLoading}
         />
         
-        <div className={`absolute bottom-0 left-0 w-full p-8 md:p-12 z-20 pointer-events-none transition-opacity duration-300 ${isLightboxOpen ? 'opacity-0' : 'opacity-100'}`}>
+        <div className={`absolute bottom-0 left-0 w-full px-4 pb-4 pt-6 sm:px-6 sm:pb-6 md:p-12 z-20 pointer-events-none transition-opacity duration-300 ${isLightboxOpen ? 'opacity-0' : 'opacity-100'}`}>
           <div className="max-w-7xl mx-auto pointer-events-auto">
-            <div className="flex flex-col mb-2">
-              <h1 className="text-4xl md:text-5xl font-black text-white leading-tight">
+            <div className="flex flex-col gap-0.5 md:gap-0 mb-1 md:mb-2">
+              <h1 className="text-2xl sm:text-3xl md:text-5xl font-black text-white leading-snug md:leading-tight">
                 {commonName}
               </h1>
               {language === 'zh' && species.common_name_eng && (
-                <p className="text-xl text-emerald-200/60 font-medium tracking-wide">
+                <p className="text-sm sm:text-base md:text-xl text-emerald-200/60 font-medium tracking-wide">
                   {species.common_name_eng}
                 </p>
               )}
             </div>
-            <p className="text-lg md:text-xl text-emerald-50 font-serif tracking-wide">
-              {formatScientificName(species.scientific_name)} <span className="text-emerald-200/60 text-sm ml-2">{species.author}</span>
+            <p className="text-sm sm:text-base md:text-xl text-emerald-50 font-serif tracking-wide">
+              {formatScientificName(species.scientific_name)} <span className="text-emerald-200/60 text-xs md:text-sm ml-1.5 md:ml-2">{species.author}</span>
             </p>
           </div>
         </div>

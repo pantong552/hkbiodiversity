@@ -52,3 +52,6 @@ hkbws_species.csv
 # Skill
 .codex
 .cline
+
+# LiDAR build scratch
+/scratch/hk_lidar_build/

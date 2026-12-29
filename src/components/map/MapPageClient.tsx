@@ -923,8 +923,46 @@ const HILLSHADE_SOURCES = {
     maxzoom: 16,
     attribution: '<a href="https://www.esri.com/" target="_blank" rel="noopener">© Esri</a> | Sources: Esri, Vantor, Airbus DS, USGS, NGA, NASA, CGIAR, N Robinson, NCEAS, NLS, OS, NMA, Geodatastyrelsen, Rijkswaterstaat, GSA, Geoland, FEMA, Intermap, and the GIS user community',
   },
+  ceddLidar2020Test: {
+    name: { zh: 'CEDD LiDAR 2020 (大帽山測試)', en: 'CEDD LiDAR 2020 (Tai Mo Shan Test)' },
+    pmtilesPath: '/pmtiles/taimoshan_dem_terrarium.pmtiles?v=3',
+    maxzoom: 16,
+    tileSize: 512,
+    attribution: '© CEDD (HKSAR) 2020 LiDAR DTM',
+  },
 } as const;
 type HillshadeSourceId = keyof typeof HILLSHADE_SOURCES;
+const PMTILES_CONTOUR_SOURCES = {
+  ceddLidar2020Contour10m: {
+    name: { zh: 'CEDD LiDAR 2020 · 10m (大帽山測試)', en: 'CEDD LiDAR 2020 · 10m (Tai Mo Shan Test)' },
+    pmtilesPath: '/pmtiles/taimoshan_balanced_10m_z14.pmtiles?v=4',
+    maxzoom: 14,
+    attribution: '© CEDD (HKSAR) 2020 LiDAR DTM',
+  },
+  ceddLidar2020Contour5m: {
+    name: { zh: 'CEDD LiDAR 2020 · 5m (大帽山測試)', en: 'CEDD LiDAR 2020 · 5m (Tai Mo Shan Test)' },
+    pmtilesPath: '/pmtiles/taimoshan_detailed_5m_z15.pmtiles?v=4',
+    maxzoom: 15,
+    attribution: '© CEDD (HKSAR) 2020 LiDAR DTM',
+  },
+} as const;
+type PmtilesContourSourceId = keyof typeof PMTILES_CONTOUR_SOURCES;
+const CONTOUR_SOURCES = {
+  ...DEM_SOURCES,
+  ...PMTILES_CONTOUR_SOURCES,
+} as const;
+type ContourSourceId = keyof typeof CONTOUR_SOURCES;
+const THREE_D_TERRAIN_SOURCES = {
+  ...DEM_SOURCES,
+  ceddLidar2020Test: HILLSHADE_SOURCES.ceddLidar2020Test,
+} as const;
+type ThreeDTerrainSourceId = keyof typeof THREE_D_TERRAIN_SOURCES;
+function toPmtilesProtocolUrl(path: string) {
+  if (typeof window !== 'undefined') {
+    return `pmtiles://${window.location.origin}${path}`;
+  }
+  return `pmtiles://${path}`;
+}
 const ARCGIS_HILLSHADE_PROTOCOL = 'arcgis-hillshade';
 const ARCGIS_HILLSHADE_TILE_URL = HILLSHADE_SOURCES.arcgisWorldHillshade.url;
 const LIBERTY_BUILDING_SOURCE_ID = 'liberty-buildings';
@@ -3953,7 +3991,8 @@ export default function MapPageClient() {
     }
   }, [loadProtectedArea, mapReady, protectedAreaSelection]);
   const [hillshadeSourceId, setHillshadeSourceId] = useState<HillshadeSourceId>('arcgisWorldHillshade');
-  const [contourDemSourceId, setContourDemSourceId] = useState<DemSourceId>('mapterhorn');
+  const [contourDemSourceId, setContourDemSourceId] = useState<ContourSourceId>('mapterhorn');
+  const [terrainDemSourceId, setTerrainDemSourceId] = useState<ThreeDTerrainSourceId>(THREE_D_DEM_SOURCE_ID);
   const [terrainReady, setTerrainReady] = useState(false);
   const [routeDirectionImageStyleId, setRouteDirectionImageStyleId] = useState<string | null>(null);
   const [hillshadeBeforeId, setHillshadeBeforeId] = useState<string | undefined>(undefined);
@@ -6708,11 +6747,19 @@ export default function MapPageClient() {
   const hoveredHabitat = habitatHover
     ? HABITAT_TYPES.find(({ id }) => id === habitatHover.type)
     : undefined;
-  const contourDemSourceConfig = DEM_SOURCES[contourDemSourceId];
-  const contourDemSource = terrainReady ? getContourDemSource(contourDemSourceId) : null;
-  const hillshadeDemSourceId: DemSourceId | null = hillshadeSourceId === 'arcgisWorldHillshade'
-    ? null
-    : hillshadeSourceId;
+  const isPmtilesContourSource = contourDemSourceId in PMTILES_CONTOUR_SOURCES;
+  const contourPmtilesSourceConfig = isPmtilesContourSource
+    ? PMTILES_CONTOUR_SOURCES[contourDemSourceId as PmtilesContourSourceId]
+    : null;
+  const contourDemSourceConfig = !isPmtilesContourSource
+    ? DEM_SOURCES[contourDemSourceId as DemSourceId]
+    : null;
+  const contourDemSource = terrainReady && !isPmtilesContourSource
+    ? getContourDemSource(contourDemSourceId as DemSourceId)
+    : null;
+  const hillshadeDemSourceId: DemSourceId | null = hillshadeSourceId in DEM_SOURCES
+    ? (hillshadeSourceId as DemSourceId)
+    : null;
   const hillshadeDemSourceConfig = hillshadeDemSourceId
     ? DEM_SOURCES[hillshadeDemSourceId]
     : null;
@@ -6859,7 +6906,13 @@ export default function MapPageClient() {
     const map = mapRef.current?.getMap();
     if (!mapReady || !map || !terrainReady) return;
 
-    const terrainDemSource = getContourDemSource(THREE_D_DEM_SOURCE_ID);
+    const isPmtilesTerrain = terrainDemSourceId === 'ceddLidar2020Test';
+    const terrainDemSource = !isPmtilesTerrain
+      ? getContourDemSource(terrainDemSourceId as DemSourceId)
+      : null;
+    const desiredTerrainUrl = isPmtilesTerrain
+      ? toPmtilesProtocolUrl(HILLSHADE_SOURCES.ceddLidar2020Test.pmtilesPath)
+      : terrainDemSource!.sharedDemProtocolUrl;
     let transitionFrame: number | null = null;
     let transitionStarted = false;
     let transitionCompleted = false;
@@ -6885,12 +6938,16 @@ export default function MapPageClient() {
 
       if (is3DModeEnabled) {
         const terrainSource = map.getStyle().sources[THREE_D_TERRAIN_SOURCE_ID];
-        const terrainTileUrl = terrainSource && 'tiles' in terrainSource
-          ? terrainSource.tiles?.[0]
+        const currentTerrainEndpoint = terrainSource
+          ? ('url' in terrainSource && typeof terrainSource.url === 'string'
+            ? terrainSource.url
+            : 'tiles' in terrainSource
+              ? terrainSource.tiles?.[0]
+              : undefined)
           : undefined;
         if (
           map.getSource(THREE_D_TERRAIN_SOURCE_ID)
-          && terrainTileUrl !== terrainDemSource.sharedDemProtocolUrl
+          && currentTerrainEndpoint !== desiredTerrainUrl
         ) {
           if (map.getTerrain()?.source === THREE_D_TERRAIN_SOURCE_ID) {
             map.setTerrain(null);
@@ -6898,14 +6955,25 @@ export default function MapPageClient() {
           map.removeSource(THREE_D_TERRAIN_SOURCE_ID);
         }
         if (!map.getSource(THREE_D_TERRAIN_SOURCE_ID)) {
-          map.addSource(THREE_D_TERRAIN_SOURCE_ID, {
-            type: 'raster-dem',
-            tiles: [terrainDemSource.sharedDemProtocolUrl],
-            encoding: 'terrarium',
-            maxzoom: DEM_SOURCES[THREE_D_DEM_SOURCE_ID].maxzoom,
-            tileSize: DEM_SOURCES[THREE_D_DEM_SOURCE_ID].tileSize,
-            attribution: DEM_SOURCES[THREE_D_DEM_SOURCE_ID].attribution,
-          });
+          if (isPmtilesTerrain) {
+            map.addSource(THREE_D_TERRAIN_SOURCE_ID, {
+              type: 'raster-dem',
+              url: desiredTerrainUrl,
+              encoding: 'terrarium',
+              tileSize: HILLSHADE_SOURCES.ceddLidar2020Test.tileSize,
+              attribution: HILLSHADE_SOURCES.ceddLidar2020Test.attribution,
+            });
+          } else {
+            const demConfig = DEM_SOURCES[terrainDemSourceId as DemSourceId];
+            map.addSource(THREE_D_TERRAIN_SOURCE_ID, {
+              type: 'raster-dem',
+              tiles: [desiredTerrainUrl],
+              encoding: 'terrarium',
+              maxzoom: demConfig.maxzoom,
+              tileSize: demConfig.tileSize,
+              attribution: demConfig.attribution,
+            });
+          }
         }
 
         if (!map.getSource(LIBERTY_BUILDING_SOURCE_ID)) {
@@ -7064,7 +7132,7 @@ export default function MapPageClient() {
       map.off('styledata', apply3DModeAfterStyleData);
       if (transitionFrame !== null) cancelAnimationFrame(transitionFrame);
     };
-  }, [are3DBuildingsEnabled, currentStyleId, is3DModeEnabled, mapReady, terrainReady]);
+  }, [are3DBuildingsEnabled, currentStyleId, is3DModeEnabled, mapReady, terrainDemSourceId, terrainReady]);
 
   useEffect(() => {
     const map = mapRef.current?.getMap();
@@ -8279,6 +8347,31 @@ export default function MapPageClient() {
               />
             </Source>
           )}
+          {isHillshadeEnabled && hillshadeSourceId === 'ceddLidar2020Test' && (
+            <Source
+              key={hillshadeSourceMapId}
+              id={hillshadeSourceMapId}
+              type="raster-dem"
+              url={toPmtilesProtocolUrl(HILLSHADE_SOURCES.ceddLidar2020Test.pmtilesPath)}
+              encoding="terrarium"
+              tileSize={HILLSHADE_SOURCES.ceddLidar2020Test.tileSize}
+              attribution={HILLSHADE_SOURCES.ceddLidar2020Test.attribution}
+            >
+              <Layer
+                id={`terrain-hillshade-${hillshadeSourceId}`}
+                type="hillshade"
+                source={hillshadeSourceMapId}
+                beforeId={hillshadeBeforeId}
+                paint={{
+                  'hillshade-method': 'igor',
+                  'hillshade-exaggeration': 0.42,
+                  'hillshade-shadow-color': '#243447',
+                  'hillshade-highlight-color': 'rgba(255, 255, 255, 0.45)',
+                  'hillshade-illumination-direction': 315,
+                }}
+              />
+            </Source>
+          )}
           {isHillshadeEnabled && hillshadeDemSource && hillshadeDemSourceConfig && (
             <Source
               key={hillshadeSourceMapId}
@@ -8299,7 +8392,75 @@ export default function MapPageClient() {
               />
             </Source>
           )}
-          {contourTiles && (
+          {areContoursEnabled && contourPmtilesSourceConfig && (
+            <Source
+              key={`terrain-contours-${contourDemSourceId}`}
+              id={`terrain-contours-${contourDemSourceId}`}
+              type="vector"
+              url={toPmtilesProtocolUrl(contourPmtilesSourceConfig.pmtilesPath)}
+              attribution={contourPmtilesSourceConfig.attribution}
+            >
+              <Layer
+                id={`terrain-contour-lines-${contourDemSourceId}`}
+                type="line"
+                source={`terrain-contours-${contourDemSourceId}`}
+                source-layer="contours"
+                filter={['>', ['get', 'ele'], 0]}
+                paint={{
+                  'line-color': isSatelliteBasemap ? '#ffffff' : 'rgb(126, 124, 121)',
+                  'line-opacity': isSatelliteBasemap ? 0.7 : 0.35,
+                  'line-width': 0.6,
+                }}
+                layout={{
+                  'line-join': 'round',
+                  'line-cap': 'round',
+                  visibility: 'visible',
+                }}
+              />
+              <Layer
+                id={`terrain-contour-index-lines-${contourDemSourceId}`}
+                type="line"
+                source={`terrain-contours-${contourDemSourceId}`}
+                source-layer="contours"
+                filter={['all', ['==', ['%', ['get', 'ele'], 50], 0], ['>', ['get', 'ele'], 0]]}
+                paint={{
+                  'line-color': isSatelliteBasemap ? '#52525b' : 'rgb(105, 103, 101)',
+                  'line-opacity': isSatelliteBasemap ? 0.9 : 0.6,
+                  'line-width': 0.9,
+                }}
+                layout={{
+                  'line-join': 'round',
+                  'line-cap': 'round',
+                  visibility: 'visible',
+                }}
+              />
+              <Layer
+                id={`terrain-contour-labels-${contourDemSourceId}`}
+                type="symbol"
+                source={`terrain-contours-${contourDemSourceId}`}
+                source-layer="contours"
+                filter={['all', ['==', ['%', ['get', 'ele'], 50], 0], ['>', ['get', 'ele'], 0]]}
+                layout={{
+                  'symbol-placement': 'line',
+                  'text-anchor': 'center',
+                  'text-size': ['interpolate', ['linear'], ['zoom'], 11, 6, 18, 10],
+                  'text-allow-overlap': false,
+                  'symbol-avoid-edges': true,
+                  'text-ignore-placement': false,
+                  'text-field': ['concat', ['to-string', ['get', 'ele']], 'm'],
+                  'text-font': ['Noto Sans Bold'],
+                  'text-padding': 0,
+                  visibility: 'visible',
+                }}
+                paint={{
+                  'text-color': isSatelliteBasemap ? '#ffffff' : '#5c5c5c',
+                  'text-halo-color': isSatelliteBasemap ? 'rgba(15,23,42,0.85)' : 'rgba(255,255,255,0.85)',
+                  'text-halo-width': 1.25,
+                }}
+              />
+            </Source>
+          )}
+          {contourTiles && contourDemSourceConfig && (
             <Source
               key={`terrain-contours-${contourDemSourceId}`}
               id={`terrain-contours-${contourDemSourceId}`}
@@ -10518,34 +10679,53 @@ export default function MapPageClient() {
                     </button>
                     {areContoursEnabled && (
                       <CustomDropdown
-                        options={(Object.keys(DEM_SOURCES) as DemSourceId[]).map((id) => ({
+                        options={(Object.keys(CONTOUR_SOURCES) as ContourSourceId[]).map((id) => ({
                           value: id,
-                          label: DEM_SOURCES[id].name[language],
+                          label: CONTOUR_SOURCES[id].name[language],
                         }))}
                         value={contourDemSourceId}
-                        onChange={(value) => setContourDemSourceId(value as DemSourceId)}
+                        onChange={(value) => setContourDemSourceId(value as ContourSourceId)}
                         appearance="map"
                         ariaLabel={language === 'zh' ? '等高線高程資料' : 'Contour lines elevation data'}
                       />
                     )}
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={are3DBuildingsEnabled}
-                    aria-label={language === 'zh' ? '3D 建築' : '3D buildings'}
-                    disabled={!is3DModeEnabled}
-                    onClick={() => setAre3DBuildingsEnabled((enabled) => !enabled)}
-                    className={`flex w-full items-center justify-between rounded-xl px-2 py-2 text-left text-sm font-semibold ${is3DModeEnabled
-                      ? 'text-slate-700 hover:bg-slate-50'
-                      : 'cursor-not-allowed text-slate-400 opacity-60'
-                      }`}
-                  >
-                    <span>{language === 'zh' ? '3D 建築' : '3D buildings'}</span>
-                    <span className={`relative h-5 w-9 rounded-full transition ${are3DBuildingsEnabled ? 'bg-emerald-600' : 'bg-slate-300'}`}>
-                      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${are3DBuildingsEnabled ? 'left-[18px]' : 'left-0.5'}`} />
-                    </span>
-                  </button>
+                  <div className="space-y-1">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={are3DBuildingsEnabled}
+                      aria-label={language === 'zh' ? '3D 建築' : '3D buildings'}
+                      disabled={!is3DModeEnabled}
+                      onClick={() => setAre3DBuildingsEnabled((enabled) => !enabled)}
+                      className={`flex w-full items-center justify-between rounded-xl px-2 py-2 text-left text-sm font-semibold ${is3DModeEnabled
+                        ? 'text-slate-700 hover:bg-slate-50'
+                        : 'cursor-not-allowed text-slate-400 opacity-60'
+                        }`}
+                    >
+                      <span>{language === 'zh' ? '3D 建築' : '3D buildings'}</span>
+                      <span className={`relative h-5 w-9 rounded-full transition ${are3DBuildingsEnabled ? 'bg-emerald-600' : 'bg-slate-300'}`}>
+                        <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${are3DBuildingsEnabled ? 'left-[18px]' : 'left-0.5'}`} />
+                      </span>
+                    </button>
+                    {is3DModeEnabled && (
+                      <div className="space-y-1 pt-1">
+                        <div className="px-2 text-xs font-semibold text-slate-500">
+                          {language === 'zh' ? '3D 地形模型' : '3D Terrain Model'}
+                        </div>
+                        <CustomDropdown
+                          options={(Object.keys(THREE_D_TERRAIN_SOURCES) as ThreeDTerrainSourceId[]).map((id) => ({
+                            value: id,
+                            label: THREE_D_TERRAIN_SOURCES[id].name[language],
+                          }))}
+                          value={terrainDemSourceId}
+                          onChange={(value) => setTerrainDemSourceId(value as ThreeDTerrainSourceId)}
+                          appearance="map"
+                          ariaLabel={language === 'zh' ? '3D 地形模型資料' : '3D terrain model data'}
+                        />
+                      </div>
+                    )}
+                  </div>
                 </div>
               </motion.section>
             )}
