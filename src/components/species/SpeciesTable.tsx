@@ -182,7 +182,7 @@ export default function SpeciesTable({
                           
                           let display = item.display || item.name;
                           if (isZh && isLocalizable) {
-                            const mapped = getTaxonomyChi(col.key, taxaType === 'flora' ? 'flora' : 'fauna', item.en || item.name);
+                            const mapped = getTaxonomyChi(col.key, taxaType === 'flora' ? 'flora' : taxaType === 'fungi' ? 'fungi' : taxaType === 'algae' ? 'algae' : 'fauna', item.en || item.name);
                             if (mapped) display = mapped;
                           } else if (language === 'en' && item.en) {
                             display = item.en;
@@ -212,7 +212,7 @@ export default function SpeciesTable({
               const floraItem = item as PlantSpecies;
               const itemIUCN = !isPlant ? (faunaItem.iucn || 'NE') : null;
               const iucnConfig = !isPlant ? getIUCNConfig(itemIUCN!) : null;
-              const taxaTypeVal = isPlant ? 'flora' : (taxaType === 'fungi' ? 'fungi' : 'fauna');
+              const taxaTypeVal = isPlant ? 'flora' : (taxaType === 'fungi' ? 'fungi' : taxaType === 'algae' ? 'algae' : 'fauna');
               
               return (
                 <tr 

@@ -43,7 +43,10 @@ const HorizontalSpeciesCard = ({ species, index }: { species: Species; index: nu
     return () => observer.disconnect();
   }, [index, shouldLoad]);
 
-  const isFaunaSpecies = species.taxa_group !== 'FLORA' && String(species.taxa_group || '').trim().toUpperCase() !== 'FUNGI';
+  const isFaunaSpecies = species.taxa_group !== 'FLORA'
+    && String(species.taxa_group || '').trim().toUpperCase() !== 'FUNGI'
+    && String(species.taxa_group || '').trim().toUpperCase() !== 'ALGAE'
+    && !String(species.taxa_id || '').startsWith('algae_');
   const { imageUrl, isLoading: isInatLoading } = useInaturalistPhoto(
     shouldLoad ? species.inat_id : undefined,
     'medium',
@@ -165,7 +168,10 @@ const MiniSpeciesCard = ({ species, index }: { species: Species; index: number }
     return () => observer.disconnect();
   }, [index, shouldLoad]);
 
-  const isFaunaSpecies = species.taxa_group !== 'FLORA' && String(species.taxa_group || '').trim().toUpperCase() !== 'FUNGI';
+  const isFaunaSpecies = species.taxa_group !== 'FLORA'
+    && String(species.taxa_group || '').trim().toUpperCase() !== 'FUNGI'
+    && String(species.taxa_group || '').trim().toUpperCase() !== 'ALGAE'
+    && !String(species.taxa_id || '').startsWith('algae_');
   const { imageUrl, isLoading: isInatLoading } = useInaturalistPhoto(
     shouldLoad ? species.inat_id : undefined,
     'medium',

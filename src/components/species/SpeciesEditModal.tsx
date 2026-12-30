@@ -90,9 +90,10 @@ export default function SpeciesEditModal({
     async function loadLatestDraftAndPublished() {
       setLoadingDraft(true);
       try {
+        const isAlgae = tableName === 'algae_species' || species?.taxa_group === 'ALGAE' || String(species?.taxa_id || '').startsWith('algae_') || String(speciesId || '').startsWith('algae_');
         const isFungi = tableName === 'fungi_species' || species?.taxa_group === 'FUNGI' || String(species?.taxa_id || '').startsWith('fungi_') || String(speciesId || '').startsWith('fungi_');
         const isPlant = tableName === 'plant_species' || species?.taxa_group === 'FLORA' || String(species?.taxa_id || '').startsWith('flora_') || String(speciesId || '').startsWith('flora_');
-        const targetTable = isFungi ? 'fungi_species' : (isPlant ? 'plant_species' : 'species');
+        const targetTable = isAlgae ? 'algae_species' : isFungi ? 'fungi_species' : (isPlant ? 'plant_species' : 'species');
 
         // 1. 調用強健查詢函數抓取 Supabase 正式資料庫中最純淨的正本行數據
         const pubData = await fetchSpeciesOrPlantRow(String(speciesId), targetTable);
@@ -264,14 +265,15 @@ export default function SpeciesEditModal({
         return;
       }
 
+      const isAlgae = tableName === 'algae_species' || species?.taxa_group === 'ALGAE' || String(species?.taxa_id || '').startsWith('algae_') || String(speciesId || '').startsWith('algae_');
       const isFungi = tableName === 'fungi_species' || species?.taxa_group === 'FUNGI' || String(species?.taxa_id || '').startsWith('fungi_') || String(speciesId || '').startsWith('fungi_');
       const isPlant = tableName === 'plant_species' || species?.taxa_group === 'FLORA' || String(species?.taxa_id || '').startsWith('flora_') || String(speciesId || '').startsWith('flora_');
-      const targetTable = isFungi ? 'fungi_species' : (isPlant ? 'plant_species' : 'species');
+      const targetTable = isAlgae ? 'algae_species' : isFungi ? 'fungi_species' : (isPlant ? 'plant_species' : 'species');
       const speciesFields: Record<string, unknown> = { ...finalUpdatedData };
       delete speciesFields.anatomy_illustrations;
 
       if (isAdmin) {
-        // Admin: 直接更新正本 species / plant_species / fungi_species 表
+        // Admin: 直接更新正本 species / plant_species / fungi_species / algae_species 表
         let query = supabase.from(targetTable).update(speciesFields);
         if (species.id) {
           query = query.eq('id', species.id);
@@ -653,11 +655,13 @@ export default function SpeciesEditModal({
           ) : (
             <SpeciesDetailEditor
               table={
-                tableName === 'fungi_species' || species?.taxa_group === 'FUNGI' || String(species?.taxa_id || '').startsWith('fungi_') || String(speciesId || '').startsWith('fungi_')
-                  ? 'fungi_species'
-                  : tableName === 'plant_species' || species?.taxa_group === 'FLORA' || String(species?.taxa_id || '').startsWith('flora_') || String(speciesId || '').startsWith('flora_')
-                    ? 'plant_species'
-                    : 'species'
+                tableName === 'algae_species' || species?.taxa_group === 'ALGAE' || String(species?.taxa_id || '').startsWith('algae_') || String(speciesId || '').startsWith('algae_')
+                  ? 'algae_species'
+                  : tableName === 'fungi_species' || species?.taxa_group === 'FUNGI' || String(species?.taxa_id || '').startsWith('fungi_') || String(speciesId || '').startsWith('fungi_')
+                    ? 'fungi_species'
+                    : tableName === 'plant_species' || species?.taxa_group === 'FLORA' || String(species?.taxa_id || '').startsWith('flora_') || String(speciesId || '').startsWith('flora_')
+                      ? 'plant_species'
+                      : 'species'
               }
               data={editorData}
               originalData={publishedSpecies || species}

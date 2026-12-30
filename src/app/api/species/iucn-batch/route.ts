@@ -67,7 +67,7 @@ const LONG_TO_SHORT: Record<string, string> = {
 const VALID_IUCN_CODES = new Set(['EX', 'EW', 'CR', 'EN', 'VU', 'NT', 'LC', 'DD', 'NE', 'RE', 'NA']);
 
 interface BatchRequestItem {
-  table: 'species' | 'fungi_species';
+  table: 'species' | 'fungi_species' | 'algae_species';
   taxa_id: string;
   scientific_name: string;
   current_iucn?: string | null;
@@ -75,7 +75,7 @@ interface BatchRequestItem {
 }
 
 export interface IucnBatchResultItem {
-  table: 'species' | 'fungi_species';
+  table: 'species' | 'fungi_species' | 'algae_species';
   taxa_id: string;
   scientific_name: string;
   old_iucn: string;
@@ -346,8 +346,12 @@ export async function POST(req: NextRequest) {
       rawItems,
       CONCURRENCY,
       async (item) => {
-        const table: 'species' | 'fungi_species' =
-          item.table === 'fungi_species' ? 'fungi_species' : 'species';
+        const table: 'species' | 'fungi_species' | 'algae_species' =
+          item.table === 'fungi_species'
+            ? 'fungi_species'
+            : item.table === 'algae_species'
+              ? 'algae_species'
+              : 'species';
         const taxaId = String(item.taxa_id ?? '');
         const scientificName = String(item.scientific_name ?? '').trim();
         const oldRaw = String(item.current_iucn ?? '').trim();

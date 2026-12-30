@@ -57,7 +57,10 @@ const HorizontalSpeciesCard = ({ species, index, onOpenLightbox }: { species: Sp
     return () => observer.disconnect();
   }, [index, shouldLoad]);
 
-  const isFaunaSpecies = species.taxa_group !== 'FLORA' && String(species.taxa_group || '').trim().toUpperCase() !== 'FUNGI';
+  const isFaunaSpecies = species.taxa_group !== 'FLORA'
+    && String(species.taxa_group || '').trim().toUpperCase() !== 'FUNGI'
+    && String(species.taxa_group || '').trim().toUpperCase() !== 'ALGAE'
+    && !String(species.taxa_id || '').startsWith('algae_');
   const { imageUrl, isLoading: isInatLoading } = useInaturalistPhoto(
     shouldLoad ? species.inat_id : undefined,
     'medium',
@@ -198,7 +201,10 @@ const MiniSpeciesCard = ({ species, index, onOpenLightbox }: { species: Species;
     return () => observer.disconnect();
   }, [index, shouldLoad]);
 
-  const isFaunaSpecies = species.taxa_group !== 'FLORA' && String(species.taxa_group || '').trim().toUpperCase() !== 'FUNGI';
+  const isFaunaSpecies = species.taxa_group !== 'FLORA'
+    && String(species.taxa_group || '').trim().toUpperCase() !== 'FUNGI'
+    && String(species.taxa_group || '').trim().toUpperCase() !== 'ALGAE'
+    && !String(species.taxa_id || '').startsWith('algae_');
   const { imageUrl, isLoading: isInatLoading } = useInaturalistPhoto(
     shouldLoad ? species.inat_id : undefined,
     'medium',
@@ -356,7 +362,8 @@ export default function CongenericExplorer({ species, isMobile = false }: Congen
         const taxaId = String(species.taxa_id || '');
         const isFlora = species.taxa_group === 'FLORA' || taxaId.startsWith('flora_');
         const isFungi = species.taxa_group === 'FUNGI' || taxaId.startsWith('fungi_');
-        const tableName = isFlora ? 'plant_species' : isFungi ? 'fungi_species' : 'species';
+        const isAlgae = species.taxa_group === 'ALGAE' || taxaId.startsWith('algae_');
+        const tableName = isFlora ? 'plant_species' : isFungi ? 'fungi_species' : isAlgae ? 'algae_species' : 'species';
         const genusField = 'genus_eng';
         const familyField = 'family_eng';
         

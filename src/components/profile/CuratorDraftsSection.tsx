@@ -246,11 +246,13 @@ export default function CuratorDraftsSection() {
           species={targetSpecies}
           tableName={
             selectedDraft?.table_name || 
-            (targetSpecies.taxa_group === 'FUNGI' || String(targetSpecies.taxa_id || '').startsWith('fungi_')
-              ? 'fungi_species'
-              : targetSpecies.taxa_group === 'FLORA'
-                ? 'plant_species'
-                : 'species')
+            (targetSpecies.taxa_group === 'ALGAE' || String(targetSpecies.taxa_id || '').startsWith('algae_')
+              ? 'algae_species'
+              : targetSpecies.taxa_group === 'FUNGI' || String(targetSpecies.taxa_id || '').startsWith('fungi_')
+                ? 'fungi_species'
+                : targetSpecies.taxa_group === 'FLORA'
+                  ? 'plant_species'
+                  : 'species')
           }
           reviewDraft={selectedDraft}
           onSuccess={() => {

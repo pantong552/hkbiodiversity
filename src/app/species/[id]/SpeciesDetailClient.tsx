@@ -50,9 +50,10 @@ export default function SpeciesDetailClient({
   // 全面重新整理物種數據與草稿狀態 (用於 Admin Approve / Reject 及 Curator 提交草稿後自動更新)
   const reloadSpeciesAndDrafts = async () => {
     if (!species) return;
+    const isAlgae = species.taxa_group === 'ALGAE' || String(species.taxa_id || '').startsWith('algae_');
     const isFungi = species.taxa_group === 'FUNGI' || String(species.taxa_id || '').startsWith('fungi_');
     const isPlant = species.taxa_group === 'FLORA' || (species as Species & { category_chi?: string }).category_chi || String(species.taxa_id || '').startsWith('flora_');
-    const targetTable = isFungi ? 'fungi_species' : (isPlant ? 'plant_species' : 'species');
+    const targetTable = isAlgae ? 'algae_species' : isFungi ? 'fungi_species' : (isPlant ? 'plant_species' : 'species');
     
     let query = supabase.from(targetTable).select('*');
     if (species.id) {
@@ -70,9 +71,10 @@ export default function SpeciesDetailClient({
 
   const handleApproveDraft = async (draft: SpeciesDraft) => {
     if (!species || !user) return;
+    const isAlgae = species.taxa_group === 'ALGAE' || String(species.taxa_id || '').startsWith('algae_');
     const isFungi = species.taxa_group === 'FUNGI' || String(species.taxa_id || '').startsWith('fungi_');
     const isPlant = species.taxa_group === 'FLORA' || (species as Species & { category_chi?: string }).category_chi || String(species.taxa_id || '').startsWith('flora_');
-    const targetTable = isFungi ? 'fungi_species' : (isPlant ? 'plant_species' : 'species');
+    const targetTable = isAlgae ? 'algae_species' : isFungi ? 'fungi_species' : (isPlant ? 'plant_species' : 'species');
 
     // 1. 更新正式物種表
     let query = supabase.from(targetTable).update(draft.draft_data);
@@ -250,11 +252,13 @@ export default function SpeciesDetailClient({
           }}
           species={species}
           tableName={
-            species.taxa_group === 'FUNGI' || String(species.taxa_id || '').startsWith('fungi_')
-              ? 'fungi_species'
-              : species.taxa_group === 'FLORA' || (species as Species & { category_chi?: string }).category_chi || String(species.taxa_id || '').startsWith('flora_')
-                ? 'plant_species'
-                : 'species'
+            species.taxa_group === 'ALGAE' || String(species.taxa_id || '').startsWith('algae_')
+              ? 'algae_species'
+              : species.taxa_group === 'FUNGI' || String(species.taxa_id || '').startsWith('fungi_')
+                ? 'fungi_species'
+                : species.taxa_group === 'FLORA' || (species as Species & { category_chi?: string }).category_chi || String(species.taxa_id || '').startsWith('flora_')
+                  ? 'plant_species'
+                  : 'species'
           }
           reviewDraft={reviewDraft}
           onApproveDraft={handleApproveDraft}

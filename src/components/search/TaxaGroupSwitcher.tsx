@@ -5,7 +5,26 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Filter, Dog, Leaf, ChevronDown, Check } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 
-export type TaxaType = 'fauna' | 'flora' | 'fungi';
+export type TaxaType = 'fauna' | 'flora' | 'fungi' | 'algae';
+
+export function SeaweedIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <path d="M12 21c-1.5-3 1.5-6 0-9s1.5-6 0-9" />
+      <path d="M7 21c-1.5-2.5 1-5-.5-7.5S7.5 8.5 6.5 6" />
+      <path d="M17 21c1.5-2.5-1-5 .5-7.5S16.5 8.5 17.5 6" />
+      <path d="M4 21h16" />
+    </svg>
+  );
+}
 
 function MushroomIcon({ className }: { className?: string }) {
   return (
@@ -49,8 +68,8 @@ export default function TaxaGroupSwitcher({
       id: 'fauna' as const, 
       label: language === 'zh' ? '動物 (Fauna)' : 'Fauna',
       icon: Dog,
-      iconColor: 'text-amber-600',
-      activeBg: 'bg-amber-50 text-amber-900 border-amber-200/80',
+      iconColor: 'text-emerald-600',
+      activeBg: 'bg-emerald-50 text-emerald-950 border-emerald-200/80',
     },
     { 
       id: 'flora' as const, 
@@ -63,8 +82,15 @@ export default function TaxaGroupSwitcher({
       id: 'fungi' as const, 
       label: language === 'zh' ? '真菌 (Fungi)' : 'Fungi',
       icon: MushroomIcon,
-      iconColor: 'text-purple-600',
-      activeBg: 'bg-purple-50 text-purple-950 border-purple-200/80',
+      iconColor: 'text-emerald-600',
+      activeBg: 'bg-emerald-50 text-emerald-950 border-emerald-200/80',
+    },
+    {
+      id: 'algae' as const,
+      label: language === 'zh' ? '藻類 (Algae)' : 'Algae',
+      icon: SeaweedIcon,
+      iconColor: 'text-emerald-600',
+      activeBg: 'bg-emerald-50 text-emerald-950 border-emerald-200/80',
     },
   ];
 

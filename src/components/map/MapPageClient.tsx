@@ -209,7 +209,9 @@ function SpeciesLegendPhoto({ species, language }: { species: SuggestionItem; la
       ) : species.taxa_group === 'FLORA' ? (
         <Leaf className="h-4 w-4" aria-hidden="true" />
       ) : species.taxa_group === 'FUNGI' ? (
-        <Sparkles className="h-4 w-4 text-purple-600" aria-hidden="true" />
+        <Sparkles className="h-4 w-4" aria-hidden="true" />
+      ) : species.taxa_group === 'ALGAE' ? (
+        <Leaf className="h-4 w-4" aria-hidden="true" />
       ) : (
         <Bug className="h-4 w-4" aria-hidden="true" />
       )}

@@ -52,7 +52,9 @@ function BookmarkItem({
   const effectiveSpecies = globalProfilePic !== undefined ? { ...species, profile_picture: globalProfilePic } : species;
   const rawLocalImage = getSpeciesImageUrl(effectiveSpecies, 'square');
   const localImage = rawLocalImage && rawLocalImage !== '/images/placeholder/no-species-image.svg' ? rawLocalImage : '';
-  const isFaunaBookmark = !species.taxa_id?.startsWith('flora_') && !species.taxa_id?.startsWith('fungi_');
+  const isFaunaBookmark = !species.taxa_id?.startsWith('flora_')
+    && !species.taxa_id?.startsWith('fungi_')
+    && !species.taxa_id?.startsWith('algae_');
   const { imageUrl: inatPhoto, isLoading: isInatLoading } = useInaturalistPhoto(
     localImage ? undefined : species.inat_id,
     'square',
@@ -171,13 +173,14 @@ export default function BookmarksSection() {
           return;
       }
 
-      // 依物種類群分組，以 .in() 批次查詢取代逐筆 N+1 查詢（最多僅需 3 次請求）
+      // 依物種類群分組，以 .in() 批次查詢取代逐筆 N+1 查詢（最多僅需 4 次請求）
       const typedFavs = data as { id: string; taxa_id: string | null; created_at: string }[];
       const faunaIds = Array.from(new Set(typedFavs.map((f) => f.taxa_id).filter((id): id is string => Boolean(id && id.startsWith('fauna_')))));
       const floraIds = Array.from(new Set(typedFavs.map((f) => f.taxa_id).filter((id): id is string => Boolean(id && id.startsWith('flora_')))));
       const fungiIds = Array.from(new Set(typedFavs.map((f) => f.taxa_id).filter((id): id is string => Boolean(id && id.startsWith('fungi_')))));
+      const algaeIds = Array.from(new Set(typedFavs.map((f) => f.taxa_id).filter((id): id is string => Boolean(id && id.startsWith('algae_')))));
 
-      const [faunaRes, floraRes, fungiRes] = await Promise.all([
+      const [faunaRes, floraRes, fungiRes, algaeRes] = await Promise.all([
         faunaIds.length > 0
           ? supabase.from('species').select('*').in('taxa_id', faunaIds)
           : Promise.resolve({ data: [] as Record<string, unknown>[] }),
@@ -186,6 +189,9 @@ export default function BookmarksSection() {
           : Promise.resolve({ data: [] as Record<string, unknown>[] }),
         fungiIds.length > 0
           ? supabase.from('fungi_species').select('*').in('taxa_id', fungiIds)
+          : Promise.resolve({ data: [] as Record<string, unknown>[] }),
+        algaeIds.length > 0
+          ? supabase.from('algae_species').select('*').in('taxa_id', algaeIds)
           : Promise.resolve({ data: [] as Record<string, unknown>[] }),
       ]);
 
@@ -202,6 +208,11 @@ export default function BookmarksSection() {
       const fungiMap = new Map<string, Record<string, unknown>>();
       (fungiRes.data || []).forEach((row: Record<string, unknown>) => {
         if (typeof row.taxa_id === 'string') fungiMap.set(row.taxa_id, row);
+      });
+
+      const algaeMap = new Map<string, Record<string, unknown>>();
+      (algaeRes.data || []).forEach((row: Record<string, unknown>) => {
+        if (typeof row.taxa_id === 'string') algaeMap.set(row.taxa_id, row);
       });
 
       const results = typedFavs.map((fav): BookmarkedSpecies | null => {
@@ -243,6 +254,18 @@ export default function BookmarksSection() {
             ...f,
             informal_group_eng: (f.informal_group_eng as string) || 'Macro-fungi',
             informal_group_chi: (f.informal_group_chi as string) || '',
+            favorite_id: fav.id,
+            bookmarked_at: fav.created_at,
+          } as BookmarkedSpecies;
+        }
+
+        if (fav.taxa_id.startsWith('algae_')) {
+          const a = algaeMap.get(fav.taxa_id);
+          if (!a) return null;
+          return {
+            ...a,
+            informal_group_eng: (a.informal_group_eng as string) || 'Algae',
+            informal_group_chi: (a.informal_group_chi as string) || '',
             favorite_id: fav.id,
             bookmarked_at: fav.created_at,
           } as BookmarkedSpecies;

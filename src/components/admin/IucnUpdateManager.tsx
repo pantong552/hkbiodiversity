@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
-type SpeciesTable = 'species' | 'fungi_species';
+type SpeciesTable = 'species' | 'fungi_species' | 'algae_species';
 
 interface SpeciesItem {
   table: SpeciesTable;
@@ -188,7 +188,7 @@ export default function IucnUpdateManager() {
     errors: string[];
   } | null>(null);
 
-  // 載入 species 與 fungi_species
+  // 載入 species、fungi_species 與 algae_species
   const fetchAllSpecies = useCallback(async () => {
     setLoadingData(true);
     try {
@@ -217,7 +217,7 @@ export default function IucnUpdateManager() {
             list.push({
               table,
               taxa_id: String(row.taxa_id ?? ''),
-              taxa_group: row.taxa_group || (table === 'fungi_species' ? 'FUNGI' : 'Other'),
+              taxa_group: row.taxa_group || (table === 'fungi_species' ? 'FUNGI' : table === 'algae_species' ? 'ALGAE' : 'Other'),
               scientific_name: row.scientific_name || '',
               common_name_chi: row.common_name_chi || '',
               common_name_eng: row.common_name_eng || '',
@@ -232,12 +232,13 @@ export default function IucnUpdateManager() {
         return list;
       };
 
-      const [faunaList, fungiList] = await Promise.all([
+      const [faunaList, fungiList, algaeList] = await Promise.all([
         loadTable('species'),
         loadTable('fungi_species'),
+        loadTable('algae_species').catch(() => [] as SpeciesItem[]),
       ]);
 
-      setAllSpecies([...faunaList, ...fungiList]);
+      setAllSpecies([...faunaList, ...fungiList, ...algaeList]);
     } catch (err) {
       console.error('Error loading species for IUCN update:', err);
     } finally {
@@ -273,10 +274,11 @@ export default function IucnUpdateManager() {
   const getGroupDisplayName = useCallback(
     (group: string, table: SpeciesTable) => {
       if (language !== 'zh') return group;
-      const taxaType = table === 'fungi_species' ? 'fungi' : 'fauna';
+      const taxaType = table === 'fungi_species' ? 'fungi' : table === 'algae_species' ? 'algae' : 'fauna';
       const chi = getTaxonomyChi('taxa_group', taxaType, group);
       if (chi && chi !== group) return `${chi} (${group})`;
       if (group.toUpperCase() === 'FUNGI') return '真菌 (FUNGI)';
+      if (group.toUpperCase() === 'ALGAE') return '藻類 (ALGAE)';
       return group;
     },
     [language, getTaxonomyChi]

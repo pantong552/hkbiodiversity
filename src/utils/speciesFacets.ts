@@ -1,7 +1,7 @@
 import type { TaxonomyLevel } from '@/types/species';
 import type { PlantFilterState } from '@/types/plants';
 
-export type FacetTaxaType = 'fauna' | 'flora' | 'fungi';
+export type FacetTaxaType = 'fauna' | 'flora' | 'fungi' | 'algae';
 
 export interface FacetOption {
   name: string;

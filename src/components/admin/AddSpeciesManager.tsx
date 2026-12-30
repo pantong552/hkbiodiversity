@@ -8,6 +8,7 @@ import {
   Bug,
   Flower2,
   Sprout,
+  Waves,
   ArrowLeft,
   CheckCircle2,
   Plus,
@@ -17,7 +18,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
-export type NewSpeciesCategory = 'fauna' | 'flora' | 'fungi';
+export type NewSpeciesCategory = 'fauna' | 'flora' | 'fungi' | 'algae';
 
 interface AddSpeciesManagerProps {
   onNavigateToManager?: (category: NewSpeciesCategory) => void;
@@ -25,7 +26,7 @@ interface AddSpeciesManagerProps {
 
 interface CategoryConfig {
   id: NewSpeciesCategory;
-  table: 'species' | 'plant_species' | 'fungi_species';
+  table: 'species' | 'plant_species' | 'fungi_species' | 'algae_species';
   titleZh: string;
   titleEn: string;
   subtitleZh: string;
@@ -80,6 +81,20 @@ const CATEGORY_CONFIGS: CategoryConfig[] = [
     accentText: 'text-amber-700',
     iconBg: 'bg-amber-100 text-amber-700',
     icon: <Sprout className="w-7 h-7" />,
+  },
+  {
+    id: 'algae',
+    table: 'algae_species',
+    titleZh: '藻類 Algae',
+    titleEn: 'Algae',
+    subtitleZh: '海藻、淡水藻類、綠藻、褐藻、紅藻與其他藻類物種',
+    subtitleEn: 'Marine and freshwater algae including green, brown, red algae, and related taxa',
+    badgeText: 'algae_species (algae_*)',
+    accentBg: 'hover:bg-cyan-50/70',
+    accentBorder: 'hover:border-cyan-300',
+    accentText: 'text-cyan-700',
+    iconBg: 'bg-cyan-100 text-cyan-700',
+    icon: <Waves className="w-7 h-7" />,
   },
 ];
 
@@ -203,12 +218,12 @@ export default function AddSpeciesManager({ onNavigateToManager }: AddSpeciesMan
                   </h3>
                   <p className="text-xs font-medium text-slate-500 max-w-xl mx-auto">
                     {language === 'zh'
-                      ? '選擇 Fauna、Flora 或 Fungi 後，系統將開啟詳細資料編輯面板，您可以輸入學名並透過 iNaturalist、COL 與 IUCN 自動填寫資料。'
-                      : 'Select Fauna, Flora, or Fungi to open the species detail editor, where you can auto-fill fields from iNaturalist, COL, and IUCN by scientific name.'}
+                      ? '選擇 Fauna、Flora、Fungi 或 Algae 後，系統將開啟詳細資料編輯面板，您可以輸入學名並透過 iNaturalist、COL 與 IUCN 自動填寫資料。'
+                      : 'Select Fauna, Flora, Fungi, or Algae to open the species detail editor, where you can auto-fill fields from iNaturalist, COL, and IUCN by scientific name.'}
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
                   {CATEGORY_CONFIGS.map((cat) => (
                     <button
                       key={cat.id}

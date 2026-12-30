@@ -33,7 +33,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import AlertModal from '@/components/ui/AlertModal';
 import { FileEdit } from 'lucide-react';
 
-type AdminTab = 'users' | 'drafts' | 'taxonomy-fauna' | 'taxonomy-flora' | 'taxonomy-fungi' | 'species-fauna' | 'species-flora' | 'species-fungi' | 'species-add' | 'species-iucn' | 'references';
+type AdminTab = 'users' | 'drafts' | 'taxonomy-fauna' | 'taxonomy-flora' | 'taxonomy-fungi' | 'taxonomy-algae' | 'species-fauna' | 'species-flora' | 'species-fungi' | 'species-algae' | 'species-add' | 'species-iucn' | 'references';
 
 export default function MaintainPage() {
   const { profile, isLoading } = useAuth();
@@ -271,6 +271,23 @@ export default function MaintainPage() {
                       )}
                       {t('admin.taxa_fungi')}
                     </button>
+                    <button 
+                      onClick={() => setActiveTab('taxonomy-algae')}
+                      className={`relative text-left pl-6 pr-4 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all duration-300 flex items-center ${
+                        activeTab === 'taxonomy-algae' 
+                          ? 'text-emerald-700 bg-gradient-to-r from-emerald-50 to-transparent' 
+                          : 'text-slate-400 hover:text-emerald-600 hover:bg-emerald-50/30 hover:translate-x-1'
+                      }`}
+                    >
+                      {activeTab === 'taxonomy-algae' && (
+                        <motion.div 
+                          layoutId="submenu-active-indicator"
+                          className="absolute left-[-1px] top-2 bottom-2 w-0.5 bg-emerald-500 rounded-full"
+                          transition={{ type: "spring", stiffness: 300, damping: 30 }}
+                        />
+                      )}
+                      {t('admin.taxa_algae')}
+                    </button>
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -358,6 +375,23 @@ export default function MaintainPage() {
                       {t('admin.species_fungi')}
                     </button>
                     <button 
+                      onClick={() => setActiveTab('species-algae')}
+                      className={`relative text-left pl-6 pr-4 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all duration-300 flex items-center ${
+                        activeTab === 'species-algae' 
+                          ? 'text-emerald-700 bg-gradient-to-r from-emerald-50 to-transparent' 
+                          : 'text-slate-400 hover:text-emerald-600 hover:bg-emerald-50/30 hover:translate-x-1'
+                      }`}
+                    >
+                      {activeTab === 'species-algae' && (
+                        <motion.div 
+                          layoutId="submenu-active-indicator-species"
+                          className="absolute left-[-1px] top-2 bottom-2 w-0.5 bg-emerald-500 rounded-full"
+                          transition={{ type: "spring", stiffness: 300, damping: 30 }}
+                        />
+                      )}
+                      {t('admin.species_algae')}
+                    </button>
+                    <button 
                       onClick={() => setActiveTab('species-add')}
                       className={`relative text-left pl-6 pr-4 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all duration-300 flex items-center gap-1.5 ${
                         activeTab === 'species-add' 
@@ -428,16 +462,18 @@ export default function MaintainPage() {
                     : activeTab === 'taxonomy-fauna' ? t('admin.taxa_fauna') 
                     : activeTab === 'taxonomy-flora' ? t('admin.taxa_flora') 
                     : activeTab === 'taxonomy-fungi' ? t('admin.taxa_fungi')
+                    : activeTab === 'taxonomy-algae' ? t('admin.taxa_algae')
                     : activeTab === 'species-fauna' ? t('admin.species_fauna') 
                     : activeTab === 'species-flora' ? t('admin.species_flora') 
                     : activeTab === 'species-fungi' ? t('admin.species_fungi')
+                    : activeTab === 'species-algae' ? t('admin.species_algae')
                     : activeTab === 'species-add' ? t('admin.species_add')
                     : activeTab === 'species-iucn' ? t('admin.species_iucn')
                     : t('admin.taxa_manager')}
                 </h2>
-                {(activeTab === 'species-fauna' || activeTab === 'species-flora' || activeTab === 'species-fungi') && (
+                {(activeTab === 'species-fauna' || activeTab === 'species-flora' || activeTab === 'species-fungi' || activeTab === 'species-algae') && (
                   <div className="flex items-center gap-2">
-                    {(activeTab === 'species-fauna' || activeTab === 'species-fungi') && (
+                    {(activeTab === 'species-fauna' || activeTab === 'species-fungi' || activeTab === 'species-algae') && (
                       <button
                         onClick={() => setActiveTab('species-iucn')}
                         className="group inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-xs font-black shadow-md shadow-emerald-100/80 transition-all hover:scale-[1.02] active:scale-95 cursor-pointer"
@@ -498,12 +534,24 @@ export default function MaintainPage() {
                       message: message || t('admin.confirm_remove')
                     })} 
                   />
+                ) : activeTab === 'taxonomy-algae' ? (
+                  <TaxonomyMappingsManager 
+                    mode="algae" 
+                    onRequestConfirm={(onConfirm, title, message) => setConfirmModal({ 
+                      isOpen: true, 
+                      onConfirm,
+                      title: title || t('admin.confirm_remove_title'),
+                      message: message || t('admin.confirm_remove')
+                    })} 
+                  />
                 ) : activeTab === 'species-fauna' ? (
-                  <SpeciesManager />
+                  <SpeciesManager key="species-fauna" table="species" taxaType="fauna" />
                 ) : activeTab === 'species-flora' ? (
                   <PlantSpeciesManager />
                 ) : activeTab === 'species-fungi' ? (
                   <FungiSpeciesManager />
+                ) : activeTab === 'species-algae' ? (
+                  <SpeciesManager key="species-algae" table="algae_species" taxaType="algae" />
                 ) : activeTab === 'species-add' ? (
                   <AddSpeciesManager
                     onNavigateToManager={(category) => setActiveTab(`species-${category}`)}

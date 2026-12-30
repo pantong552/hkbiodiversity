@@ -54,7 +54,11 @@ export default function SpeciesCard({
       String((species as Species).taxa_id || '').startsWith('fungi_') ||
       String((species as Species).taxa_group || '').toUpperCase().includes('FUNGI')
     );
-    const taxaType = isPlant ? 'flora' : (isFungi ? 'fungi' : 'fauna');
+    const isAlgae = !isPlant && !isFungi && (
+      String((species as Species).taxa_id || '').startsWith('algae_') ||
+      String((species as Species).taxa_group || '').toUpperCase() === 'ALGAE'
+    );
+    const taxaType = isPlant ? 'flora' : (isFungi ? 'fungi' : isAlgae ? 'algae' : 'fauna');
     
     if (isPlant) {
       const p = species as PlantSpecies;
@@ -131,7 +135,11 @@ export default function SpeciesCard({
   // 排除 getSpeciesImageUrl 在無 inat_id 時回傳的 placeholder，讓無 inat_id 物種仍可觸發 HKBIH fallback
   const formattedUrl = rawFormattedUrl && rawFormattedUrl !== placeholderImage ? rawFormattedUrl : '';
 
-  const isFaunaCard = !isPlant && String((species as Species).taxa_group || '').trim().toUpperCase() !== 'FUNGI';
+  const isFaunaCard = !isPlant
+    && String((species as Species).taxa_group || '').trim().toUpperCase() !== 'FUNGI'
+    && String((species as Species).taxa_group || '').trim().toUpperCase() !== 'ALGAE'
+    && !String((species as Species).taxa_id || '').startsWith('fungi_')
+    && !String((species as Species).taxa_id || '').startsWith('algae_');
   const hkbihSciName = isFaunaCard ? ((species as Species).hkbih_scientific_name?.trim() || normalized.scientific_name) : undefined;
   const { imageUrl: inatPhoto, isLoading: isInatLoading, attribution, licenseCode, nativePageUrl } = useInaturalistPhoto(
     formattedUrl ? undefined : normalized.inat_id,

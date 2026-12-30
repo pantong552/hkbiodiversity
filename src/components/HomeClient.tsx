@@ -258,11 +258,11 @@ export default function HomeClient() {
     const isFloraLevel = ['categories', 'families', 'genuses'].includes(level);
 
     if (isFaunaLevel) {
-      // 強制切換至動物模式（如果目前不在動物模式）
-      if (taxaType !== 'fauna') setTaxaType('fauna');
+      // 若目前在植物模式，切換至動物模式；若在動物/真菌/藻類模式則維持當前類別
+      if (taxaType === 'flora') setTaxaType('fauna');
 
       const cleanTaxonomy: SelectedFilters['taxonomy'] = {
-        phylum_eng: [], class_eng: [], order_eng: [], family_eng: [], genus_eng: [], informal_group_eng: [] 
+        phylum_eng: [], class_eng: [], order_eng: [], family_eng: [], genus_eng: [], informal_group_eng: []
       };
       if (level in cleanTaxonomy) cleanTaxonomy[level as TaxonomyLevel] = [value];
 
@@ -274,7 +274,7 @@ export default function HomeClient() {
         commonNamesEng: [],
         iucn: []
       });
-      
+
       setIsFilterOpen(true);
     } else if (isFloraLevel) {
       // 強制切換至植物模式（如果目前不在植物模式）
@@ -285,7 +285,7 @@ export default function HomeClient() {
         [level]: [value],
         searchQuery: ''
       });
-      
+
       setIsFilterOpen(true);
     }
 
@@ -301,108 +301,114 @@ export default function HomeClient() {
       setIsLoading(true);
 
       try {
-        const table = taxaType === 'fauna' ? 'species' : (taxaType === 'fungi' ? 'fungi_species' : 'plant_species');
+        const table = taxaType === 'fauna'
+          ? 'species'
+          : taxaType === 'fungi'
+            ? 'fungi_species'
+            : taxaType === 'algae'
+              ? 'algae_species'
+              : 'plant_species';
         let query = supabaseSingleton.from(table).select('*', { count: 'exact' });
 
         // Apply Global & Quick Search
         const currentSearch = searchQuery.trim();
-        if (currentSearch && (taxaType === 'fauna' || taxaType === 'fungi')) {
-            query = query.or(`common_name_chi.ilike.%${currentSearch}%,common_name_eng.ilike.%${currentSearch}%,scientific_name.ilike.%${currentSearch}%,alias_common_name_chi.ilike.%${currentSearch}%,alias_common_name_eng.ilike.%${currentSearch}%,alias_scientific_name.ilike.%${currentSearch}%`);
+        if (currentSearch && (taxaType === 'fauna' || taxaType === 'fungi' || taxaType === 'algae')) {
+          query = query.or(`common_name_chi.ilike.%${currentSearch}%,common_name_eng.ilike.%${currentSearch}%,scientific_name.ilike.%${currentSearch}%,alias_common_name_chi.ilike.%${currentSearch}%,alias_common_name_eng.ilike.%${currentSearch}%,alias_scientific_name.ilike.%${currentSearch}%`);
         }
 
-        if (taxaType === 'fauna' || taxaType === 'fungi') {
-            // Sidebar filters apply in every view; table filters are handled below in table mode only.
-            Object.entries(selectedFilters.taxonomy).forEach(([level, values]) => {
-                if (values && values.length > 0) {
-                    query = query.in(level, values);
-                }
-            });
+        if (taxaType === 'fauna' || taxaType === 'fungi' || taxaType === 'algae') {
+          // Sidebar filters apply in every view; table filters are handled below in table mode only.
+          Object.entries(selectedFilters.taxonomy).forEach(([level, values]) => {
+            if (values && values.length > 0) {
+              query = query.in(level, values);
+            }
+          });
 
-            if (taxaType === 'fauna' && selectedFilters.majorGroup?.length) {
-                query = query.in('taxa_group', selectedFilters.majorGroup);
-            }
+          if ((taxaType === 'fauna' || taxaType === 'algae') && selectedFilters.majorGroup?.length) {
+            query = query.in('taxa_group', selectedFilters.majorGroup);
+          }
 
-            // Species Name Filters
-            if (selectedFilters.scientificNames?.length) {
-                query = query.in('scientific_name', selectedFilters.scientificNames);
-            }
-            if (selectedFilters.commonNamesChi?.length) {
-                query = query.in('common_name_chi', selectedFilters.commonNamesChi);
-            }
-            if (selectedFilters.commonNamesEng?.length) {
-                query = query.in('common_name_eng', selectedFilters.commonNamesEng);
-            }
+          // Species Name Filters
+          if (selectedFilters.scientificNames?.length) {
+            query = query.in('scientific_name', selectedFilters.scientificNames);
+          }
+          if (selectedFilters.commonNamesChi?.length) {
+            query = query.in('common_name_chi', selectedFilters.commonNamesChi);
+          }
+          if (selectedFilters.commonNamesEng?.length) {
+            query = query.in('common_name_eng', selectedFilters.commonNamesEng);
+          }
 
-            // IUCN Filters
-            const finalIucn = selectedFilters.iucn;
-            if (finalIucn && finalIucn.length > 0) {
-                query = query.in('iucn', finalIucn);
+          // IUCN Filters
+          const finalIucn = selectedFilters.iucn;
+          if (finalIucn && finalIucn.length > 0) {
+            query = query.in('iucn', finalIucn);
+          }
+
+          // Native Status
+          // Protection Filters (Cap. 170 & Cap. 586) - Fauna / Algae 類別生效
+          if (taxaType === 'fauna' || taxaType === 'algae') {
+            if (selectedFilters.isCap170) {
+              query = query.eq('cap170', 'Y');
             }
-            
-            // Native Status
-            // Protection Filters (Cap. 170 & Cap. 586) - 僅在動物類別生效
-            if (taxaType === 'fauna') {
-              if (selectedFilters.isCap170) {
-                  query = query.eq('cap170', 'Y');
-              }
-              if (selectedFilters.isCap586) {
-                  query = query.eq('cap586', 'Y');
-              }
+            if (selectedFilters.isCap586) {
+              query = query.eq('cap586', 'Y');
             }
+          }
 
         } else {
-            // Flora Filters
-            // 1. Search Logic
-            const ps = (plantFilters.searchQuery || searchQuery || '').trim();
-            if (ps) {
-                query = query.or(`scientific_name.ilike.%${ps}%,common_name_chi.ilike.%${ps}%,common_name_eng.ilike.%${ps}%,alias_scientific_name.ilike.%${ps}%,alias_common_name_chi.ilike.%${ps}%,alias_common_name_eng.ilike.%${ps}%`);
-            }
-            
-            // 2. Taxonomy Filters (Sidebar Priority)
-            // 確保只有在陣列真正有值時才加入過濾條件
-            if (plantFilters.categories && plantFilters.categories.length > 0) {
-                query = query.in('category_eng', plantFilters.categories);
-            }
-            if (plantFilters.families && plantFilters.families.length > 0) {
-                query = query.in('family_eng', plantFilters.families);
-            }
-            if (plantFilters.genuses && plantFilters.genuses.length > 0) {
-                query = query.in('genus_eng', plantFilters.genuses);
-            }
-            if (plantFilters.scientificNames && plantFilters.scientificNames.length > 0) {
-                query = query.in('scientific_name', plantFilters.scientificNames);
-            }
-            if (plantFilters.commonNamesChi && plantFilters.commonNamesChi.length > 0) {
-                query = query.in('common_name_chi', plantFilters.commonNamesChi);
-            }
-            if (plantFilters.commonNamesEng && plantFilters.commonNamesEng.length > 0) {
-                query = query.in('common_name_eng', plantFilters.commonNamesEng);
-            }
-            
-            // 3. Table Mode Overrides (Only if active in table mode)
-            if (displayMode === 'table') {
-                if (tableFilters.scientific_name?.length > 0) query = query.in('scientific_name', tableFilters.scientific_name);
-                if (tableFilters.common_name?.length > 0) query = query.in('common_name_chi', tableFilters.common_name);
-            }
+          // Flora Filters
+          // 1. Search Logic
+          const ps = (plantFilters.searchQuery || searchQuery || '').trim();
+          if (ps) {
+            query = query.or(`scientific_name.ilike.%${ps}%,common_name_chi.ilike.%${ps}%,common_name_eng.ilike.%${ps}%,alias_scientific_name.ilike.%${ps}%,alias_common_name_chi.ilike.%${ps}%,alias_common_name_eng.ilike.%${ps}%`);
+          }
 
-            // 4. Native Status Filter
-            const f_origins = (displayMode === 'table' && tableFilters.native_status?.length > 0) 
-                ? tableFilters.native_status 
-                : plantFilters.origins;
+          // 2. Taxonomy Filters (Sidebar Priority)
+          // 確保只有在陣列真正有值時才加入過濾條件
+          if (plantFilters.categories && plantFilters.categories.length > 0) {
+            query = query.in('category_eng', plantFilters.categories);
+          }
+          if (plantFilters.families && plantFilters.families.length > 0) {
+            query = query.in('family_eng', plantFilters.families);
+          }
+          if (plantFilters.genuses && plantFilters.genuses.length > 0) {
+            query = query.in('genus_eng', plantFilters.genuses);
+          }
+          if (plantFilters.scientificNames && plantFilters.scientificNames.length > 0) {
+            query = query.in('scientific_name', plantFilters.scientificNames);
+          }
+          if (plantFilters.commonNamesChi && plantFilters.commonNamesChi.length > 0) {
+            query = query.in('common_name_chi', plantFilters.commonNamesChi);
+          }
+          if (plantFilters.commonNamesEng && plantFilters.commonNamesEng.length > 0) {
+            query = query.in('common_name_eng', plantFilters.commonNamesEng);
+          }
 
-            if (f_origins && f_origins.length > 0) {
-                const expandedOrigins = f_origins.flatMap((o: string) => 
-                    o === 'Native' ? ['Native', '原生'] : o === 'Exotic' ? ['Exotic', '外來'] : [o]
-                );
-                query = query.in('origin', expandedOrigins);
-            }
-            
-            if (plantFilters.isCap96) query = query.eq('is_cap96', 'Y');
-            if (plantFilters.isCap586) query = query.eq('is_cap586', 'Y');
-            if (plantFilters.floweringMonths.length > 0) query = query.overlaps('flowering_months', plantFilters.floweringMonths);
-            if (plantFilters.fruitingMonths.length > 0) query = query.overlaps('fruiting_months', plantFilters.fruitingMonths);
-            if (plantFilters.isRare) query = query.neq('hk_rare_precious_note', 'No');
-            if (plantFilters.isInChinaRedBook) query = query.neq('china_red_data_book_note', '沒有列入');
+          // 3. Table Mode Overrides (Only if active in table mode)
+          if (displayMode === 'table') {
+            if (tableFilters.scientific_name?.length > 0) query = query.in('scientific_name', tableFilters.scientific_name);
+            if (tableFilters.common_name?.length > 0) query = query.in('common_name_chi', tableFilters.common_name);
+          }
+
+          // 4. Native Status Filter
+          const f_origins = (displayMode === 'table' && tableFilters.native_status?.length > 0)
+            ? tableFilters.native_status
+            : plantFilters.origins;
+
+          if (f_origins && f_origins.length > 0) {
+            const expandedOrigins = f_origins.flatMap((o: string) =>
+              o === 'Native' ? ['Native', '原生'] : o === 'Exotic' ? ['Exotic', '外來'] : [o]
+            );
+            query = query.in('origin', expandedOrigins);
+          }
+
+          if (plantFilters.isCap96) query = query.eq('is_cap96', 'Y');
+          if (plantFilters.isCap586) query = query.eq('is_cap586', 'Y');
+          if (plantFilters.floweringMonths.length > 0) query = query.overlaps('flowering_months', plantFilters.floweringMonths);
+          if (plantFilters.fruitingMonths.length > 0) query = query.overlaps('fruiting_months', plantFilters.fruitingMonths);
+          if (plantFilters.isRare) query = query.neq('hk_rare_precious_note', 'No');
+          if (plantFilters.isInChinaRedBook) query = query.neq('china_red_data_book_note', '沒有列入');
         }
 
         // Apply Table Filters (for list mode)
@@ -410,22 +416,22 @@ export default function HomeClient() {
           Object.entries(tableFilters).forEach(([key, value]) => {
             if (value.length === 0) return;
             if (key === 'native_status' && taxaType === 'flora') return;
-            
+
             // Map table keys to actual DB columns - 統一使用英文欄位作為 Filter Key
-            const dbKey = key === 'common_name' 
+            const dbKey = key === 'common_name'
               ? 'common_name_chi'
               : key === 'scientific_name' ? 'scientific_name'
-              : key === 'order' ? ((taxaType === 'fauna' || taxaType === 'fungi') ? 'order_eng' : 'family_eng')
-              : key === 'family' ? 'family_eng'
-              : key === 'genus' ? 'genus_eng'
-              : key === 'iucn' ? ((taxaType === 'fauna' || taxaType === 'fungi') ? 'iucn' : 'hk_rare_precious_note')
-              : key;
+                : key === 'order' ? ((taxaType === 'fauna' || taxaType === 'fungi' || taxaType === 'algae') ? 'order_eng' : 'family_eng')
+                  : key === 'family' ? 'family_eng'
+                    : key === 'genus' ? 'genus_eng'
+                      : key === 'iucn' ? ((taxaType === 'fauna' || taxaType === 'fungi' || taxaType === 'algae') ? 'iucn' : 'hk_rare_precious_note')
+                        : key;
 
             if (Array.isArray(value)) {
               if (dbKey === 'iucn' && value.includes('NE')) {
                 // 處理 NE: 包含簡寫 'NE'、NULL 或空字串
                 const otherValues = value.filter(v => v !== 'NE');
-                const filterParts = [`iucn.is.null`, `iucn.eq.""` , `iucn.eq.NE` ];
+                const filterParts = [`iucn.is.null`, `iucn.eq.""`, `iucn.eq.NE`];
                 if (otherValues.length > 0) {
                   filterParts.push(`iucn.in.(${otherValues.map(v => `"${v}"`).join(',')})`);
                 }
@@ -437,7 +443,7 @@ export default function HomeClient() {
           });
         }
 
-        const fieldMap: Record<string, string> = (taxaType === 'fauna' || taxaType === 'fungi') ? {
+        const fieldMap: Record<string, string> = (taxaType === 'fauna' || taxaType === 'fungi' || taxaType === 'algae') ? {
           'common_name': language === 'zh' ? 'common_name_chi' : 'common_name_eng',
           'scientific_name': 'scientific_name',
           'rarity': 'iucn',
@@ -479,10 +485,10 @@ export default function HomeClient() {
         const isFromSpeciesClick = isFromSpeciesClickRef.current;
 
         if (
-          typeof window !== 'undefined' && 
-          window.innerWidth <= 1100 && 
-          total <= 3 && 
-          !hasOpenSpecies && 
+          typeof window !== 'undefined' &&
+          window.innerWidth <= 1100 &&
+          total <= 3 &&
+          !hasOpenSpecies &&
           !isFromSpeciesClick
         ) {
           setIsFilterOpen(true);
@@ -498,17 +504,19 @@ export default function HomeClient() {
   useEffect(() => {
     const fetchTableMetadata = async () => {
       if (isAuthLoading) return;
-      
-      const rpcName = taxaType === 'fauna' 
-        ? 'get_fauna_table_metadata' 
-        : taxaType === 'fungi' 
-          ? 'get_fungi_table_metadata' 
-          : 'get_flora_table_metadata';
-      const currentSearch = (taxaType === 'fauna' || taxaType === 'fungi')
-        ? searchQuery.trim() 
+
+      const rpcName = taxaType === 'fauna'
+        ? 'get_fauna_table_metadata'
+        : taxaType === 'fungi'
+          ? 'get_fungi_table_metadata'
+          : taxaType === 'algae'
+            ? 'get_algae_table_metadata'
+            : 'get_flora_table_metadata';
+      const currentSearch = (taxaType === 'fauna' || taxaType === 'fungi' || taxaType === 'algae')
+        ? searchQuery.trim()
         : (searchQuery.trim() || plantFilters.searchQuery.trim());
-      
-      const params = taxaType === 'fauna' ? {
+
+      const params = (taxaType === 'fauna' || taxaType === 'algae') ? {
         p_search: currentSearch,
         p_phylum: (tableFilters.phylum?.length > 0) ? tableFilters.phylum : (selectedFilters.taxonomy?.phylum_eng || []),
         p_class: (tableFilters.class?.length > 0) ? tableFilters.class : (selectedFilters.taxonomy?.class_eng || []),
@@ -543,20 +551,20 @@ export default function HomeClient() {
 
       try {
         const { data, error } = await supabaseSingleton.rpc(rpcName, params);
-        
+
         if (error) throw error;
-        
+
         // Data 為一個包含了各個欄位統計資訊的 JSON 對象
         const metadata = data || {};
-        
+
         const safeMetadata: Record<string, PlantMetadataItem[]> = {};
-        const keys = (taxaType === 'fauna' || taxaType === 'fungi')
-            ? ['order', 'family', 'scientific_name', 'common_name', 'iucn', 'native_status']
-            : ['family', 'genus', 'scientific_name', 'common_name', 'iucn', 'native_status'];
-        
+        const keys = (taxaType === 'fauna' || taxaType === 'fungi' || taxaType === 'algae')
+          ? ['order', 'family', 'scientific_name', 'common_name', 'iucn', 'native_status']
+          : ['family', 'genus', 'scientific_name', 'common_name', 'iucn', 'native_status'];
+
         keys.forEach(key => {
-            const values = metadata[key];
-            safeMetadata[key] = Array.isArray(values) ? values as PlantMetadataItem[] : [];
+          const values = metadata[key];
+          safeMetadata[key] = Array.isArray(values) ? values as PlantMetadataItem[] : [];
         });
 
         setTableMetadata(safeMetadata);
@@ -606,13 +614,13 @@ export default function HomeClient() {
     if (pendingTaxonomyFilter) {
       const { level, value } = pendingTaxonomyFilter;
       const faunaTaxaLevels = ['phylum_eng', 'class_eng', 'order_eng', 'family_eng', 'genus_eng', 'informal_group_eng'];
-      
+
       if (faunaTaxaLevels.includes(level)) {
         setTaxaType('fauna');
         setPlantFilters(INITIAL_PLANT_FILTERS); // 清空植物過濾器，避免衝突
-        
+
         const cleanTaxonomy: SelectedFilters['taxonomy'] = {
-          phylum_eng: [], class_eng: [], order_eng: [], family_eng: [], genus_eng: [], informal_group_eng: [] 
+          phylum_eng: [], class_eng: [], order_eng: [], family_eng: [], genus_eng: [], informal_group_eng: []
         };
         if (level in cleanTaxonomy) cleanTaxonomy[level as TaxonomyLevel] = [value];
         setSelectedFilters({
@@ -628,18 +636,18 @@ export default function HomeClient() {
           majorGroup: [],
           iucn: []
         });
-        
+
         setPlantFilters({
           ...INITIAL_PLANT_FILTERS,
           [level]: [value],
           searchQuery: ''
         });
       }
-      
+
       setSearchQuery('');
       setIsFilterOpen(true);
       setCurrentPage(1);
-      
+
       // 重要：處理完畢後清空請求，防止重複觸發
       setPendingTaxonomyFilter(null);
     }
@@ -688,7 +696,7 @@ export default function HomeClient() {
 
     // 處理類型切換參數 (URL Override)
     const typeFromUrl = searchParams.get('type') as TaxaType | null;
-    if (typeFromUrl && (typeFromUrl === 'fauna' || typeFromUrl === 'flora' || typeFromUrl === 'fungi')) {
+    if (typeFromUrl && (typeFromUrl === 'fauna' || typeFromUrl === 'flora' || typeFromUrl === 'fungi' || typeFromUrl === 'algae')) {
       setTaxaType(typeFromUrl);
     }
 
@@ -717,8 +725,8 @@ export default function HomeClient() {
       isFromSpeciesClickRef.current = true;
       setIsFilterOpen(false);
       hasTaxonomyParam = true;
-    } else if (typeFromUrl === 'flora' || typeFromUrl === 'fungi') {
-      // 由首頁 Flora / Fungi 卡片進入時同樣立即收起 Sidebar 直接顯示結果
+    } else if (typeFromUrl === 'flora' || typeFromUrl === 'fungi' || typeFromUrl === 'algae') {
+      // 由首頁 Flora / Fungi / Algae 卡片進入時同樣立即收起 Sidebar 直接顯示結果
       isFromSpeciesClickRef.current = true;
       setIsFilterOpen(false);
     }
@@ -726,7 +734,7 @@ export default function HomeClient() {
     // 處理分類搜尋參數
     const faunaTaxaLevels = ['phylum_eng', 'class_eng', 'order_eng', 'family_eng', 'genus_eng', 'informal_group_eng'];
     const floraTaxaLevels = ['categories', 'families', 'genuses'];
-    
+
     // 檢查動物分類
     if (!hasTaxonomyParam) {
       for (const level of faunaTaxaLevels) {
@@ -734,7 +742,7 @@ export default function HomeClient() {
         if (val) {
           setTaxaType('fauna');
           const cleanTaxonomy: SelectedFilters['taxonomy'] = {
-            phylum_eng: [], class_eng: [], order_eng: [], family_eng: [], genus_eng: [], informal_group_eng: [] 
+            phylum_eng: [], class_eng: [], order_eng: [], family_eng: [], genus_eng: [], informal_group_eng: []
           };
           if (level in cleanTaxonomy) cleanTaxonomy[level as TaxonomyLevel] = [val];
           setSelectedFilters({
@@ -742,14 +750,14 @@ export default function HomeClient() {
             majorGroup: [],
             iucn: []
           });
-          setSearchQuery(''); 
+          setSearchQuery('');
           setIsFilterOpen(true);
           hasTaxonomyParam = true;
           break;
         }
       }
     }
-    
+
     // 檢查植物分類
     if (!hasTaxonomyParam) {
       for (const level of floraTaxaLevels) {
@@ -788,12 +796,12 @@ export default function HomeClient() {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-900 font-sans selection:bg-emerald-100 selection:text-emerald-900 relative overflow-hidden">
         <Header />
-        
+
         {/* Background Ambience */}
         <div className="absolute inset-0 z-0 pointer-events-none">
           <div className="absolute inset-0 bg-gradient-to-b from-slate-900/90 via-slate-900/95 to-slate-950 z-10" />
           <Image
-            src="/cloudinary/dpvdoeoc0/image/upload/f_auto,q_auto/v1786118511/hero_bg/photo-1518173946687-a4c8892bbd9f.jpg" 
+            src="/cloudinary/dpvdoeoc0/image/upload/f_auto,q_auto/v1786118511/hero_bg/photo-1518173946687-a4c8892bbd9f.jpg"
             alt="Nature Background"
             fill
             sizes="100vw"
@@ -803,7 +811,7 @@ export default function HomeClient() {
         </div>
 
         <main className="relative z-20 max-w-4xl mx-auto px-6 pt-36 pb-20 min-h-[85vh] flex items-center justify-center">
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0, y: 20, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             className="w-full bg-white/95 backdrop-blur-2xl rounded-[3rem] p-8 sm:p-12 shadow-2xl border border-white/80 text-center relative overflow-hidden"
@@ -862,27 +870,27 @@ export default function HomeClient() {
 
           {/* Sidebar Area */}
           <div className="shrink-0 min-[1101px]:w-[340px]">
-            
+
             <SidebarFilter
-                isOpen={isFilterOpen}
-                onClose={() => setIsFilterOpen(false)}
-                onFilterChange={handleSidebarFilterChange}
-                onSearchSubmit={handleSidebarSearchSubmit}
-                searchQuery={searchQuery}
-                selectedFilters={selectedFilters}
-                activeTaxaType={taxaType}
-                onTaxaChange={handleTaxaChange}
-                plantFilters={taxaType === 'flora' ? {
-                  filters: plantFilters,
-                  setFilters: handlePlantFiltersChange,
-                  availableCategories: availablePlantMeta.categories,
-                  availableFamilies: availablePlantMeta.families,
-                  availableGenuses: availablePlantMeta.genuses,
-                  availableScientificNames: availablePlantMeta.scientificNames,
-                  availableCommonNamesChi: availablePlantMeta.commonNamesChi,
-                  availableCommonNamesEng: availablePlantMeta.commonNamesEng,
-                  onReset: resetPlantFilters,
-                } : undefined}
+              isOpen={isFilterOpen}
+              onClose={() => setIsFilterOpen(false)}
+              onFilterChange={handleSidebarFilterChange}
+              onSearchSubmit={handleSidebarSearchSubmit}
+              searchQuery={searchQuery}
+              selectedFilters={selectedFilters}
+              activeTaxaType={taxaType}
+              onTaxaChange={handleTaxaChange}
+              plantFilters={taxaType === 'flora' ? {
+                filters: plantFilters,
+                setFilters: handlePlantFiltersChange,
+                availableCategories: availablePlantMeta.categories,
+                availableFamilies: availablePlantMeta.families,
+                availableGenuses: availablePlantMeta.genuses,
+                availableScientificNames: availablePlantMeta.scientificNames,
+                availableCommonNamesChi: availablePlantMeta.commonNamesChi,
+                availableCommonNamesEng: availablePlantMeta.commonNamesEng,
+                onReset: resetPlantFilters,
+              } : undefined}
             />
           </div>
 
@@ -890,120 +898,120 @@ export default function HomeClient() {
           <div className="flex-1 min-w-0">
 
 
-               {/* Advanced Toolbar: Sort, Results & Paging (Desktop/Tablet Only) */}
-               <div 
-                ref={toolbarRef}
-                className={`hidden md:flex relative z-40 flex-nowrap items-center justify-between bg-white/80 backdrop-blur-2xl px-6 py-2.5 rounded-[1.25rem] shadow-xl shadow-slate-200/40 border border-slate-200/50 ring-1 ring-white/50 mb-8 scale-in duration-500 gap-4 transition-opacity ${isExpanded ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
-              >
-                {/* Left: Filter Toggle (visible when needed) */}
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    onClick={() => setIsFilterOpen(true)}
-                    className="min-[1101px]:hidden p-2.5 bg-emerald-50 text-emerald-600 rounded-xl hover:bg-emerald-600 hover:text-white transition-all shadow-sm"
-                    title={t('filter.title')}
-                  >
-                    <Filter className="w-4 h-4" />
-                  </button>
-                </div>
+            {/* Advanced Toolbar: Sort, Results & Paging (Desktop/Tablet Only) */}
+            <div
+              ref={toolbarRef}
+              className={`hidden md:flex relative z-40 flex-nowrap items-center justify-between bg-white px-6 py-2.5 rounded-[1.25rem] shadow-xl border border-slate-100 mb-8 scale-in duration-500 gap-4 transition-opacity ${isExpanded ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
+            >
+              {/* Left: Filter Toggle (visible when needed) */}
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={() => setIsFilterOpen(true)}
+                  className="min-[1101px]:hidden p-2.5 bg-emerald-50 text-emerald-600 rounded-xl hover:bg-emerald-600 hover:text-white transition-all shadow-sm"
+                  title={t('filter.title')}
+                >
+                  <Filter className="w-4 h-4" />
+                </button>
+              </div>
 
-                {/* Center: Controls Grouped Tightly with Custom Scroll */}
-                <div className="flex-1 min-w-0 flex items-center justify-center">
-                  <div className="flex items-center gap-2 lg:gap-4 bg-slate-50/50 p-1 rounded-2xl border border-slate-100/50 overflow-x-auto custom-scrollbar scroll-smooth">
-                    <div className="flex items-center gap-2 pl-2 shrink-0">
-                      {showLabels && <span className="text-[10px] font-black uppercase tracking-widest text-slate-400 whitespace-nowrap">{t('sort.label')}</span>}
-                      <CustomDropdown
-                        size="sm"
-                        disabled={displayMode === 'table'}
-                        options={[
-                          { 
-                            value: 'common_name', 
-                            label: (sortBy === 'common_name' && sortOrder === 'desc') ? t('sort.common_name').replace('A-Z', 'Z-A') : t('sort.common_name')
-                          },
-                          { 
-                            value: 'scientific_name', 
-                            label: (sortBy === 'scientific_name' && sortOrder === 'desc') ? t('sort.scientific_name').replace('A-Z', 'Z-A') : t('sort.scientific_name')
-                          },
-                          { 
-                            value: 'rarity', 
-                            label: (sortBy === 'rarity' && sortOrder === 'desc') ? t('sort.rarity').replace('High First', 'Low First') : t('sort.rarity')
-                          }
-                        ]}
-                        value={sortBy}
-                        onChange={handleSort}
-                        className="min-w-[120px] lg:min-w-[160px]"
-                      />
-                    </div>
-
-                    {showLabels && <div className="h-4 w-px bg-slate-200/60 shrink-0" />}
-
-                    <div className="flex items-center gap-2 px-1 shrink-0">
-                      {showLabels && <span className="text-[10px] font-black uppercase tracking-widest text-slate-400 whitespace-nowrap">{t('view.per_page')}</span>}
-                      <div className="flex bg-white shadow-sm ring-1 ring-slate-100 rounded-lg p-0.5">
-                        {PAGE_SIZE_OPTIONS[displayMode].map((size) => (
-                          <button
-                            key={size}
-                            onClick={() => setItemsPerPage(size)}
-                            className={`px-2 py-1 rounded-md text-[10px] font-black transition-all ${itemsPerPage === size ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
-                          >
-                            {size}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="h-4 w-px bg-slate-200/60 shrink-0" />
-
-                    <div className="flex items-center gap-2 px-1 text-slate-300 shrink-0">
-                      {showLabels && <span className="text-[10px] font-black uppercase tracking-widest text-slate-400 whitespace-nowrap">{t('view.display_mode')}</span>}
-                      <div className="flex bg-white shadow-sm ring-1 ring-slate-100 rounded-lg p-0.5">
-                        {[
-                          { id: 'detail', icon: TableIcon, title: t('view.mode_detail') },
-                          { id: 'photo', icon: LayoutGrid, title: t('view.mode_photo') },
-                          { id: 'table', icon: List, title: t('view.mode_table') }
-                        ].map((mode) => (
-                          <button
-                            key={mode.id}
-                            onClick={() => handleDisplayModeChange(mode.id as 'detail' | 'photo' | 'table')}
-                            title={mode.title}
-                            className={`p-1.5 rounded-md transition-all ${displayMode === mode.id ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
-                          >
-                            <mode.icon className="w-3.5 h-3.5" />
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Right: Compact Pagination & Results Count */}
-                <div className="flex items-center gap-4 shrink-0 bg-white/80 md:bg-transparent pl-2">
-                  <div className="flex items-center gap-1 bg-white ring-1 ring-slate-100 rounded-xl p-1 shadow-sm">
-                    <button
-                      disabled={currentPage === 1}
-                      onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                      className="p-1 rounded-lg text-slate-400 hover:bg-slate-50 disabled:opacity-30 transition-all"
-                    >
-                      <ChevronLeft className="w-4 h-4" />
-                    </button>
-                    <span className="text-[11px] font-black text-slate-700 px-2 min-w-[50px] text-center whitespace-nowrap">
-                      {currentPage} <span className="text-slate-300 mx-0.5">/</span> {totalPages || 1}
-                    </span>
-                    <button
-                      disabled={currentPage === totalPages || totalPages === 0}
-                      onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                      className="p-1 rounded-lg text-slate-400 hover:bg-slate-50 disabled:opacity-30 transition-all"
-                    >
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
+              {/* Center: Controls Grouped Tightly with Custom Scroll */}
+              <div className="flex-1 min-w-0 flex items-center justify-center">
+                <div className="flex items-center gap-2 lg:gap-4 bg-slate-50/50 p-1 rounded-2xl border border-slate-100/50 overflow-x-auto custom-scrollbar scroll-smooth">
+                  <div className="flex items-center gap-2 pl-2 shrink-0">
+                    {showLabels && <span className="text-[10px] font-black uppercase tracking-widest text-slate-400 whitespace-nowrap">{t('sort.label')}</span>}
+                    <CustomDropdown
+                      size="sm"
+                      disabled={displayMode === 'table'}
+                      options={[
+                        {
+                          value: 'common_name',
+                          label: (sortBy === 'common_name' && sortOrder === 'desc') ? t('sort.common_name').replace('A-Z', 'Z-A') : t('sort.common_name')
+                        },
+                        {
+                          value: 'scientific_name',
+                          label: (sortBy === 'scientific_name' && sortOrder === 'desc') ? t('sort.scientific_name').replace('A-Z', 'Z-A') : t('sort.scientific_name')
+                        },
+                        {
+                          value: 'rarity',
+                          label: (sortBy === 'rarity' && sortOrder === 'desc') ? t('sort.rarity').replace('High First', 'Low First') : t('sort.rarity')
+                        }
+                      ]}
+                      value={sortBy}
+                      onChange={handleSort}
+                      className="min-w-[120px] lg:min-w-[160px]"
+                    />
                   </div>
 
-                  <div className="bg-slate-900 text-white px-4 py-2 rounded-xl flex items-center gap-2 shadow-lg shadow-slate-200">
-                    <span className="text-xs font-black tracking-tight whitespace-nowrap">
-                      {totalResultCount} <span className="opacity-60 text-[10px] ml-1 uppercase">{t('results.unit')}</span>
-                    </span>
+                  {showLabels && <div className="h-4 w-px bg-slate-200/60 shrink-0" />}
+
+                  <div className="flex items-center gap-2 px-1 shrink-0">
+                    {showLabels && <span className="text-[10px] font-black uppercase tracking-widest text-slate-400 whitespace-nowrap">{t('view.per_page')}</span>}
+                    <div className="flex bg-white shadow-sm ring-1 ring-slate-100 rounded-lg p-0.5">
+                      {PAGE_SIZE_OPTIONS[displayMode].map((size) => (
+                        <button
+                          key={size}
+                          onClick={() => setItemsPerPage(size)}
+                          className={`px-2 py-1 rounded-md text-[10px] font-black transition-all ${itemsPerPage === size ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
+                        >
+                          {size}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="h-4 w-px bg-slate-200/60 shrink-0" />
+
+                  <div className="flex items-center gap-2 px-1 text-slate-300 shrink-0">
+                    {showLabels && <span className="text-[10px] font-black uppercase tracking-widest text-slate-400 whitespace-nowrap">{t('view.display_mode')}</span>}
+                    <div className="flex bg-white shadow-sm ring-1 ring-slate-100 rounded-lg p-0.5">
+                      {[
+                        { id: 'detail', icon: TableIcon, title: t('view.mode_detail') },
+                        { id: 'photo', icon: LayoutGrid, title: t('view.mode_photo') },
+                        { id: 'table', icon: List, title: t('view.mode_table') }
+                      ].map((mode) => (
+                        <button
+                          key={mode.id}
+                          onClick={() => handleDisplayModeChange(mode.id as 'detail' | 'photo' | 'table')}
+                          title={mode.title}
+                          className={`p-1.5 rounded-md transition-all ${displayMode === mode.id ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
+                        >
+                          <mode.icon className="w-3.5 h-3.5" />
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </div>
+
+              {/* Right: Compact Pagination & Results Count */}
+              <div className="flex items-center gap-4 shrink-0 bg-white/80 md:bg-transparent pl-2">
+                <div className="flex items-center gap-1 bg-white ring-1 ring-slate-100 rounded-xl p-1 shadow-sm">
+                  <button
+                    disabled={currentPage === 1}
+                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                    className="p-1 rounded-lg text-slate-400 hover:bg-slate-50 disabled:opacity-30 transition-all"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <span className="text-[11px] font-black text-slate-700 px-2 min-w-[50px] text-center whitespace-nowrap">
+                    {currentPage} <span className="text-slate-300 mx-0.5">/</span> {totalPages || 1}
+                  </span>
+                  <button
+                    disabled={currentPage === totalPages || totalPages === 0}
+                    onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                    className="p-1 rounded-lg text-slate-400 hover:bg-slate-50 disabled:opacity-30 transition-all"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="bg-slate-900 text-white px-4 py-2 rounded-xl flex items-center gap-2 shadow-lg shadow-slate-200">
+                  <span className="text-xs font-black tracking-tight whitespace-nowrap">
+                    {totalResultCount} <span className="opacity-60 text-[10px] ml-1 uppercase">{t('results.unit')}</span>
+                  </span>
+                </div>
+              </div>
+            </div>
 
             {/* Mobile Specialized Toolbar */}
             <MobileToolbar
@@ -1051,31 +1059,31 @@ export default function HomeClient() {
                   <div className={`
                       grid gap-3 md:gap-6 animate-in fade-in duration-700
                       ${displayMode === 'photo'
-                          ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 min-[1101px]:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'
-                          : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 min-[1101px]:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4'}
+                      ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 min-[1101px]:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'
+                      : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 min-[1101px]:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4'}
                   `}>
-                      {species.map((item, idx) => (
-                      <SpeciesCard 
-                          key={item.id} 
-                          species={item} 
-                          isPlant={taxaType === 'flora'} 
-                          mode={displayMode}
-                          priority={idx < 4}
-                          onTaxonomyClick={handleTaxonomyClick}
+                    {species.map((item, idx) => (
+                      <SpeciesCard
+                        key={item.id}
+                        species={item}
+                        isPlant={taxaType === 'flora'}
+                        mode={displayMode}
+                        priority={idx < 4}
+                        onTaxonomyClick={handleTaxonomyClick}
                       />
-                      ))}
+                    ))}
                   </div>
 
                   {species.length === 0 && (
                     <div className="flex flex-col items-center justify-center py-32 text-center">
-                        <FilterX className="w-16 h-16 text-slate-200 mb-6" />
-                        <h3 className="text-xl font-black text-slate-800">找不到結果</h3>
-                        <p className="text-slate-400 mt-2">嘗試調整篩選條件或搜尋關鍵字</p>
+                      <FilterX className="w-16 h-16 text-slate-200 mb-6" />
+                      <h3 className="text-xl font-black text-slate-800">找不到結果</h3>
+                      <p className="text-slate-400 mt-2">嘗試調整篩選條件或搜尋關鍵字</p>
                     </div>
                   )}
                 </>
               )}
-              
+
               {/* Full Pagination Navigation */}
               {!isLoading && totalPages > 1 && (
                   <div className="mt-4 sm:mt-6 pt-3 sm:pt-4 border-t border-slate-200/60 flex flex-col items-center gap-4 sm:gap-6">
@@ -1098,7 +1106,7 @@ export default function HomeClient() {
                                     setCurrentPage(p);
                                     window.scrollTo({ top: 0, behavior: 'smooth' });
                                 }}
-                                className={`w-10 h-10 rounded-xl text-sm font-black transition-all ${currentPage === p ? 'bg-emerald-600 text-white shadow-lg shadow-cyan-200' : 'text-slate-500 hover:bg-slate-100'}`}
+                                className={`w-10 h-10 rounded-xl text-sm font-black transition-all ${currentPage === p ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-100'}`}
                                 >
                                 {p}
                                 </button>
@@ -1114,10 +1122,10 @@ export default function HomeClient() {
                         </button>
                     </div>
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                        {t('pagination.showing')} {Math.min(totalResultCount, (currentPage - 1) * itemsPerPage + 1)}-{Math.min(totalResultCount, currentPage * itemsPerPage)} {t('pagination.of')} {totalResultCount} {t('pagination.species')}
+                      {t('pagination.showing')} {Math.min(totalResultCount, (currentPage - 1) * itemsPerPage + 1)}-{Math.min(totalResultCount, currentPage * itemsPerPage)} {t('pagination.of')} {totalResultCount} {t('pagination.species')}
                     </p>
                   </div>
-                )}
+              )}
 
             </div>
           </div>

@@ -6,7 +6,7 @@ import type { InatObservation } from './inaturalist';
 export interface GridSpeciesSelection {
   taxa_id: string;
   scientific_name: string;
-  taxa_group: 'FAUNA' | 'FLORA' | 'FUNGI';
+  taxa_group: 'FAUNA' | 'FLORA' | 'FUNGI' | 'ALGAE';
   inat_id?: number | null;
   iucn?: string | null;
   hkbih_scientific_name?: string | null;

@@ -7,7 +7,7 @@ export interface SuggestionItem {
   common_name_chi?: string;
   common_name_eng?: string;
   scientific_name: string;
-  taxa_group: 'FAUNA' | 'FLORA' | 'FUNGI';
+  taxa_group: 'FAUNA' | 'FLORA' | 'FUNGI' | 'ALGAE';
   major_group?: string | null;
   category?: string;
   family_eng?: string;
@@ -170,7 +170,7 @@ function parseMapSuggestionFilters(rawFilters: string | null): MapSuggestionFilt
 }
 
 function hasUnsupportedMapFilters(type: string, filters: MapSuggestionFilters): boolean {
-  if (type === 'fauna') return false;
+  if (type === 'fauna' || type === 'algae') return false;
   if (type === 'fungi') {
     return filters.majorGroup.length > 0 || filters.isCap170 || filters.isCap586;
   }
@@ -209,6 +209,7 @@ export async function GET(req: NextRequest) {
     let faunaResults: SuggestionItem[] = [];
     let floraResults: SuggestionItem[] = [];
     let fungiResults: SuggestionItem[] = [];
+    let algaeResults: SuggestionItem[] = [];
 
     // 1. 檢索 Fauna (動物)
     if (type === 'fauna' || type === 'all') {
@@ -349,8 +350,52 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // 4. 依據相關度進行排序
-    const combined = [...faunaResults, ...floraResults, ...fungiResults];
+    // 4. 檢索 Algae (藻類)
+    if (type === 'algae' || type === 'all') {
+      try {
+        let algaeQuery = supabase
+          .from('algae_species')
+          .select(mapMode
+            ? 'taxa_id, id, common_name_chi, common_name_eng, scientific_name, phylum_eng, class_eng, order_eng, family_eng, genus_eng, informal_group_eng, major_group:taxa_group, inat_id, hkbih_scientific_name, ebird_species_code, iucn, cap170, cap586'
+            : 'taxa_id, id, common_name_chi, common_name_eng, scientific_name, class_eng, family_eng, order_eng, inat_id, hkbih_scientific_name');
+
+        if (searchPattern) {
+          algaeQuery = algaeQuery.or(`common_name_chi.ilike.${searchPattern},common_name_eng.ilike.${searchPattern},scientific_name.ilike.${searchPattern},alias_common_name_chi.ilike.${searchPattern},alias_scientific_name.ilike.${searchPattern}`);
+        }
+
+        if (activeFilters) {
+          for (const [level, values] of Object.entries(activeFilters.taxonomy)) {
+            if (values?.length) algaeQuery = algaeQuery.in(level, values);
+          }
+          if (activeFilters.majorGroup.length) algaeQuery = algaeQuery.in('taxa_group', activeFilters.majorGroup);
+          if (activeFilters.scientificNames.length) algaeQuery = algaeQuery.in('scientific_name', activeFilters.scientificNames);
+          if (activeFilters.commonNamesChi.length) algaeQuery = algaeQuery.in('common_name_chi', activeFilters.commonNamesChi);
+          if (activeFilters.commonNamesEng.length) algaeQuery = algaeQuery.in('common_name_eng', activeFilters.commonNamesEng);
+          if (activeFilters.iucn.length) algaeQuery = algaeQuery.in('iucn', activeFilters.iucn);
+          if (activeFilters.isCap170) algaeQuery = algaeQuery.eq('cap170', 'Y');
+          if (activeFilters.isCap586) algaeQuery = algaeQuery.eq('cap586', 'Y');
+        }
+
+        const { data: algaeData, error: algaeErr } = await algaeQuery.limit(limit);
+
+        if (algaeErr && mapMode) throw algaeErr;
+        if (!algaeErr && algaeData) {
+          algaeResults = algaeData.map((item: SpeciesSuggestionRow) => ({
+            ...item,
+            taxa_id: item.taxa_id || `algae_${item.id}`,
+            taxa_group: 'ALGAE' as const,
+            major_group: item.major_group,
+            category: item.class_eng || item.order_eng || item.family_eng || 'Algae',
+          }));
+        }
+      } catch (error) {
+        if (mapMode) throw error;
+        // Safe ignore if table not created yet
+      }
+    }
+
+    // 5. 依據相關度進行排序
+    const combined = [...faunaResults, ...floraResults, ...fungiResults, ...algaeResults];
 
     if (q) {
       const qLower = q.toLowerCase();

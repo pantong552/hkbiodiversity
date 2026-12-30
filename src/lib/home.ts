@@ -3,7 +3,7 @@ import { unstable_cache } from 'next/cache';
 
 export interface HomeTaxaGroupStat {
   group: string;
-  taxaType: 'fauna' | 'flora' | 'fungi';
+  taxaType: 'fauna' | 'flora' | 'fungi' | 'algae';
   count: number;
   labelChi?: string | null;
 }
@@ -12,6 +12,7 @@ export interface HomeStats {
   faunaCount: number;
   floraCount: number;
   fungiCount: number;
+  algaeCount: number;
   totalCount: number;
   taxaStats: HomeTaxaGroupStat[];
 }
@@ -45,12 +46,14 @@ async function fetchHomeStats(): Promise<HomeStats> {
     { count: faunaCount },
     { count: floraCount },
     { count: fungiCount },
+    { count: algaeCount },
     { data: filterStats },
     { data: taxaMappings },
   ] = await Promise.all([
     supabase.from('species').select('*', { count: 'exact', head: true }),
     supabase.from('plant_species').select('*', { count: 'exact', head: true }),
     supabase.from('fungi_species').select('*', { count: 'exact', head: true }),
+    supabase.from('algae_species').select('*', { count: 'exact', head: true }),
     supabase.rpc('get_species_filter_stats'),
     supabase
       .from('taxonomy_mappings')
@@ -103,15 +106,26 @@ async function fetchHomeStats(): Promise<HomeStats> {
     });
   }
 
+  if ((algaeCount || 0) > 0) {
+    taxaStats.push({
+      group: 'Algae',
+      taxaType: 'algae',
+      count: algaeCount || 0,
+      labelChi: '藻類',
+    });
+  }
+
   const safeFauna = faunaCount || 0;
   const safeFlora = floraCount || 0;
   const safeFungi = fungiCount || 0;
+  const safeAlgae = algaeCount || 0;
 
   return {
     faunaCount: safeFauna,
     floraCount: safeFlora,
     fungiCount: safeFungi,
-    totalCount: safeFauna + safeFlora + safeFungi,
+    algaeCount: safeAlgae,
+    totalCount: safeFauna + safeFlora + safeFungi + safeAlgae,
     taxaStats,
   };
 }

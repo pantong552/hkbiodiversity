@@ -23,7 +23,7 @@ import { useTaxonomy } from '@/context/TaxonomyContext';
 import AlertModal from '@/components/ui/AlertModal';
 
 interface TaxonomyMappingsManagerProps {
-  mode: 'fauna' | 'flora' | 'fungi';
+  mode: 'fauna' | 'flora' | 'fungi' | 'algae';
   onRequestConfirm: (action: () => Promise<void>, title?: string, message?: string) => void;
 }
 
@@ -60,6 +60,15 @@ const RANK_FIELD_MAP = {
     taxa_group: 'taxa_group',
     informal_group: 'informal_group_eng',
     life_mode: 'life_mode_eng',
+    phylum: 'phylum_eng',
+    class: 'class_eng',
+    order: 'order_eng',
+    family: 'family_eng',
+    genus: 'genus_eng'
+  } as Record<string, string>,
+  algae: {
+    taxa_group: 'taxa_group',
+    informal_group: 'informal_group_eng',
     phylum: 'phylum_eng',
     class: 'class_eng',
     order: 'order_eng',
@@ -201,12 +210,18 @@ export default function TaxonomyMappingsManager({ mode }: TaxonomyMappingsManage
     setLoading(true);
     try {
       const taxaType = mode;
-      const targetTable = mode === 'fauna' ? 'species' : (mode === 'fungi' ? 'fungi_species' : 'plant_species');
+      const targetTable = mode === 'fauna'
+        ? 'species'
+        : mode === 'fungi'
+          ? 'fungi_species'
+          : mode === 'algae'
+            ? 'algae_species'
+            : 'plant_species';
       const rankFields = RANK_FIELD_MAP[mode] || RANK_FIELD_MAP.fauna;
 
-      // 1. Fetch ALL taxonomy names from species/plant_species/fungi_species table (with pagination)
+      // 1. Fetch ALL taxonomy names from species/plant_species/fungi_species/algae_species table (with pagination)
       const distinctPromises = Object.entries(rankFields).map(async ([rank, field]) => {
-        const selectFields = (mode === 'fauna' || mode === 'fungi')
+        const selectFields = (mode === 'fauna' || mode === 'fungi' || mode === 'algae')
           ? (field === 'taxa_group' ? 'taxa_group' : `${field}, taxa_group`)
           : (field === 'category_eng' ? 'category_eng' : `${field}, category_eng`);
         const uniqueMap = new Map<string, { group: string; count: number }>();
@@ -355,7 +370,13 @@ export default function TaxonomyMappingsManager({ mode }: TaxonomyMappingsManage
       const item = originalItem;
 
       const taxaType = mode;
-      const targetTable = mode === 'fauna' ? 'species' : (mode === 'fungi' ? 'fungi_species' : 'plant_species');
+      const targetTable = mode === 'fauna'
+        ? 'species'
+        : mode === 'fungi'
+          ? 'fungi_species'
+          : mode === 'algae'
+            ? 'algae_species'
+            : 'plant_species';
       const dbField = (RANK_FIELD_MAP[mode] || RANK_FIELD_MAP.fauna)[item.rank];
 
       const isLifeMode = item.rank === 'life_mode';

@@ -53,7 +53,7 @@ function isSuggestionItem(value: unknown): value is SuggestionItem {
     && 'scientific_name' in value
     && typeof value.scientific_name === 'string'
     && 'taxa_group' in value
-    && (value.taxa_group === 'FAUNA' || value.taxa_group === 'FLORA' || value.taxa_group === 'FUNGI');
+    && (value.taxa_group === 'FAUNA' || value.taxa_group === 'FLORA' || value.taxa_group === 'FUNGI' || value.taxa_group === 'ALGAE');
 }
 
 type SortColumn = 'scientific_name' | 'common_name';
@@ -69,7 +69,7 @@ export default function MapPageSidebar({
   const shouldReduceMotion = useReducedMotion();
   const isOpen = isPanelOpen;
   const isDesktopCollapsed = !isPanelOpen;
-  const [activeTaxaType, setActiveTaxaType] = useState<'fauna' | 'flora' | 'fungi'>('fauna');
+  const [activeTaxaType, setActiveTaxaType] = useState<'fauna' | 'flora' | 'fungi' | 'algae'>('fauna');
   const [filters, setFilters] = useState<SelectedFilters>(createEmptyFilters);
   const [searchQuery, setSearchQuery] = useState('');
   const [sidebarView, setSidebarView] = useState<'filters' | 'results'>('filters');
@@ -84,7 +84,7 @@ export default function MapPageSidebar({
     if (window.innerWidth <= 1100) onPanelOpenChange(false);
   };
 
-  const handleTaxaChange = (nextTaxaType: 'fauna' | 'flora' | 'fungi') => {
+  const handleTaxaChange = (nextTaxaType: 'fauna' | 'flora' | 'fungi' | 'algae') => {
     setActiveTaxaType(nextTaxaType);
     setFilters(createEmptyFilters());
     setSearchQuery('');

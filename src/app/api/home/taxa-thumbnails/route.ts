@@ -42,8 +42,8 @@ interface InatTaxonResult {
 }
 
 interface RequestedTaxaItem {
-  key: string; // e.g. "fauna:Bird", "flora:Flora", "fungi:Fungi"
-  taxaType: 'fauna' | 'flora' | 'fungi';
+  key: string; // e.g. "fauna:Bird", "flora:Flora", "fungi:Fungi", "algae:Algae"
+  taxaType: 'fauna' | 'flora' | 'fungi' | 'algae';
   group: string;
 }
 
@@ -155,6 +155,13 @@ async function getSpeciesPool(
       } else if (item.taxaType === 'fungi') {
         const { data } = await supabase
           .from('fungi_species')
+          .select('inat_id, common_name_chi, common_name_eng, scientific_name')
+          .not('inat_id', 'is', null)
+          .limit(200);
+        rows = (data || []) as DbSpeciesCandidate[];
+      } else if (item.taxaType === 'algae') {
+        const { data } = await supabase
+          .from('algae_species')
           .select('inat_id, common_name_chi, common_name_eng, scientific_name')
           .not('inat_id', 'is', null)
           .limit(200);
@@ -344,8 +351,14 @@ export async function GET(request: NextRequest) {
       }
       const rawType = raw.slice(0, sepIdx).toLowerCase();
       const group = raw.slice(sepIdx + 1).trim();
-      const taxaType: 'fauna' | 'flora' | 'fungi' =
-        rawType === 'flora' ? 'flora' : rawType === 'fungi' ? 'fungi' : 'fauna';
+      const taxaType: 'fauna' | 'flora' | 'fungi' | 'algae' =
+        rawType === 'flora'
+          ? 'flora'
+          : rawType === 'fungi'
+            ? 'fungi'
+            : rawType === 'algae'
+              ? 'algae'
+              : 'fauna';
       return { key: `${taxaType}:${group}`, taxaType, group };
     })
     .filter((item) => Boolean(item.group));

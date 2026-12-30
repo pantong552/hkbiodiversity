@@ -59,7 +59,7 @@ const IUCN_MAP: Record<string, string> = {
 // 與 SpeciesDetailEditor 中下拉選單對應的標準 IUCN 代碼
 const VALID_IUCN_CODES = new Set(['LC', 'NT', 'VU', 'EN', 'CR', 'EW', 'EX', 'DD', 'NE']);
 
-type SpeciesTable = 'species' | 'plant_species' | 'fungi_species';
+type SpeciesTable = 'species' | 'plant_species' | 'fungi_species' | 'algae_species';
 
 interface RankEntry {
   eng?: string | null;
@@ -806,7 +806,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => ({}));
     const rawName = typeof body.scientificName === 'string' ? body.scientificName : '';
     const table: SpeciesTable =
-      body.table === 'plant_species' || body.table === 'fungi_species'
+      body.table === 'plant_species' || body.table === 'fungi_species' || body.table === 'algae_species'
         ? body.table
         : 'species';
 

@@ -23,12 +23,15 @@ import { SpeciesDraft } from '@/types/speciesDraft';
 import { AnatomyIllustration, EMPTY_ANATOMY_ILLUSTRATION } from '@/types/anatomy';
 import { anatomyIllustrationToDatabase, anatomyIllustrationToLegacyColumns, mapAnatomyIllustrations } from '@/utils/anatomy';
 
-const resolveSpeciesTableName = (species: Species): 'plant_species' | 'fungi_species' | 'species' => {
+const resolveSpeciesTableName = (species: Species): 'plant_species' | 'fungi_species' | 'algae_species' | 'species' => {
   if (species.taxa_group === 'FLORA' || String(species.taxa_id || '').startsWith('flora_')) {
     return 'plant_species';
   }
   if (species.taxa_group === 'FUNGI' || String(species.taxa_id || '').startsWith('fungi_')) {
     return 'fungi_species';
+  }
+  if (species.taxa_group === 'ALGAE' || String(species.taxa_id || '').startsWith('algae_')) {
+    return 'algae_species';
   }
   return 'species';
 };
@@ -54,7 +57,11 @@ function SpeciesTabPreview({
   xOffset?: number
 }) {
   const { getTaxonomyChi } = useTaxonomy();
-  const isFaunaPreview = Boolean(species) && species?.taxa_group !== 'FLORA' && String(species?.taxa_group || '').trim().toUpperCase() !== 'FUNGI';
+  const isFaunaPreview = Boolean(species)
+    && species?.taxa_group !== 'FLORA'
+    && String(species?.taxa_group || '').trim().toUpperCase() !== 'FUNGI'
+    && String(species?.taxa_group || '').trim().toUpperCase() !== 'ALGAE'
+    && !String(species?.taxa_id || '').startsWith('algae_');
   const { imageUrl, isLoading } = useInaturalistPhoto(
     species?.inat_id || undefined,
     'square',
@@ -180,7 +187,7 @@ function SpeciesTabPreview({
                 <div className="mt-2 flex items-center gap-1.5 opacity-60">
                    <div className="w-1 h-1 rounded-full bg-slate-400" />
                    <span className="text-[8px] font-bold uppercase tracking-widest">
-                     {language === 'zh' ? getTaxonomyChi('family', species.taxa_group === 'FLORA' ? 'flora' : species.taxa_group === 'FUNGI' ? 'fungi' : 'fauna', species.family_eng) : species.family_eng}
+                     {language === 'zh' ? getTaxonomyChi('family', species.taxa_group === 'FLORA' ? 'flora' : species.taxa_group === 'FUNGI' ? 'fungi' : (species.taxa_group === 'ALGAE' || String(species.taxa_id || '').startsWith('algae_')) ? 'algae' : 'fauna', species.family_eng) : species.family_eng}
                    </span>
                 </div>
               )}
@@ -487,6 +494,7 @@ export default function SpeciesFloatingPanel() {
           const isFauna = id.startsWith('fauna_');
           const isFlora = id.startsWith('flora_');
           const isFungi = id.startsWith('fungi_');
+          const isAlgae = id.startsWith('algae_');
           
           let data: Species | null = null;
 
@@ -543,6 +551,16 @@ export default function SpeciesFloatingPanel() {
                     ...fungiData,
                     taxa_group: 'FUNGI'
                 };
+            }
+          } else if (isAlgae) {
+              const { data: algaeData } = await supabase
+                .from('algae_species')
+                .select('*')
+                .eq('taxa_id', id)
+                .maybeSingle();
+
+            if (algaeData) {
+                data = algaeData as Species;
             }
           }
           

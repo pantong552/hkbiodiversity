@@ -653,7 +653,13 @@ function SimilarSpeciesPicker({ value, onChange, table, supabase, language }: Si
         setSelectedDetails([]);
         return;
       }
-      const targetTable = table === 'plant_species' ? 'plant_species' : 'species';
+      const targetTable = table === 'plant_species'
+        ? 'plant_species'
+        : table === 'fungi_species'
+          ? 'fungi_species'
+          : table === 'algae_species'
+            ? 'algae_species'
+            : 'species';
       const { data, error } = await supabase
         .from(targetTable)
         .select('taxa_id, scientific_name, common_name_chi, common_name_eng')
@@ -676,7 +682,13 @@ function SimilarSpeciesPicker({ value, onChange, table, supabase, language }: Si
 
     const timer = setTimeout(async () => {
       setIsSearching(true);
-      const targetTable = table === 'plant_species' ? 'plant_species' : 'species';
+      const targetTable = table === 'plant_species'
+        ? 'plant_species'
+        : table === 'fungi_species'
+          ? 'fungi_species'
+          : table === 'algae_species'
+            ? 'algae_species'
+            : 'species';
       const ids = value.split(',').map(id => id.trim()).filter(Boolean);
 
       const { data, error } = await supabase
@@ -2471,9 +2483,15 @@ export default function SpeciesDetailEditor({ table, data: inputData, mode = 'ed
     }
   }, [formValues.scientific_name, language, table]);
 
-  // 計算下一個可用的 taxa_id（fauna_N / flora_N / fungi_N）
+  // 計算下一個可用的 taxa_id（fauna_N / flora_N / fungi_N / algae_N）
   const generateNextTaxaId = useCallback(async (): Promise<string> => {
-    const prefix = table === 'plant_species' ? 'flora_' : table === 'fungi_species' ? 'fungi_' : 'fauna_';
+    const prefix = table === 'plant_species'
+      ? 'flora_'
+      : table === 'fungi_species'
+        ? 'fungi_'
+        : table === 'algae_species'
+          ? 'algae_'
+          : 'fauna_';
     let maxNum = 0;
     let offset = 0;
     const limit = 1000;
@@ -2597,7 +2615,13 @@ export default function SpeciesDetailEditor({ table, data: inputData, mode = 'ed
           const newList = String(insertPayload.similar_species || '').split(',').map(id => id.trim()).filter(Boolean);
           const currentTaxaId = String(createdRow.taxa_id ?? nextTaxaId);
           for (const targetId of newList) {
-            const targetTable = targetId.startsWith('flora_') ? 'plant_species' : targetId.startsWith('fungi_') ? 'fungi_species' : 'species';
+            const targetTable = targetId.startsWith('flora_')
+              ? 'plant_species'
+              : targetId.startsWith('fungi_')
+                ? 'fungi_species'
+                : targetId.startsWith('algae_')
+                  ? 'algae_species'
+                  : 'species';
             const { data: targetData } = await supabase
               .from(targetTable)
               .select('similar_species')
@@ -2652,7 +2676,13 @@ export default function SpeciesDetailEditor({ table, data: inputData, mode = 'ed
 
           // 處理新增：把目前物種 A 加到被新增物種 B 的 similar_species 中
           for (const targetId of added) {
-            const targetTable = targetId.startsWith('flora_') ? 'plant_species' : targetId.startsWith('fungi_') ? 'fungi_species' : 'species';
+            const targetTable = targetId.startsWith('flora_')
+              ? 'plant_species'
+              : targetId.startsWith('fungi_')
+                ? 'fungi_species'
+                : targetId.startsWith('algae_')
+                  ? 'algae_species'
+                  : 'species';
             const { data: targetData } = await supabase
               .from(targetTable)
               .select('similar_species')
@@ -2674,7 +2704,13 @@ export default function SpeciesDetailEditor({ table, data: inputData, mode = 'ed
 
           // 處理移除：把目前物種 A 從被移除物種 C 的 similar_species 中刪除
           for (const targetId of removed) {
-            const targetTable = targetId.startsWith('flora_') ? 'plant_species' : targetId.startsWith('fungi_') ? 'fungi_species' : 'species';
+            const targetTable = targetId.startsWith('flora_')
+              ? 'plant_species'
+              : targetId.startsWith('fungi_')
+                ? 'fungi_species'
+                : targetId.startsWith('algae_')
+                  ? 'algae_species'
+                  : 'species';
             const { data: targetData } = await supabase
               .from(targetTable)
               .select('similar_species')
@@ -3024,7 +3060,13 @@ export default function SpeciesDetailEditor({ table, data: inputData, mode = 'ed
                 const engKey = rank === 'informal_group' ? 'informal_group_eng' : `${rank}_eng`;
                 const engVal = formValues[engKey];
                 if (engVal) {
-                  const taxaType = table === 'plant_species' ? 'flora' : table === 'fungi_species' ? 'fungi' : 'fauna';
+                  const taxaType = table === 'plant_species'
+                    ? 'flora'
+                    : table === 'fungi_species'
+                      ? 'fungi'
+                      : table === 'algae_species'
+                        ? 'algae'
+                        : 'fauna';
                   val = getTaxonomyChi(rank, taxaType, String(engVal)) || '';
                 }
               }

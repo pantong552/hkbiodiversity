@@ -9,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import { SuggestionItem } from '@/app/api/species/suggest/route';
 import { useInaturalistPhoto } from '@/hooks/useInaturalistPhoto';
 import { useSpeciesPanel } from '@/context/SpeciesPanelContext';
+import { SeaweedIcon } from '@/components/search/TaxaGroupSwitcher';
 import type { SelectedFilters } from '../SidebarFilter';
 
 interface QuickFilterSearchProps {
@@ -20,7 +21,7 @@ interface QuickFilterSearchProps {
   onClear?: () => void;
   className?: string;
   showSearchButton?: boolean;
-  taxaType?: 'fauna' | 'flora' | 'fungi' | 'all';
+  taxaType?: 'fauna' | 'flora' | 'fungi' | 'algae' | 'all';
   selectionMode?: 'default' | 'map';
   suggestionFilters?: SelectedFilters;
   onSpeciesSelect?: (item: SuggestionItem) => void;
@@ -71,7 +72,9 @@ function SuggestionItemAvatar({ item, isSelected }: { item: SuggestionItem; isSe
       ) : item.taxa_group === 'FLORA' ? (
         <Leaf className="w-4 h-4" />
       ) : item.taxa_group === 'FUNGI' ? (
-        <Sparkles className="w-4 h-4 text-purple-600" />
+        <Sparkles className="w-4 h-4" />
+      ) : item.taxa_group === 'ALGAE' ? (
+        <SeaweedIcon className="w-4 h-4" />
       ) : (
         <Bug className="w-4 h-4" />
       )}
@@ -185,7 +188,7 @@ export default function QuickFilterSearch({
           && 'scientific_name' in item
           && typeof item.scientific_name === 'string'
           && 'taxa_group' in item
-          && (item.taxa_group === 'FAUNA' || item.taxa_group === 'FLORA' || item.taxa_group === 'FUNGI')
+          && (item.taxa_group === 'FAUNA' || item.taxa_group === 'FLORA' || item.taxa_group === 'FUNGI' || item.taxa_group === 'ALGAE')
         ));
         if (parsedSuggestions.length !== data.suggestions.length) {
           throw new Error('Species suggestions returned an invalid item');
@@ -397,7 +400,15 @@ export default function QuickFilterSearch({
                 {t('search.suggestions_title')}
               </span>
               <span>
-                {taxaType === 'flora' ? t('home.flora') : taxaType === 'fungi' ? t('home.fungi') : taxaType === 'fauna' ? t('home.fauna') : ''}
+                {taxaType === 'flora'
+                  ? t('home.flora')
+                  : taxaType === 'fungi'
+                    ? t('home.fungi')
+                    : taxaType === 'algae'
+                      ? t('home.algae')
+                      : taxaType === 'fauna'
+                        ? t('home.fauna')
+                        : ''}
               </span>
             </div>
 

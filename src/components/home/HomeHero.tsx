@@ -10,6 +10,7 @@ import { useAuth } from '@/context/AuthContext';
 import { SuggestionItem } from '@/app/api/species/suggest/route';
 import { useInaturalistPhoto } from '@/hooks/useInaturalistPhoto';
 import { useSpeciesPanel } from '@/context/SpeciesPanelContext';
+import { SeaweedIcon } from '@/components/search/TaxaGroupSwitcher';
 
 import { HighlightText } from '@/utils/formatters';
 
@@ -75,6 +76,8 @@ function SuggestionItemAvatar({ item, isSelected }: { item: SuggestionItem; isSe
         <Loader2 className="w-4 h-4 animate-spin text-emerald-500" />
       ) : item.taxa_group === 'FLORA' ? (
         <Leaf className="w-5 h-5" />
+      ) : item.taxa_group === 'ALGAE' ? (
+        <SeaweedIcon className="w-5 h-5" />
       ) : (
         <Bug className="w-5 h-5" />
       )}
@@ -98,7 +101,7 @@ export default function HomeHero() {
   
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchType, setSearchType] = useState<'fauna' | 'flora' | 'fungi'>('fauna');
+  const [searchType, setSearchType] = useState<'fauna' | 'flora' | 'fungi' | 'algae'>('fauna');
   const [showTypeDropdown, setShowTypeDropdown] = useState(false);
 
   const typeOptions = [
@@ -106,8 +109,8 @@ export default function HomeHero() {
       id: 'fauna' as const, 
       label: language === 'zh' ? '動物' : 'Fauna',
       icon: Dog,
-      iconColor: 'text-amber-600',
-      activeBg: 'bg-amber-50 text-amber-900 border-amber-200/80',
+      iconColor: 'text-emerald-600',
+      activeBg: 'bg-emerald-50 text-emerald-950 border-emerald-200/80',
     },
     { 
       id: 'flora' as const, 
@@ -120,8 +123,15 @@ export default function HomeHero() {
       id: 'fungi' as const, 
       label: language === 'zh' ? '真菌' : 'Fungi',
       icon: MushroomIcon,
-      iconColor: 'text-purple-600',
-      activeBg: 'bg-purple-50 text-purple-950 border-purple-200/80',
+      iconColor: 'text-emerald-600',
+      activeBg: 'bg-emerald-50 text-emerald-950 border-emerald-200/80',
+    },
+    {
+      id: 'algae' as const,
+      label: language === 'zh' ? '藻類' : 'Algae',
+      icon: SeaweedIcon,
+      iconColor: 'text-emerald-600',
+      activeBg: 'bg-emerald-50 text-emerald-950 border-emerald-200/80',
     },
   ];
 

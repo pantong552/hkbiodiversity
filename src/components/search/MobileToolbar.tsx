@@ -80,7 +80,7 @@ export default function MobileToolbar({
       ${hasActiveTabs ? 'bottom-[72px]' : 'bottom-4'}
       ${isVisible && !shouldHideDueToPanel && !isUploadModalOpen && !isFilterOpen ? 'translate-y-0 opacity-100' : 'translate-y-32 opacity-0 pointer-events-none'}
     `}>
-      <div className="bg-white/90 backdrop-blur-3xl border border-white/50 shadow-[0_20px_50px_rgba(0,0,0,0.2)] rounded-[1.75rem] p-3 flex flex-col gap-3">
+      <div className="bg-white border border-slate-100 shadow-[0_20px_50px_rgba(0,0,0,0.2)] rounded-[1.75rem] p-3 flex flex-col gap-3">
 
         {/* Row 0: Prominent Filter Button for Mobile */}
         <button

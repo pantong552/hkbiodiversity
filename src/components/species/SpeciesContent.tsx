@@ -276,8 +276,10 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
 
   const plant = species as SpeciesWithPlantTaxonomy;
   const isPlant = species.taxa_group === 'FLORA' || String(species.taxa_id || '').startsWith('flora_');
-  const isFauna = !isPlant && String(species.taxa_group || '').trim().toUpperCase() !== 'FUNGI';
-  const taxaType = isPlant ? 'flora' : 'fauna';
+  const isFungi = !isPlant && (String(species.taxa_group || '').trim().toUpperCase() === 'FUNGI' || String(species.taxa_id || '').startsWith('fungi_'));
+  const isAlgae = !isPlant && !isFungi && (String(species.taxa_group || '').trim().toUpperCase() === 'ALGAE' || String(species.taxa_id || '').startsWith('algae_'));
+  const isFauna = !isPlant && !isFungi && !isAlgae;
+  const taxaType = isPlant ? 'flora' : isFungi ? 'fungi' : isAlgae ? 'algae' : 'fauna';
 
   // 若 iNaturalist 無圖，動物物種改以 HKBIH 第 1 張圖作為上方 Hero 大 Banner
   const hkbihHeroQueryKey = `${species.hkbih_scientific_name?.trim() || species.scientific_name || ''}|${species.common_name_chi || ''}`;
@@ -754,7 +756,7 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
               {species.scientific_name && (
                 <GbifGlobalMap
                   scientificName={species.scientific_name}
-                  kingdom={isPlant ? 'Plantae' : isFauna ? 'Animalia' : 'Fungi'}
+                  kingdom={isPlant ? 'Plantae' : isFauna ? 'Animalia' : isFungi ? 'Fungi' : undefined}
                 />
               )}
 

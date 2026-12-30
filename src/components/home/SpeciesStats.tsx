@@ -28,6 +28,7 @@ interface SpeciesStatsProps {
 function getDatabaseHref(item: HomeTaxaGroupStat): string {
   if (item.taxaType === 'flora') return '/database?type=flora';
   if (item.taxaType === 'fungi') return '/database?type=fungi';
+  if (item.taxaType === 'algae') return '/database?type=algae';
   return `/database?type=fauna&taxa_group=${encodeURIComponent(item.group)}`;
 }
 

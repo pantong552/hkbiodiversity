@@ -44,8 +44,8 @@ interface SidebarFilterProps {
   onSearchPageSubmit?: (value: string) => void;
   searchQuery?: string;
   selectedFilters?: SelectedFilters;
-  activeTaxaType?: 'fauna' | 'flora' | 'fungi';
-  onTaxaChange?: (type: 'fauna' | 'flora' | 'fungi') => void;
+  activeTaxaType?: 'fauna' | 'flora' | 'fungi' | 'algae';
+  onTaxaChange?: (type: 'fauna' | 'flora' | 'fungi' | 'algae') => void;
   isMapPage?: boolean;
   isMapSidebarCollapsed?: boolean;
   suggestionFilters?: SelectedFilters;
@@ -250,11 +250,12 @@ export default function SidebarFilter({
         }
 
         const isFungi = activeTaxaType === 'fungi';
-        const rows = await fetchFaunaFungiFacetRows(isFungi ? 'fungi' : 'fauna');
+        const isAlgae = activeTaxaType === 'algae';
+        const taxonomyTaxaType: 'fauna' | 'fungi' | 'algae' = isFungi ? 'fungi' : isAlgae ? 'algae' : 'fauna';
+        const rows = await fetchFaunaFungiFacetRows(taxonomyTaxaType);
         if (currentFetchId !== fetchIdRef.current) return;
 
         const facets = computeFaunaFungiFacets(rows, selected, searchQuery, isFungi);
-        const taxonomyTaxaType = isFungi ? 'fungi' : 'fauna';
 
         const formatTaxonomyLevel = (
           items: { name: string; count: number }[],
@@ -284,7 +285,7 @@ export default function SidebarFilter({
         });
         setMajorGroupOptions(
           facets.majorGroup.map(({ name, count }) => {
-            const chiName = language === 'zh' ? getTaxonomyChi('taxa_group', 'fauna', name) : name;
+            const chiName = language === 'zh' ? getTaxonomyChi('taxa_group', taxonomyTaxaType, name) : name;
             const display = language === 'zh' && chiName !== name && !chiName.includes('\ufffd')
               ? `${chiName} (${name})`
               : name;
@@ -620,7 +621,7 @@ export default function SidebarFilter({
                         variant="filter"
                       />
                     )}
-                    {!hasEmbeddedPlantFilters && (!isMapPage && activeTaxaType !== 'fungi' || isMapPage && activeTaxaType === 'fauna') && (
+                    {!hasEmbeddedPlantFilters && (!isMapPage && activeTaxaType !== 'fungi' || isMapPage && (activeTaxaType === 'fauna' || activeTaxaType === 'algae')) && (
                       <MultiSelectDropdown
                         label={language === 'zh' ? '主分類群 (Major group)' : 'Major group'}
                         options={activeMajorGroupOptions}
@@ -704,7 +705,7 @@ export default function SidebarFilter({
                         isParentOpen={!isMapPage || isOpen}
                             getDisplayLabel={(val) => {
                               if (language !== 'zh') return val;
-                              const chi = getTaxonomyChi(rank, activeTaxaType === 'fungi' ? 'fungi' : 'fauna', val);
+                              const chi = getTaxonomyChi(rank, activeTaxaType === 'fungi' ? 'fungi' : activeTaxaType === 'algae' ? 'algae' : 'fauna', val);
                               return chi && chi !== val && !chi.includes('\ufffd') ? `${chi} (${val})` : val;
                             }}
                           />
@@ -784,8 +785,8 @@ export default function SidebarFilter({
 
             {!hasEmbeddedPlantFilters && (
               <div className="space-y-2.5">
-                {/* 法律保護 (Cap. 170 & Cap. 586) - 僅在 Fauna 顯示，Fungi 依需求隱藏 */}
-                {(!isMapPage && activeTaxaType !== 'fungi' || isMapPage && (activeTaxaType === 'fauna' || activeTaxaType === 'flora')) && (
+                {/* 法律保護 (Cap. 170 & Cap. 586) - Fauna / Algae 顯示，Fungi 依需求隱藏 */}
+                {(!isMapPage && activeTaxaType !== 'fungi' || isMapPage && (activeTaxaType === 'fauna' || activeTaxaType === 'flora' || activeTaxaType === 'algae')) && (
                   <div className="border-t border-slate-100 pt-2.5">
                     <button
                       type="button"

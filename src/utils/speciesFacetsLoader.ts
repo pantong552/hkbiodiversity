@@ -1,14 +1,14 @@
 import { supabase } from '@/lib/supabase';
 import type { FaunaFungiFacetRow, PlantFacetRow } from './speciesFacets';
 
-const faunaFungiCache = new Map<'fauna' | 'fungi', FaunaFungiFacetRow[]>();
-const faunaFungiInflight = new Map<'fauna' | 'fungi', Promise<FaunaFungiFacetRow[]>>();
+const faunaFungiCache = new Map<'fauna' | 'fungi' | 'algae', FaunaFungiFacetRow[]>();
+const faunaFungiInflight = new Map<'fauna' | 'fungi' | 'algae', Promise<FaunaFungiFacetRow[]>>();
 let plantCache: PlantFacetRow[] | null = null;
 let plantInflight: Promise<PlantFacetRow[]> | null = null;
 
-// 分頁抓取並快取動物或真菌的輕量篩選索引列
+// 分頁抓取並快取動物、真菌或藻類的輕量篩選索引列
 export async function fetchFaunaFungiFacetRows(
-  taxaType: 'fauna' | 'fungi',
+  taxaType: 'fauna' | 'fungi' | 'algae',
 ): Promise<FaunaFungiFacetRow[]> {
   const cached = faunaFungiCache.get(taxaType);
   if (cached) return cached;
@@ -16,7 +16,11 @@ export async function fetchFaunaFungiFacetRows(
   const inflight = faunaFungiInflight.get(taxaType);
   if (inflight) return inflight;
 
-  const table = taxaType === 'fungi' ? 'fungi_species' : 'species';
+  const table = taxaType === 'fungi'
+    ? 'fungi_species'
+    : taxaType === 'algae'
+      ? 'algae_species'
+      : 'species';
   const columns = taxaType === 'fungi'
     ? 'phylum_eng,class_eng,order_eng,family_eng,genus_eng,informal_group_eng,iucn,scientific_name,common_name_chi,common_name_eng,alias_scientific_name,alias_common_name_chi,alias_common_name_eng'
     : 'phylum_eng,class_eng,order_eng,family_eng,genus_eng,informal_group_eng,taxa_group,iucn,cap170,cap586,scientific_name,common_name_chi,common_name_eng,alias_scientific_name,alias_common_name_chi,alias_common_name_eng';

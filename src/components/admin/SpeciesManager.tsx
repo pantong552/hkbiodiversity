@@ -46,7 +46,15 @@ type SortDirection = 'asc' | 'desc';
 
 const PAGE_SIZE = 50;
 
-export default function SpeciesManager() {
+interface SpeciesManagerProps {
+  table?: 'species' | 'algae_species';
+  taxaType?: 'fauna' | 'algae';
+}
+
+export default function SpeciesManager({
+  table = 'species',
+  taxaType = 'fauna',
+}: SpeciesManagerProps) {
   const { language, t } = useLanguage();
   const { getTaxonomyChi } = useTaxonomy();
   const supabase = createClient();
@@ -57,7 +65,7 @@ export default function SpeciesManager() {
   
   // Search & Filters
   const [searchQuery, setSearchQuery] = useState('');
-  const [groupFilters, setGroupFilters] = useState<string[]>(['Amphibian']);
+  const [groupFilters, setGroupFilters] = useState<string[]>(table === 'species' ? ['Amphibian'] : []);
   const [showGroupFilter, setShowGroupFilter] = useState(false);
   const [uniqueGroups, setUniqueGroups] = useState<string[]>([]);
   
@@ -177,7 +185,7 @@ export default function SpeciesManager() {
 
       while (true) {
         const { data, error } = await supabase
-          .from('species')
+          .from(table)
           .select('taxa_group')
           .not('taxa_group', 'is', null)
           .range(offset, offset + limit - 1);
@@ -200,7 +208,7 @@ export default function SpeciesManager() {
       setUniqueGroups(Array.from(allGroups).sort());
     };
     fetchMetadata();
-  }, [supabase]);
+  }, [supabase, table]);
 
   // Fetch Species Data (All at once for better sorting/filtering performance)
   const fetchData = useCallback(async () => {
@@ -212,7 +220,7 @@ export default function SpeciesManager() {
 
       while (true) {
         const { data, error } = await supabase
-          .from('species')
+          .from(table)
           .select('*')
           .range(offset, offset + limit - 1);
 
@@ -230,7 +238,7 @@ export default function SpeciesManager() {
     } finally {
       setLoading(false);
     }
-  }, [supabase]);
+  }, [supabase, table]);
 
   useEffect(() => {
     fetchData();
@@ -404,7 +412,7 @@ export default function SpeciesManager() {
     setSaving(true);
     try {
       const { error } = await supabase
-        .from('species')
+        .from(table)
         .update(editValues)
         .eq('taxa_id', editingId);
 
@@ -486,7 +494,7 @@ export default function SpeciesManager() {
         // Use translation for taxonomy ranks if bilingual is on
         if (isBilingual && ['class_eng', 'order_eng', 'family_eng', 'genus_eng', 'species_eng', 'informal_group_eng'].includes(key) && name) {
           const rank = key.replace('_eng', '');
-          const translated = getTaxonomyChi(rank, 'fauna', name);
+          const translated = getTaxonomyChi(rank, taxaType, name);
           if (translated && translated !== name) {
             display = `${translated} (${name})`;
           }
@@ -497,7 +505,7 @@ export default function SpeciesManager() {
     });
 
     return options;
-  }, [data, multiFilters, groupFilters, searchQuery, language, isBilingual, getTaxonomyChi, columnWidths]);
+  }, [data, multiFilters, groupFilters, searchQuery, language, isBilingual, getTaxonomyChi, columnWidths, taxaType]);
 
   return (
     <div className="h-full flex flex-col gap-2">
@@ -538,7 +546,7 @@ export default function SpeciesManager() {
                           className={`w-full flex items-center justify-between px-3 py-2 text-xs font-bold rounded-xl transition-all ${groupFilters.includes(group) ? 'bg-emerald-50 text-emerald-600' : 'text-slate-500 hover:bg-slate-50'}`}
                         >
                           {language === 'zh' 
-                            ? getTaxonomyChi('taxa_group', 'fauna', group) 
+                            ? getTaxonomyChi('taxa_group', taxaType, group) 
                             : group
                           }
                           {groupFilters.includes(group) && <Check className="w-3.5 h-3.5" />}
@@ -739,7 +747,7 @@ export default function SpeciesManager() {
                                   animate={{ opacity: 1, y: 0 }}
                                   className="text-[11px] font-black text-emerald-600 leading-none mb-0.5"
                                 >
-                                  {getTaxonomyChi('informal_group_eng', 'fauna', item.informal_group_eng)}
+                                  {getTaxonomyChi('informal_group_eng', taxaType, item.informal_group_eng)}
                                 </motion.span>
                               )}
                               <span className={`transition-all duration-300 ${isBilingual ? 'text-[10px] opacity-60' : 'text-[12px]'}`}>
@@ -789,7 +797,7 @@ export default function SpeciesManager() {
                         {!isDetailEditMode && ['class_eng', 'order_eng', 'family_eng', 'genus_eng', 'species_eng'].map((key) => {
                           const rank = key.replace('_eng', '');
                           const englishValue = String(item[key as keyof SpeciesData] ?? '');
-                          const chineseValue = (isBilingual && key !== 'species_eng') ? getTaxonomyChi(rank, 'fauna', englishValue) : null;
+                          const chineseValue = (isBilingual && key !== 'species_eng') ? getTaxonomyChi(rank, taxaType, englishValue) : null;
   
                           return (
                             <td key={key} className="px-4 py-2 text-[11px] font-bold text-slate-400">
@@ -868,7 +876,7 @@ export default function SpeciesManager() {
                   </div>
                   <div className="min-h-0 min-w-[360px] flex-1 bg-white shadow-xl shadow-slate-200/50 rounded-3xl border border-slate-100/60 overflow-hidden">
                   <SpeciesDetailEditor
-                    table="species"
+                    table={table}
                     data={selectedSpecies}
                     onSave={(updatedItem, affectedUpdates) => {
                       const updatedSpecies = updatedItem as SpeciesData;

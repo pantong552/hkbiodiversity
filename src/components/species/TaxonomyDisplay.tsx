@@ -49,10 +49,11 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
   const isLoading = activeTreeSource !== null && loadingSource === activeTreeSource;
   const error = activeTreeSource ? errorBySource[activeTreeSource] ?? null : null;
 
-  // 判斷是否為植物或真菌
+  // 判斷是否為植物、真菌或藻類
   const isPlant = species.taxa_group === 'FLORA' || String(species.taxa_id || '').startsWith('flora_');
   const isFungi = species.taxa_group === 'FUNGI' || String(species.taxa_id || '').startsWith('fungi_');
-  const taxaType = isPlant ? 'flora' : (isFungi ? 'fungi' : 'fauna');
+  const isAlgae = species.taxa_group === 'ALGAE' || String(species.taxa_id || '').startsWith('algae_');
+  const taxaType = isPlant ? 'flora' : (isFungi ? 'fungi' : isAlgae ? 'algae' : 'fauna');
 
   const levels = isPlant ? [
     {

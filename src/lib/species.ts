@@ -10,6 +10,7 @@ export async function getSpeciesById(id: string | number): Promise<Species | nul
   const isFaunaId = inputId.startsWith('fauna_');
   const isFloraId = inputId.startsWith('flora_');
   const isFungiId = inputId.startsWith('fungi_');
+  const isAlgaeId = inputId.startsWith('algae_');
   const numericId = !isNaN(Number(inputId)) ? parseInt(inputId, 10) : null;
 
   // 1. 嘗試依照 taxa_id 格式進行精準查詢
@@ -28,6 +29,11 @@ export async function getSpeciesById(id: string | number): Promise<Species | nul
     if (fungiData) return fungiData as Species;
   }
 
+  if (isAlgaeId) {
+    const { data: algaeData } = await supabase.from('algae_species').select('*').eq('taxa_id', inputId).maybeSingle();
+    if (algaeData) return algaeData as Species;
+  }
+
   // 2. 兼容性查詢 (舊版數字 ID)
   if (numericId !== null) {
     // 優先查動物表 (id 或 inat_id)
@@ -44,6 +50,11 @@ export async function getSpeciesById(id: string | number): Promise<Species | nul
     const { data: fungiData } = await supabase.from('fungi_species').select('*')
       .or(`id.eq.${numericId},inat_id.eq.${numericId}`).maybeSingle();
     if (fungiData) return fungiData as Species;
+
+    // 再查藻類表 (id 或 inat_id)
+    const { data: algaeData } = await supabase.from('algae_species').select('*')
+      .or(`id.eq.${numericId},inat_id.eq.${numericId}`).maybeSingle();
+    if (algaeData) return algaeData as Species;
   }
 
   return null;
