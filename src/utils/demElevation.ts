@@ -1,13 +1,27 @@
+import { PMTiles } from 'pmtiles';
+
 /**
- * DEM 高程採樣工具（支援 Terrarium RGB 編碼的 Mapterhorn 與 Mapzen/AWS Terrain Tiles）
+ * DEM 高程採樣工具（支援 Terrarium RGB 編碼的 XYZ 圖磚與 PMTiles 檔案）
  *
  * 公式：elevation (m) = (R * 256 + G + B / 256) - 32768
  */
 
 export interface DemModelConfig {
-  url: string;
+  url?: string;
+  pmtilesUrl?: string;
   maxzoom: number;
   tileSize: number;
+}
+
+const pmtilesArchiveCache = new Map<string, PMTiles>();
+
+function getPmtilesArchive(pmtilesUrl: string): PMTiles {
+  let archive = pmtilesArchiveCache.get(pmtilesUrl);
+  if (!archive) {
+    archive = new PMTiles(pmtilesUrl);
+    pmtilesArchiveCache.set(pmtilesUrl, archive);
+  }
+  return archive;
 }
 
 interface DecodedTile {
@@ -66,12 +80,7 @@ function sampleTileBilinear(tile: DecodedTile, px: number, py: number): number {
   return top + (bottom - top) * fy;
 }
 
-async function fetchAndDecodeTile(url: string, signal?: AbortSignal): Promise<DecodedTile> {
-  const response = await fetch(url, { signal, mode: 'cors' });
-  if (!response.ok) {
-    throw new Error(`DEM tile HTTP ${response.status}`);
-  }
-  const blob = await response.blob();
+async function decodeImageBlob(blob: Blob): Promise<DecodedTile> {
   const bitmap = await createImageBitmap(blob);
   try {
     const canvas = document.createElement('canvas');
@@ -93,6 +102,31 @@ async function fetchAndDecodeTile(url: string, signal?: AbortSignal): Promise<De
   }
 }
 
+async function fetchAndDecodeTile(url: string, signal?: AbortSignal): Promise<DecodedTile> {
+  const response = await fetch(url, { signal, mode: 'cors' });
+  if (!response.ok) {
+    throw new Error(`DEM tile HTTP ${response.status}`);
+  }
+  const blob = await response.blob();
+  return decodeImageBlob(blob);
+}
+
+async function fetchAndDecodePmtilesTile(
+  pmtilesUrl: string,
+  zoom: number,
+  tileX: number,
+  tileY: number,
+  signal?: AbortSignal,
+): Promise<DecodedTile> {
+  const archive = getPmtilesArchive(pmtilesUrl);
+  const rangeResp = await archive.getZxy(zoom, tileX, tileY, signal);
+  if (!rangeResp || !rangeResp.data || rangeResp.data.byteLength === 0) {
+    throw new Error(`DEM PMTiles tile missing at ${zoom}/${tileX}/${tileY}`);
+  }
+  const blob = new Blob([rangeResp.data]);
+  return decodeImageBlob(blob);
+}
+
 /**
  * 依據指定的 DEM 圖磚來源，批次採樣一整條軌跡座標的海拔高度（公尺，四捨五入至 0.1m）。
  */
@@ -110,11 +144,17 @@ export async function sampleDemElevationsForCoordinates(
     const key = `${zoom}/${tileX}/${tileY}`;
     let pending = tileCache.get(key);
     if (!pending) {
-      const tileUrl = model.url
-        .replace('{z}', String(zoom))
-        .replace('{x}', String(tileX))
-        .replace('{y}', String(tileY));
-      pending = fetchAndDecodeTile(tileUrl, signal);
+      if (model.pmtilesUrl) {
+        pending = fetchAndDecodePmtilesTile(model.pmtilesUrl, zoom, tileX, tileY, signal);
+      } else if (model.url) {
+        const tileUrl = model.url
+          .replace('{z}', String(zoom))
+          .replace('{x}', String(tileX))
+          .replace('{y}', String(tileY));
+        pending = fetchAndDecodeTile(tileUrl, signal);
+      } else {
+        pending = Promise.reject(new Error('Invalid DEM model config'));
+      }
       tileCache.set(key, pending);
     }
     return pending;

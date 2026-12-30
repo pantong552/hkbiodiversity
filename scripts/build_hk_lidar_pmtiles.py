@@ -41,7 +41,7 @@ from rasterio.io import MemoryFile
 from rasterio.transform import Affine, from_bounds
 from rasterio.warp import reproject
 from rasterio.windows import Window, from_bounds as window_from_bounds
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import binary_dilation, gaussian_filter, label
 from shapely import STRtree
 from shapely.geometry import LineString, box
 from shapely.ops import transform as shapely_transform
@@ -65,9 +65,9 @@ ORIGIN_SHIFT = 20037508.342789244
 SRC_CRS = "EPSG:2326"
 DST_CRS = "EPSG:3857"
 
-# 全港 DEM PMTiles 參數
+# 全港 DEM PMTiles 參數（涵蓋 z7-z15，確保全港遠景鳥瞰也有 3D 地形與陰影）
 DEM_TILE_SIZE = 512
-DEM_MIN_Z = 11
+DEM_MIN_Z = 7
 DEM_MAX_Z = 15
 
 # 全港 Vector 等高線參數（方法 1：強平滑 DEM 圓潤 10m 平衡版）
@@ -77,7 +77,7 @@ CONTOUR_BASE_INTERVAL = 10
 CONTOUR_MIN_LENGTH_M = 25.0
 CONTOUR_EXTENT = 8192
 CONTOUR_BUFFER_PX = 128
-CONTOUR_ZOOM_INTERVALS = {11: 100, 12: 50, 13: 20, 14: 10}
+CONTOUR_ZOOM_INTERVALS = {8: 200, 9: 200, 10: 200, 11: 100, 12: 50, 13: 20, 14: 10}
 
 
 def fetch_index_if_needed() -> list[dict]:
@@ -329,19 +329,31 @@ def stage_mosaic():
         "BIGTIFF": "YES",
     }
 
+    # 直接在記憶體中合併（31500 x 23100 float32 約 2.9 GB RAM），一次寫出壓縮 BigTIFF 速度最快且無碎片
+    mosaic = np.full((height, width), np.nan, dtype=np.float32)
+    for i, p in enumerate(tif_files, 1):
+        with rasterio.open(p) as src:
+            arr = src.read(1)
+            col_off = int(round((src.bounds.left - g_minx) / res))
+            row_off = int(round((g_maxy - src.bounds.top) / res))
+            r0 = max(0, row_off)
+            c0 = max(0, col_off)
+            r1 = min(height, row_off + src.height)
+            c1 = min(width, col_off + src.width)
+            sub_arr = arr[r0 - row_off : r1 - row_off, c0 - col_off : c1 - col_off]
+            valid = np.isfinite(sub_arr)
+            target = mosaic[r0:r1, c0:c1]
+            target[valid] = sub_arr[valid]
+        if i % 500 == 0 or i == len(tif_files):
+            print(f"  已載入合併 {i}/{len(tif_files)} 格 ({time.perf_counter() - t0:.1f}s)", flush=True)
+
+    print("  正在偵測並填平內陸水塘/孔洞...", flush=True)
+    fill_inland_water_holes(mosaic)
+
+    print("  正在寫出全港壓縮 BigTIFF...", flush=True)
     with rasterio.open(tmp_mosaic, "w", **profile) as dst:
-        for i, p in enumerate(tif_files, 1):
-            with rasterio.open(p) as src:
-                arr = src.read(1)
-                col_off = int(round((src.bounds.left - g_minx) / res))
-                row_off = int(round((g_maxy - src.bounds.top) / res))
-                win = Window(col_off, row_off, src.width, src.height)
-                # 若與相鄰格邊界有重疊，僅覆寫有效值（不讓 NaN 蓋掉已有高程）
-                existing = dst.read(1, window=win)
-                merged = np.where(np.isfinite(arr), arr, existing)
-                dst.write(merged, 1, window=win)
-            if i % 500 == 0 or i == len(tif_files):
-                print(f"  已寫入 {i}/{len(tif_files)} 格 ({time.perf_counter() - t0:.1f}s)", flush=True)
+        dst.write(mosaic, 1)
+    del mosaic
 
     tmp_mosaic.replace(MOSAIC_2M_PATH)
     print(
@@ -349,6 +361,90 @@ def stage_mosaic():
         f"({MOSAIC_2M_PATH.stat().st_size / 1e6:.1f} MB, {time.perf_counter() - t0:.1f}s)",
         flush=True,
     )
+
+
+def fill_inland_water_holes(mosaic: np.ndarray) -> np.ndarray:
+    """
+    區分「外海」與「內陸封閉水體/孔洞（如高山水塘、湖泊、小缺口）」：
+    - 接觸影像外圍邊界的 NaN 連通區保留為 NaN（視為外海，後續填 0.0m）。
+    - 完全被陸地包圍的內陸 NaN 孔洞（LiDAR 被水體吸收產生的無回波區），
+      依其外圍一圈有效岸邊像素的低分位數高程（15th percentile）填平為平坦水面，
+      徹底消除高山水塘在 3D 地形塌陷成深坑與等高線假懸崖的問題。
+    """
+    t0 = time.perf_counter()
+    h, w = mosaic.shape
+    invalid = ~np.isfinite(mosaic)
+    labeled, num_features = label(invalid)
+    if num_features == 0:
+        return mosaic
+
+    # 接觸四邊外圍的連通區即為外海
+    border_labels = (
+        set(np.unique(labeled[0, :]))
+        | set(np.unique(labeled[-1, :]))
+        | set(np.unique(labeled[:, 0]))
+        | set(np.unique(labeled[:, -1]))
+    )
+    border_labels.discard(0)
+
+    counts = np.bincount(labeled.ravel())
+    # 用 find_objects 一次取得所有連通區的 bounding slice（O(N)，避免對每個孔洞全圖掃描）
+    from scipy.ndimage import find_objects
+
+    slices = find_objects(labeled)
+    filled_holes = 0
+    filled_pixels = 0
+
+    for lbl_idx, slc in enumerate(slices, start=1):
+        if slc is None or lbl_idx in border_labels:
+            continue
+        cnt = int(counts[lbl_idx])
+        if cnt == 0:
+            continue
+
+        ry, rx = slc
+        y0 = max(0, ry.start - 2)
+        y1 = min(h, ry.stop + 2)
+        x0 = max(0, rx.start - 2)
+        x1 = min(w, rx.stop + 2)
+
+        sub_lbl = labeled[y0:y1, x0:x1]
+        sub_mask = sub_lbl == lbl_idx
+        sub_dem = mosaic[y0:y1, x0:x1]
+
+        ring = binary_dilation(sub_mask) & (~sub_mask) & np.isfinite(sub_dem)
+        ring_vals = sub_dem[ring]
+        if len(ring_vals) == 0:
+            continue
+
+        # 較大水體（>= 100 px = 400 m²）取岸邊低分位數（15%）對應真實水面；微缺口取中位數
+        water_ele = float(np.percentile(ring_vals, 15)) if cnt >= 100 else float(np.median(ring_vals))
+        sub_dem[sub_mask] = water_ele
+        filled_holes += 1
+        filled_pixels += cnt
+
+    print(
+        f"  [內陸水體填平] 共修復 {filled_holes} 個內陸孔洞/水塘 ({filled_pixels:,} px, {time.perf_counter() - t0:.1f}s)",
+        flush=True,
+    )
+    return mosaic
+
+
+def stage_fix_water():
+    """就地修復既有全港 2.0m BigTIFF 的內陸水塘孔洞（不需重新合併 3,253 格）。"""
+    if not MOSAIC_2M_PATH.exists():
+        raise RuntimeError(f"找不到全港合併檔：{MOSAIC_2M_PATH}")
+    print(f"\n=== 修復全港 2.0m BigTIFF 內陸水塘孔洞 ===", flush=True)
+    with rasterio.open(MOSAIC_2M_PATH) as src:
+        profile = src.profile.copy()
+        mosaic = src.read(1)
+    fill_inland_water_holes(mosaic)
+    tmp_mosaic = BUILD_DIR / ".hk_dtm_2020_2m_fixed.tif.tmp"
+    with rasterio.open(tmp_mosaic, "w", **profile) as dst:
+        dst.write(mosaic, 1)
+    del mosaic
+    tmp_mosaic.replace(MOSAIC_2M_PATH)
+    print(f"  已更新：{MOSAIC_2M_PATH} ({MOSAIC_2M_PATH.stat().st_size / 1e6:.1f} MB)", flush=True)
 
 
 def mercator_tile_bounds(z: int, x: int, y: int) -> tuple[float, float, float, float]:
@@ -372,11 +468,17 @@ def mercator_bounds_to_tile_range(z: int, minx: float, miny: float, maxx: float,
 
 
 def encode_terrarium_webp_lossless(elev: np.ndarray) -> bytes:
-    """將高程陣列編碼為無損 WebP Terrarium RGB。"""
-    val = np.clip(elev + 32768.0, 0.0, 65535.996)
-    r = np.floor(val / 256.0).astype(np.uint8)
-    g = (np.floor(val).astype(np.int32) % 256).astype(np.uint8)
-    b = np.floor((val - np.floor(val)) * 256.0).astype(np.uint8)
+    """
+    將高程陣列編碼為無損 WebP Terrarium RGB。
+    藍色通道量化至 1/16 公尺（6.25 公分，遠小於 LiDAR ±10-15cm 真實誤差），
+    在 3D 地形與陰影視覺零差異的前提下，可大幅壓縮全港體積。
+    """
+    val = np.clip(elev + 32768.0, 0.0, 65535.9375)
+    # 先四捨五入至 1/16 公尺，再拆分 R/G/B 確保進位正確（避免 255.99 進位錯誤）
+    val_q = np.round(val * 16.0) / 16.0
+    r = np.floor(val_q / 256.0).astype(np.uint8)
+    g = (np.floor(val_q).astype(np.int32) % 256).astype(np.uint8)
+    b = np.round((val_q - np.floor(val_q)) * 256.0).astype(np.uint8)
     rgb = np.stack([r, g, b], axis=-1)
     buf = io.BytesIO()
     Image.fromarray(rgb, mode="RGB").save(buf, format="WEBP", lossless=True, quality=80, method=4)
@@ -739,7 +841,7 @@ def stage_contours():
                 "center_lat_e7": int(((min_lat + max_lat) / 2) * 1e7),
             },
             metadata={
-                "name": "Hong Kong CEDD LiDAR 2020 Contours (10m Balanced z11-z14)",
+                "name": "Hong Kong CEDD LiDAR 2020 Contours (10m Balanced z8-z14)",
                 "format": "pbf",
                 "type": "overlay",
                 "attribution": "© CEDD (HKSAR) 2020 LiDAR DTM",
@@ -764,7 +866,7 @@ def main():
     parser = argparse.ArgumentParser(description="全港 CEDD 2020 LiDAR PMTiles 建置管線")
     parser.add_argument(
         "--stage",
-        choices=["all", "download", "mosaic", "dem", "contours"],
+        choices=["all", "download", "mosaic", "fix_water", "dem", "contours", "rebuild_pmtiles"],
         default="all",
         help="要執行的階段（預設 all）",
     )
@@ -776,9 +878,11 @@ def main():
         stage_download(tiles, workers=args.workers)
     if args.stage in ("all", "mosaic"):
         stage_mosaic()
-    if args.stage in ("all", "dem"):
+    if args.stage in ("fix_water", "rebuild_pmtiles"):
+        stage_fix_water()
+    if args.stage in ("all", "dem", "rebuild_pmtiles"):
         stage_dem()
-    if args.stage in ("all", "contours"):
+    if args.stage in ("all", "contours", "rebuild_pmtiles"):
         stage_contours()
 
 
