@@ -10,6 +10,7 @@ import SidebarFilter, { SelectedFilters } from '@/components/SidebarFilter';
 import { TaxaType } from '@/components/search/TaxaGroupSwitcher';
 import Header from '@/components/Header';
 import DatabaseEcoBackground from '@/components/DatabaseEcoBackground';
+import PaginationWildlife from '@/components/PaginationWildlife';
 import CustomDropdown from '@/components/ui/CustomDropdown';
 import { Species, TaxonomyLevel } from '@/types/species';
 import { PlantSpecies, PlantFilterState } from '@/types/plants';
@@ -1087,7 +1088,8 @@ export default function HomeClient() {
 
               {/* Full Pagination Navigation */}
               {!isLoading && totalPages > 1 && (
-                  <div className="mt-4 sm:mt-6 pt-3 sm:pt-4 border-t border-slate-200/60 flex flex-col items-center gap-4 sm:gap-6">
+                  <div className="relative mt-4 sm:mt-6 pt-3 sm:pt-4 border-t border-slate-200/60 flex flex-col items-center gap-4 sm:gap-6">
+                    <PaginationWildlife taxaType={taxaType} />
                     <div className="flex items-center gap-2">
                         <button
                         disabled={currentPage === 1}

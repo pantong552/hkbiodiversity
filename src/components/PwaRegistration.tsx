@@ -80,6 +80,27 @@ export default function PwaRegistration() {
   useEffect(() => {
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
 
+    // 開發環境避免 Service Worker 快取舊版 /_next/static chunks 導致 HMR 失效與 Hydration Mismatch
+    if (process.env.NODE_ENV !== 'production') {
+      void (async () => {
+        try {
+          const registrations = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(registrations.map((reg) => reg.unregister()));
+          if ('caches' in window) {
+            const keys = await caches.keys();
+            await Promise.all(
+              keys
+                .filter((key) => key.startsWith('hkbc-'))
+                .map((key) => caches.delete(key)),
+            );
+          }
+        } catch {
+          // 忽略清理異常
+        }
+      })();
+      return;
+    }
+
     let cancelled = false;
     const registerAndSync = async () => {
       try {
