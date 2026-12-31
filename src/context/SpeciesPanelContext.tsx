@@ -1,6 +1,13 @@
 'use client';
 
 import React, { createContext, useContext, useState } from 'react';
+import type { TaxaType } from '@/components/search/TaxaGroupSwitcher';
+
+export interface PendingTaxonomyFilter {
+  level: string;
+  value: string;
+  taxaType?: TaxaType;
+}
 
 interface SpeciesPanelContextType {
   openSpeciesIds: string[];
@@ -26,8 +33,8 @@ interface SpeciesPanelContextType {
   setLightboxOpen: (open: boolean) => void;
   profilePictureMap: Record<string, string | null>;
   updateProfilePicture: (taxaId: string, url: string | null) => void;
-  pendingTaxonomyFilter: { level: string; value: string } | null;
-  setPendingTaxonomyFilter: (filter: { level: string; value: string } | null) => void;
+  pendingTaxonomyFilter: PendingTaxonomyFilter | null;
+  setPendingTaxonomyFilter: (filter: PendingTaxonomyFilter | null) => void;
   skipNextAutoCollapse: () => void;
   skipAutoCollapseRef: React.MutableRefObject<boolean>;
 }
@@ -45,7 +52,7 @@ export const SpeciesPanelProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isAutoIdOpen, setAutoIdOpen] = useState(false);
   const [profilePictureMap, setProfilePictureMap] = useState<Record<string, string | null>>({});
-  const [pendingTaxonomyFilter, setPendingTaxonomyFilter] = useState<{ level: string; value: string } | null>(null);
+  const [pendingTaxonomyFilter, setPendingTaxonomyFilter] = useState<PendingTaxonomyFilter | null>(null);
 
   const updateProfilePicture = (taxaId: string, url: string | null) => {
     setProfilePictureMap(prev => ({

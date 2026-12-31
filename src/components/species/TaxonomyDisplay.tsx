@@ -50,9 +50,11 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
   const error = activeTreeSource ? errorBySource[activeTreeSource] ?? null : null;
 
   // 判斷是否為植物、真菌或藻類
-  const isPlant = species.taxa_group === 'FLORA' || String(species.taxa_id || '').startsWith('flora_');
-  const isFungi = species.taxa_group === 'FUNGI' || String(species.taxa_id || '').startsWith('fungi_');
-  const isAlgae = species.taxa_group === 'ALGAE' || String(species.taxa_id || '').startsWith('algae_');
+  const normalizedTaxaGroup = String(species.taxa_group || '').trim().toUpperCase();
+  const taxaIdStr = String(species.taxa_id || '');
+  const isPlant = normalizedTaxaGroup === 'FLORA' || taxaIdStr.startsWith('flora_');
+  const isFungi = normalizedTaxaGroup === 'FUNGI' || taxaIdStr.startsWith('fungi_');
+  const isAlgae = normalizedTaxaGroup === 'ALGAE' || taxaIdStr.startsWith('algae_');
   const taxaType = isPlant ? 'flora' : (isFungi ? 'fungi' : isAlgae ? 'algae' : 'fauna');
 
   const levels = isPlant ? [
@@ -109,7 +111,7 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
     const searchValue = isPlant ? (chiValue || value) : value;
     if (!searchValue || levelId === 'species') return;
 
-    setPendingTaxonomyFilter({ level: levelId, value: searchValue });
+    setPendingTaxonomyFilter({ level: levelId, value: searchValue, taxaType });
     toggleExpand(false);
 
     if (window.location.pathname !== '/database') {

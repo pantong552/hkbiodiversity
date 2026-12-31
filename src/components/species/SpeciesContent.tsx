@@ -224,10 +224,17 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
   const router = useRouter();
   const { photos, isLoading } = useInaturalistSpeciesPhotos(species.inat_id);
 
+  const plant = species as SpeciesWithPlantTaxonomy;
+  const isPlant = species.taxa_group === 'FLORA' || String(species.taxa_id || '').startsWith('flora_');
+  const isFungi = !isPlant && (String(species.taxa_group || '').trim().toUpperCase() === 'FUNGI' || String(species.taxa_id || '').startsWith('fungi_'));
+  const isAlgae = !isPlant && !isFungi && (String(species.taxa_group || '').trim().toUpperCase() === 'ALGAE' || String(species.taxa_id || '').startsWith('algae_'));
+  const isFauna = !isPlant && !isFungi && !isAlgae;
+  const taxaType = isPlant ? 'flora' : isFungi ? 'fungi' : isAlgae ? 'algae' : 'fauna';
+
   const handleBreadcrumbClick = (levelId: string, value: string) => {
     if (!value) return;
 
-    setPendingTaxonomyFilter({ level: levelId, value });
+    setPendingTaxonomyFilter({ level: levelId, value, taxaType });
     toggleExpand(false);
 
     if (typeof window !== 'undefined' && window.location.pathname !== '/database') {
@@ -273,13 +280,6 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
     }
     fetchReferences();
   }, [species.reference_codes]);
-
-  const plant = species as SpeciesWithPlantTaxonomy;
-  const isPlant = species.taxa_group === 'FLORA' || String(species.taxa_id || '').startsWith('flora_');
-  const isFungi = !isPlant && (String(species.taxa_group || '').trim().toUpperCase() === 'FUNGI' || String(species.taxa_id || '').startsWith('fungi_'));
-  const isAlgae = !isPlant && !isFungi && (String(species.taxa_group || '').trim().toUpperCase() === 'ALGAE' || String(species.taxa_id || '').startsWith('algae_'));
-  const isFauna = !isPlant && !isFungi && !isAlgae;
-  const taxaType = isPlant ? 'flora' : isFungi ? 'fungi' : isAlgae ? 'algae' : 'fauna';
 
   // 若 iNaturalist 無圖，動物物種改以 HKBIH 第 1 張圖作為上方 Hero 大 Banner
   const hkbihHeroQueryKey = `${species.hkbih_scientific_name?.trim() || species.scientific_name || ''}|${species.common_name_chi || ''}`;

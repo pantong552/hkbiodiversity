@@ -612,11 +612,11 @@ export default function HomeClient() {
   // 處理來自物種面板的過濾請求 (使用 Context 通訊比 URL 參數更穩定，避免 Race Condition)
   useEffect(() => {
     if (pendingTaxonomyFilter) {
-      const { level, value } = pendingTaxonomyFilter;
+      const { level, value, taxaType: targetTaxaType } = pendingTaxonomyFilter;
       const faunaTaxaLevels = ['phylum_eng', 'class_eng', 'order_eng', 'family_eng', 'genus_eng', 'informal_group_eng'];
 
-      if (faunaTaxaLevels.includes(level)) {
-        setTaxaType('fauna');
+      if (targetTaxaType !== 'flora' && faunaTaxaLevels.includes(level)) {
+        setTaxaType(targetTaxaType || 'fauna');
         setPlantFilters(INITIAL_PLANT_FILTERS); // 清空植物過濾器，避免衝突
 
         const cleanTaxonomy: SelectedFilters['taxonomy'] = {
@@ -644,6 +644,7 @@ export default function HomeClient() {
         });
       }
 
+      setTableFilters({});
       setSearchQuery('');
       setIsFilterOpen(true);
       setCurrentPage(1);
