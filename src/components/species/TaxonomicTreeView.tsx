@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   ChevronRight,
   Search,
@@ -36,6 +37,7 @@ import {
 } from '@/utils/speciesFacets';
 import {
   buildTaxonomicTree,
+  computeDatasetRankTotals,
   computeInitialExpandedIds,
   computeRanksBelow,
   filterTreeByQuery,
@@ -248,9 +250,15 @@ export default function TaxonomicTreeView({
     return getNodeAncestors(selectedNode.id, builtTree.nodeMap);
   }, [selectedNode.id, builtTree.nodeMap]);
 
+  // 計算當前生物區系（未經篩選）的各層級總數，作為右側下屬層級進度條的分母
+  const datasetRankTotals = useMemo(() => {
+    if (loadedTaxaType !== taxaType) return {};
+    return computeDatasetRankTotals(taxaType, rawRows);
+  }, [loadedTaxaType, taxaType, rawRows]);
+
   const ranksBelow = useMemo(() => {
-    return computeRanksBelow(selectedNode, builtTree.totalRankCounts);
-  }, [selectedNode, builtTree.totalRankCounts]);
+    return computeRanksBelow(selectedNode, datasetRankTotals);
+  }, [selectedNode, datasetRankTotals]);
 
   // 選中物種葉節點時載入該物種資料（供右側 SpeciesCard + Introduction 顯示）
   useEffect(() => {
@@ -343,12 +351,12 @@ export default function TaxonomicTreeView({
               }
             }}
             className={`
-              group flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl cursor-pointer transition-colors duration-150
+              group flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl border cursor-pointer transition-colors duration-150
               ${isSelected
-                ? 'bg-emerald-50/95 text-emerald-950 ring-1 ring-emerald-200/80'
+                ? 'bg-emerald-50/95 text-emerald-950 border-emerald-200/80'
                 : isMatched
-                  ? 'bg-amber-50/70 hover:bg-amber-50 text-slate-800'
-                  : 'hover:bg-slate-50 text-slate-700'}
+                  ? 'bg-amber-50/70 hover:bg-amber-50 text-slate-800 border-transparent'
+                  : 'hover:bg-slate-50 text-slate-700 border-transparent'}
             `}
           >
             <div className="flex items-center gap-1.5 min-w-0 flex-1">
@@ -358,10 +366,10 @@ export default function TaxonomicTreeView({
                   type="button"
                   onClick={(e) => toggleExpand(node.id, e)}
                   aria-label={isExpanded ? 'Collapse' : 'Expand'}
-                  className="w-5 h-5 flex items-center justify-center rounded-md text-slate-400 hover:text-emerald-700 hover:bg-emerald-100/60 shrink-0 transition-colors"
+                  className="w-5 h-5 flex items-center justify-center rounded-md text-slate-400 hover:text-emerald-700 hover:bg-emerald-100/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/30 shrink-0 transition-colors cursor-pointer"
                 >
                   <ChevronRight
-                    className={`w-3.5 h-3.5 transition-transform duration-150 ${isExpanded ? 'rotate-90 text-emerald-700' : ''}`}
+                    className={`w-3.5 h-3.5 transition-transform duration-200 ease-out ${isExpanded ? 'rotate-90 text-emerald-700' : ''}`}
                   />
                 </button>
               ) : (
@@ -440,15 +448,23 @@ export default function TaxonomicTreeView({
             </div>
           </div>
 
-          {/* 子節點與縮排導線 */}
-          {hasChildren && isExpanded && (
-            <div
-              role="group"
-              className="ml-[15px] pl-2.5 border-l border-slate-200/75 mt-0.5 space-y-0.5"
-            >
-              {renderTreeNodes(node.children, depth + 1)}
-            </div>
-          )}
+          {/* 子節點與縮排導線（平滑展開／收合過渡動畫） */}
+          <AnimatePresence initial={false}>
+            {hasChildren && isExpanded && (
+              <motion.div
+                role="group"
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                className="overflow-hidden"
+              >
+                <div className="ml-[15px] pl-2.5 pt-0.5 pb-0.5 border-l border-slate-200/75 space-y-0.5">
+                  {renderTreeNodes(node.children, depth + 1)}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       );
     });
@@ -520,7 +536,7 @@ export default function TaxonomicTreeView({
             <button
               type="button"
               onClick={handleExpandAll}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 bg-white border border-slate-200/80 hover:border-emerald-300 hover:text-emerald-700 transition-all shadow-2xs"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold text-slate-600 bg-white border border-slate-200/80 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200/90 active:scale-[0.97] active:bg-emerald-100/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/30 transition-all duration-150 shadow-2xs cursor-pointer"
               title={language === 'zh' ? '展開分支' : 'Expand branches'}
             >
               <ChevronsUpDown className="w-3.5 h-3.5" />
@@ -529,7 +545,7 @@ export default function TaxonomicTreeView({
             <button
               type="button"
               onClick={handleCollapseAll}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 bg-white border border-slate-200/80 hover:border-emerald-300 hover:text-emerald-700 transition-all shadow-2xs"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold text-slate-600 bg-white border border-slate-200/80 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200/90 active:scale-[0.97] active:bg-emerald-100/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/30 transition-all duration-150 shadow-2xs cursor-pointer"
               title={language === 'zh' ? '全部收合' : 'Collapse all'}
             >
               <Minimize2 className="w-3.5 h-3.5" />

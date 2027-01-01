@@ -323,7 +323,73 @@ export function getNodeAncestors(
 }
 
 /**
- * 計算指定節點底下所有下屬分類層級的統計資料（對應右側 RANKS BELOW 卡片）
+ * 計算整個生物區系（未經篩選）各分類層級的節點總數，作為右側下屬層級進度條的分母
+ */
+export function computeDatasetRankTotals(
+  taxaType: FacetTaxaType,
+  rows: (FaunaFungiFacetRow | PlantFacetRow)[],
+): Partial<Record<TaxonomicRank, number>> {
+  const rankKeys: Record<Exclude<TaxonomicRank, 'kingdom' | 'species'>, Set<string>> = {
+    group: new Set(),
+    phylum: new Set(),
+    class: new Set(),
+    order: new Set(),
+    family: new Set(),
+    genus: new Set(),
+  };
+  let totalSpecies = 0;
+
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i];
+    const sciName = cleanText(row.scientific_name);
+    if (!sciName) continue;
+    totalSpecies += 1;
+
+    let pathPrefix = `root:${taxaType}`;
+    if (taxaType === 'flora') {
+      const plantRow = row as PlantFacetRow;
+      const steps: Array<[Exclude<TaxonomicRank, 'kingdom' | 'species'>, string]> = [
+        ['group', cleanText(plantRow.category_eng)],
+        ['family', cleanText(plantRow.family_eng)],
+        ['genus', cleanText(plantRow.genus_eng)],
+      ];
+      for (const [rank, val] of steps) {
+        if (!val) continue;
+        pathPrefix = `${pathPrefix}/${rank}:${val.toLowerCase()}`;
+        rankKeys[rank].add(pathPrefix);
+      }
+    } else {
+      const faunaRow = row as FaunaFungiFacetRow;
+      const steps: Array<[Exclude<TaxonomicRank, 'kingdom' | 'species'>, string]> = [
+        ['phylum', cleanText(faunaRow.phylum_eng)],
+        ['class', cleanText(faunaRow.class_eng)],
+        ['order', cleanText(faunaRow.order_eng)],
+        ['family', cleanText(faunaRow.family_eng)],
+        ['genus', cleanText(faunaRow.genus_eng)],
+      ];
+      for (const [rank, val] of steps) {
+        if (!val) continue;
+        pathPrefix = `${pathPrefix}/${rank}:${val.toLowerCase()}`;
+        rankKeys[rank].add(pathPrefix);
+      }
+    }
+  }
+
+  const totals: Partial<Record<TaxonomicRank, number>> = {};
+  (Object.keys(rankKeys) as Array<Exclude<TaxonomicRank, 'kingdom' | 'species'>>).forEach((rank) => {
+    if (rankKeys[rank].size > 0) {
+      totals[rank] = rankKeys[rank].size;
+    }
+  });
+  if (totalSpecies > 0) {
+    totals.species = totalSpecies;
+  }
+
+  return totals;
+}
+
+/**
+ * 計算指定節點底下所有下屬分類層級的統計資料（對應右側下屬分類卡片）
  */
 export function computeRanksBelow(
   node: TaxonomicTreeNode,

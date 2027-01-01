@@ -198,8 +198,8 @@ export default function Header({ isHomePage: propIsHomePage }: HeaderProps = {})
     `}
     >
       {!isMapPage && <nav className={`
-        max-w-[1920px] mx-auto rounded-[2rem]
-        ${isHeaderTransparent ? 'bg-transparent border-transparent shadow-none' : 'glass-header bg-white/90 backdrop-blur-xl border-slate-100 shadow-2xl shadow-slate-200/50'}
+        max-w-[1920px] mx-auto rounded-[1.25rem]
+        ${isHeaderTransparent ? 'bg-transparent border border-transparent shadow-none' : 'bg-white border border-slate-100 shadow-xl'}
         ${isScrolled ? 'py-2 lg:py-3' : 'py-3 lg:py-5'}
         px-6 md:px-8 flex items-center justify-between
         transition-all duration-500

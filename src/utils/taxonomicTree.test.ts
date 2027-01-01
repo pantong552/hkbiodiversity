@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildTaxonomicTree,
+  computeDatasetRankTotals,
   computeInitialExpandedIds,
   computeRanksBelow,
   filterTreeByQuery,
@@ -223,4 +224,21 @@ test('computeInitialExpandedIds expands small trees automatically', () => {
   const expanded = computeInitialExpandedIds(built.root);
   assert.ok(expanded.has(built.root.id));
   assert.ok(expanded.has(built.root.children[0].id));
+});
+
+test('computeDatasetRankTotals provides unfiltered denominator ratios for filtered trees', () => {
+  const datasetTotals = computeDatasetRankTotals('fauna', sampleFaunaRows);
+  assert.equal(datasetTotals.family, 2);
+  assert.equal(datasetTotals.genus, 3);
+  assert.equal(datasetTotals.species, 3);
+
+  // 只篩選出 1 種鳥類時，其下屬比例分母仍為整個動物區系的總數
+  const filtered = sampleFaunaRows.slice(0, 1);
+  const builtFiltered = buildTaxonomicTree('fauna', filtered, mockGetChi);
+  const ranksBelow = computeRanksBelow(builtFiltered.root, datasetTotals);
+
+  const familyStat = ranksBelow.find((r) => r.rank === 'family');
+  const speciesStat = ranksBelow.find((r) => r.rank === 'species');
+  assert.equal(familyStat?.ratio, 1 / 2);
+  assert.equal(speciesStat?.ratio, 1 / 3);
 });

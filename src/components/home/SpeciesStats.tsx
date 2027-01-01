@@ -117,10 +117,10 @@ function TaxaCircleCard({
             />
           )}
 
-          {/* 極淡的底部柔霧，僅托出圖片內底部中央的 Credit Icon，不影響相片通透度 */}
+          {/* 極淡的底部柔霧，僅托出圖片內底部中央的 Credit Icon，桌面版 hover 時才浮現 */}
           {isImageReady && (
             <div
-              className="absolute inset-x-0 bottom-0 h-[30%] pointer-events-none z-10"
+              className="absolute inset-x-0 bottom-0 h-[30%] pointer-events-none z-10 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition-opacity duration-300"
               style={{
                 background:
                   'linear-gradient(to top, rgba(10, 28, 18, 0.42) 0%, rgba(10, 28, 18, 0.1) 60%, transparent 100%)',
@@ -157,9 +157,9 @@ function TaxaCircleCard({
           </span>
         )}
 
-        {/* 圖片內底部中央：無圈圈、無外框的極簡 Credit Icon */}
+        {/* 圖片內底部中央：無圈圈、無外框的極簡 Credit Icon（桌面版 hover 時才顯示） */}
         {photo && hasValidPhoto && (
-          <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 z-30 group/info">
+          <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 z-30 group/info md:opacity-0 md:pointer-events-none md:group-hover:opacity-100 md:group-hover:pointer-events-auto md:group-focus-within:opacity-100 md:group-focus-within:pointer-events-auto transition-opacity duration-200">
             <button
               type="button"
               onClick={toggleMobileCredit}
