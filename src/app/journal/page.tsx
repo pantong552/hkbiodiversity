@@ -8,6 +8,7 @@ import Header from '@/components/Header';
 import JournalEditorModal from '@/components/journal/JournalEditorModal';
 import CategoryAdminModal from '@/components/journal/CategoryAdminModal';
 import RejectModal from '@/components/journal/RejectModal';
+import JournalEditorialHeader from '@/components/journal/JournalEditorialHeader';
 import NovelReaderControlPanel, {
   NovelReaderSettings,
   DEFAULT_NOVEL_SETTINGS,
@@ -26,15 +27,12 @@ import {
   User as UserIcon,
   Tag,
   Search,
-  Plus,
-  Settings,
   ArrowLeft,
   Eye,
   CheckCircle,
   XCircle,
   Edit,
   Trash2,
-  Sparkles,
   ShieldCheck,
   AlertTriangle,
   List,
@@ -997,52 +995,25 @@ export default function JournalPage() {
           /* ======================================================== */
           <div>
             {/* Top Editorial Banner */}
-            <div className="relative rounded-[2.5rem] bg-gradient-to-r from-emerald-950 via-teal-900 to-slate-900 text-white p-8 sm:p-12 mb-10 overflow-hidden shadow-2xl border border-emerald-900/40">
-              <div className="absolute top-0 right-0 -translate-y-12 translate-x-12 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-              
-              <div className="relative z-10 max-w-3xl">
-                <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-emerald-300 text-xs font-bold uppercase tracking-wider mb-4">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  {t('journal.badge')}
-                </div>
-                <h1 className="text-4xl sm:text-5xl font-black font-serif tracking-tight text-white mb-4">
-                  {t('journal.title')}
-                </h1>
-                <p className="text-slate-300 text-base sm:text-lg font-light leading-relaxed mb-8">
-                  {t('journal.subtitle')}
-                </p>
-
-                {/* Actions: Write Article Button & Admin Panel */}
-                <div className="flex flex-wrap items-center gap-4">
-                  {user ? (
-                    <button
-                      onClick={() => {
-                        setArticleToEdit(null);
-                        setIsEditorOpen(true);
-                      }}
-                      className="px-6 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-bold text-sm shadow-lg shadow-emerald-500/25 flex items-center gap-2 transition-all cursor-pointer"
-                    >
-                      <Plus className="w-4 h-4 stroke-[3]" />
-                      {t('journal.submit_article')}
-                    </button>
-                  ) : (
-                    <div className="text-xs text-emerald-200 bg-white/10 px-4 py-3 rounded-2xl border border-white/10 backdrop-blur-sm">
-                      {language === 'zh' ? '請先登入帳號以發表/投稿生態誌長文' : 'Please log in to submit or publish articles.'}
-                    </div>
-                  )}
-
-                  {isAdmin && (
-                    <button
-                      onClick={() => setIsCategoryModalOpen(true)}
-                      className="px-5 py-3.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-semibold text-sm border border-white/15 backdrop-blur-sm flex items-center gap-2 transition-all cursor-pointer"
-                    >
-                      <Settings className="w-4 h-4 text-emerald-300" />
-                      {t('journal.manage_categories')}
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
+            <JournalEditorialHeader
+              language={language}
+              t={t}
+              user={user}
+              isAdmin={isAdmin}
+              articles={articles}
+              categories={categories}
+              loading={loading}
+              onCreateArticle={() => {
+                setArticleToEdit(null);
+                setIsEditorOpen(true);
+              }}
+              onManageCategories={() => setIsCategoryModalOpen(true)}
+              onOpenArticle={handleOpenArticle}
+              getArticleTitle={getArticleTitle}
+              getArticleSummary={getArticleSummary}
+              getArticleContent={getArticleContent}
+              getReadingTime={getReadingTime}
+            />
 
             {/* Admin Management Toolbar Bar (If Admin) */}
             {isAdmin && (
