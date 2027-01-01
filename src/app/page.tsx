@@ -44,7 +44,7 @@ export default async function HomePage() {
   return (
     <>
       <Header isHomePage={true} />
-      <main className="min-h-screen bg-white">
+      <main className="min-h-screen bg-white overflow-x-clip">
         {/* 1. Hero Section */}
         <HomeHero />
 

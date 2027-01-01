@@ -292,7 +292,7 @@ export default function HomeHero() {
   }, [selectedIndex]);
 
   return (
-    <section className="relative min-h-[calc(76vh+100px)] md:min-h-[calc(78vh+100px)] flex items-center justify-center pt-20 pb-28 md:pb-32">
+    <section className="relative min-h-[calc(76vh+100px)] md:min-h-[calc(78vh+100px)] flex items-center justify-center pt-20 pb-28 md:pb-32 overflow-x-clip">
       {/* Background with Overlay */}
       <div className="absolute inset-0 z-0 overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-b from-slate-900/60 via-slate-900/35 via-55% to-white z-10" />
@@ -327,7 +327,7 @@ export default function HomeHero() {
             {/* 局部柔霧深墨綠暗暈：只托起標題層次，不壓暗四周葉片與光斑 */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -inset-x-10 -inset-y-8 -z-10 blur-2xl"
+              className="pointer-events-none absolute inset-x-0 md:-inset-x-10 -inset-y-8 -z-10 blur-2xl"
               style={{
                 background:
                   'radial-gradient(ellipse 68% 62% at 50% 50%, rgba(2, 24, 16, 0.46) 0%, rgba(2, 24, 16, 0.2) 52%, rgba(2, 24, 16, 0) 80%)',
