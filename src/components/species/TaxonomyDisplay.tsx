@@ -315,22 +315,19 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
                   type="button"
                   disabled={!isClickable}
                   onClick={() => isClickable && handleTaxonomyClick(level.id, level.eng || '', level.chi)}
-                  className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-left transition-colors min-w-0 ${
-                    level.isCurrent
-                      ? 'bg-emerald-50/90 border-emerald-200 ring-1 ring-emerald-500/15 cursor-default'
-                      : 'bg-white border-slate-100 active:bg-emerald-50 active:border-emerald-300 cursor-pointer'
-                  }`}
+                  className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-left transition-colors min-w-0 ${level.isCurrent
+                    ? 'bg-emerald-50/90 border-emerald-200 ring-1 ring-emerald-500/15 cursor-default'
+                    : 'bg-white border-slate-100 active:bg-emerald-50 active:border-emerald-300 cursor-pointer'
+                    }`}
                 >
                   <span
-                    className={`shrink-0 flex items-center justify-center rounded-md border font-bold ${
-                      language === 'zh'
-                        ? 'w-5 h-5 text-[10px]'
-                        : 'px-1.5 h-5 text-[8px] font-black uppercase tracking-wider'
-                    } ${
-                      level.isCurrent
+                    className={`shrink-0 flex items-center justify-center rounded-md border font-bold ${language === 'zh'
+                      ? 'w-5 h-5 text-[10px]'
+                      : 'px-1.5 h-5 text-[8px] font-black uppercase tracking-wider'
+                      } ${level.isCurrent
                         ? 'bg-emerald-600 border-emerald-500 text-white'
                         : 'bg-slate-100 border-slate-200 text-slate-600'
-                    }`}
+                      }`}
                   >
                     {language === 'zh' ? level.labelChi : level.labelEng}
                   </span>
@@ -356,10 +353,10 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
 
       {/* Desktop Main Grid: Left = Basic Specs & Aliases (7 col), Right = Taxonomy Hierarchy (5 col) */}
       <div className="hidden lg:grid lg:grid-cols-12 gap-6 lg:gap-8">
-        
+
         {/* Left Column: 基本資料 & 別名 (佔比 7/12 ~ 58.3%, 即 3:2 比例) */}
         <div className="lg:col-span-7 flex flex-col space-y-6">
-          
+
           {/* 物種主名稱資訊卡片 */}
           <div className="bg-slate-50/80 rounded-2xl p-4.5 border border-slate-100/80 space-y-3">
             <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
@@ -503,12 +500,12 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
                           className="mt-1.5 flex items-center gap-1 text-[11px] font-bold text-emerald-600 hover:text-emerald-700 transition-colors focus:outline-none"
                         >
                           <span>
-                            {showAllSynonyms 
-                              ? (language === 'zh' ? '收起' : 'Show less') 
+                            {showAllSynonyms
+                              ? (language === 'zh' ? '收起' : 'Show less')
                               : (language === 'zh' ? `顯示更多 (${sciAliases.length - 4})` : `Show more (${sciAliases.length - 4})`)}
                           </span>
-                          <ChevronDown 
-                            className={`w-3 h-3 transition-transform duration-300 ${showAllSynonyms ? 'rotate-180' : ''}`} 
+                          <ChevronDown
+                            className={`w-3 h-3 transition-transform duration-300 ${showAllSynonyms ? 'rotate-180' : ''}`}
                           />
                         </button>
                       )}
@@ -543,11 +540,10 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
                   <div key={idx} className="relative flex items-center py-0.5">
                     <div
                       onClick={() => isClickable && handleTaxonomyClick(level.id, level.eng || '', level.chi)}
-                      className={`flex-1 py-2 px-3.5 rounded-xl border transition-all ${
-                        level.isCurrent 
-                          ? 'bg-emerald-50/90 border-emerald-200 shadow-sm ring-1 ring-emerald-500/20' 
-                          : 'bg-white border-slate-100 hover:border-emerald-300 hover:bg-emerald-50/40 hover:shadow-sm cursor-pointer'
-                      }`}
+                      className={`flex-1 py-2 px-3.5 rounded-xl border transition-all ${level.isCurrent
+                        ? 'bg-emerald-50/90 border-emerald-200 shadow-sm ring-1 ring-emerald-500/20'
+                        : 'bg-white border-slate-100 hover:border-emerald-300 hover:bg-emerald-50/40 hover:shadow-sm cursor-pointer'
+                        }`}
                     >
 
                       <div className="flex items-center gap-3">
@@ -593,97 +589,189 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
           const isInatActive = activeTreeSource === 'inat';
 
           return (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
-              {/* Toggle 1: WCVP (Plant) / COL (Fauna & Fungi) */}
-              <button
-                type="button"
-                aria-expanded={isPrimaryActive}
-                onClick={() => toggleTaxonomySource('primary')}
-                className={`w-full flex items-center justify-between px-4 sm:px-5 py-3 sm:py-3.5 rounded-xl sm:rounded-2xl border transition-all duration-300 group ${
-                  isPrimaryActive
-                    ? 'bg-gradient-to-r from-emerald-50/95 via-emerald-50/70 to-teal-50/50 text-emerald-950 border-emerald-200/80 shadow-xs'
-                    : 'bg-slate-50/90 text-slate-700 border-slate-200/70 hover:bg-emerald-50/50 hover:border-emerald-200/70'
-                }`}
-              >
-                <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
-                  <div className={`relative shrink-0 transition-transform duration-300 group-hover:scale-[1.03] ${
-                    isWcvp
-                      ? 'h-7 sm:h-8 w-16 sm:w-[72px]'
-                      : 'h-8 sm:h-9 w-8 sm:w-9 rounded-lg sm:rounded-xl overflow-hidden shadow-xs'
-                  }`}>
-                    <Image
-                      src={isWcvp ? '/images/partners/powo_logo.webp' : '/images/partners/col_logo.webp'}
-                      alt={isWcvp ? 'Royal Botanic Gardens, Kew (WCVP)' : 'Catalogue of Life'}
-                      fill
-                      sizes={isWcvp ? '72px' : '36px'}
-                      className={isWcvp ? 'object-contain' : 'object-cover'}
-                    />
-                  </div>
-                  <div
-                    aria-hidden="true"
-                    className={`h-6 w-px shrink-0 transition-colors ${
-                      isPrimaryActive ? 'bg-emerald-200/90' : 'bg-slate-200'
+            <>
+              {/* Mobile (< sm): 現代化單行雙來源滑動膠囊切換條 (Segmented Taxonomy Dock) */}
+              <div className="sm:hidden">
+                <div className="relative grid grid-cols-2 gap-1 p-1 rounded-2xl bg-slate-100/85 border border-slate-200/70 shadow-inner">
+                  {/* Option 1: WCVP / COL */}
+                  <button
+                    type="button"
+                    aria-expanded={isPrimaryActive}
+                    onClick={() => toggleTaxonomySource('primary')}
+                    className={`relative z-10 flex items-center justify-center gap-1.5 h-10 px-2.5 rounded-xl transition-colors duration-200 focus:outline-none cursor-pointer ${
+                      isPrimaryActive ? 'text-emerald-950' : 'text-slate-600 active:text-slate-900'
                     }`}
-                  />
-                  <span className={`text-xs sm:text-sm font-black tracking-wider leading-tight truncate ${
-                    isPrimaryActive ? 'text-emerald-900' : 'text-slate-700'
-                  }`}>
-                    {isWcvp
-                      ? (language === 'zh' ? 'WCVP 分類階層' : 'WCVP Hierarchy')
-                      : (language === 'zh' ? 'COL 分類階層' : 'COL Hierarchy')}
-                  </span>
-                </div>
-                <div className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 transition-colors ${
-                  isPrimaryActive
-                    ? 'bg-emerald-100 text-emerald-700'
-                    : 'text-slate-400 group-hover:text-emerald-600'
-                }`}>
-                  <ChevronDown className={`w-4 h-4 sm:w-5 sm:h-5 transition-transform duration-300 ${isPrimaryActive ? 'rotate-180' : ''}`} />
-                </div>
-              </button>
+                  >
+                    {isPrimaryActive && (
+                      <motion.div
+                        layoutId="mobile-taxonomy-active-pill"
+                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                        className="absolute inset-0 rounded-xl bg-white shadow-[0_2px_10px_-2px_rgba(62,129,87,0.22)] ring-1 ring-emerald-200/90 -z-10"
+                      />
+                    )}
+                    <div
+                      className={`relative shrink-0 ${
+                        isWcvp
+                          ? 'h-4 w-9'
+                          : 'h-4.5 w-4.5 rounded-md overflow-hidden shadow-2xs'
+                      }`}
+                    >
+                      <Image
+                        src={isWcvp ? '/images/partners/powo_logo.webp' : '/images/partners/col_logo.webp'}
+                        alt={isWcvp ? 'WCVP' : 'COL'}
+                        fill
+                        sizes={isWcvp ? '36px' : '18px'}
+                        className={isWcvp ? 'object-contain' : 'object-cover'}
+                      />
+                    </div>
+                    <span className={`text-[12px] font-black tracking-tight truncate ${isPrimaryActive ? 'text-emerald-900' : 'text-slate-700'}`}>
+                      {isWcvp ? 'WCVP' : 'COL'}
+                    </span>
+                    {loadingSource === 'primary' ? (
+                      <Loader2 className="w-3.5 h-3.5 text-emerald-600 animate-spin shrink-0" />
+                    ) : (
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                          isPrimaryActive ? 'rotate-180 text-emerald-600' : 'text-slate-400'
+                        }`}
+                      />
+                    )}
+                  </button>
 
-              {/* Toggle 2: iNaturalist Taxonomy Tree */}
-              <button
-                type="button"
-                aria-expanded={isInatActive}
-                onClick={() => toggleTaxonomySource('inat')}
-                className={`w-full flex items-center justify-between px-4 sm:px-5 py-3 sm:py-3.5 rounded-xl sm:rounded-2xl border transition-all duration-300 group ${
-                  isInatActive
-                    ? 'bg-gradient-to-r from-emerald-50/95 via-emerald-50/70 to-teal-50/50 text-emerald-950 border-emerald-200/80 shadow-xs'
-                    : 'bg-slate-50/90 text-slate-700 border-slate-200/70 hover:bg-emerald-50/50 hover:border-emerald-200/70'
-                }`}
-              >
-                <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
-                  <div className="relative h-7 sm:h-8 w-7 sm:w-8 shrink-0 transition-transform duration-300 group-hover:scale-105">
-                    <Image
-                      src="/INaturalist_logo.svg"
-                      alt="iNaturalist"
-                      fill
-                      sizes="32px"
-                      className="object-contain"
-                    />
-                  </div>
-                  <div
-                    aria-hidden="true"
-                    className={`h-6 w-px shrink-0 transition-colors ${
-                      isInatActive ? 'bg-emerald-200/90' : 'bg-slate-200'
+                  {/* Option 2: iNaturalist */}
+                  <button
+                    type="button"
+                    aria-expanded={isInatActive}
+                    onClick={() => toggleTaxonomySource('inat')}
+                    className={`relative z-10 flex items-center justify-center gap-1.5 h-10 px-2.5 rounded-xl transition-colors duration-200 focus:outline-none cursor-pointer ${
+                      isInatActive ? 'text-emerald-950' : 'text-slate-600 active:text-slate-900'
                     }`}
-                  />
-                  <span className={`text-xs sm:text-sm font-black tracking-wider leading-tight truncate ${
-                    isInatActive ? 'text-emerald-900' : 'text-slate-700'
+                  >
+                    {isInatActive && (
+                      <motion.div
+                        layoutId="mobile-taxonomy-active-pill"
+                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                        className="absolute inset-0 rounded-xl bg-white shadow-[0_2px_10px_-2px_rgba(62,129,87,0.22)] ring-1 ring-emerald-200/90 -z-10"
+                      />
+                    )}
+                    <div className="relative h-4.5 w-4.5 shrink-0">
+                      <Image
+                        src="/INaturalist_logo.svg"
+                        alt="iNaturalist"
+                        fill
+                        sizes="18px"
+                        className="object-contain"
+                      />
+                    </div>
+                    <span className={`text-[12px] font-black tracking-tight truncate ${isInatActive ? 'text-emerald-900' : 'text-slate-700'}`}>
+                      iNaturalist
+                    </span>
+                    {loadingSource === 'inat' ? (
+                      <Loader2 className="w-3.5 h-3.5 text-emerald-600 animate-spin shrink-0" />
+                    ) : (
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                          isInatActive ? 'rotate-180 text-emerald-600' : 'text-slate-400'
+                        }`}
+                      />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {/* Desktop / Tablet (sm+): 維持原本寬敞雙欄卡片按鈕 */}
+              <div className="hidden sm:grid sm:grid-cols-2 gap-3">
+                {/* Toggle 1: WCVP (Plant) / COL (Fauna & Fungi) */}
+                <button
+                  type="button"
+                  aria-expanded={isPrimaryActive}
+                  onClick={() => toggleTaxonomySource('primary')}
+                  className={`w-full flex items-center justify-between px-5 py-3.5 rounded-2xl border transition-all duration-300 group cursor-pointer ${
+                    isPrimaryActive
+                      ? 'bg-gradient-to-r from-emerald-50/95 via-emerald-50/70 to-teal-50/50 text-emerald-950 border-emerald-200/80 shadow-xs'
+                      : 'bg-slate-50/90 text-slate-700 border-slate-200/70 hover:bg-emerald-50/50 hover:border-emerald-200/70'
+                  }`}
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className={`relative shrink-0 transition-transform duration-300 group-hover:scale-[1.03] ${
+                      isWcvp
+                        ? 'h-8 w-[72px]'
+                        : 'h-9 w-9 rounded-xl overflow-hidden shadow-xs'
+                    }`}>
+                      <Image
+                        src={isWcvp ? '/images/partners/powo_logo.webp' : '/images/partners/col_logo.webp'}
+                        alt={isWcvp ? 'Royal Botanic Gardens, Kew (WCVP)' : 'Catalogue of Life'}
+                        fill
+                        sizes={isWcvp ? '72px' : '36px'}
+                        className={isWcvp ? 'object-contain' : 'object-cover'}
+                      />
+                    </div>
+                    <div
+                      aria-hidden="true"
+                      className={`h-6 w-px shrink-0 transition-colors ${
+                        isPrimaryActive ? 'bg-emerald-200/90' : 'bg-slate-200'
+                      }`}
+                    />
+                    <span className={`text-sm font-black tracking-wider leading-tight truncate ${
+                      isPrimaryActive ? 'text-emerald-900' : 'text-slate-700'
+                    }`}>
+                      {isWcvp
+                        ? (language === 'zh' ? 'WCVP 分類階層' : 'WCVP Hierarchy')
+                        : (language === 'zh' ? 'COL 分類階層' : 'COL Hierarchy')}
+                    </span>
+                  </div>
+                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                    isPrimaryActive
+                      ? 'bg-emerald-100 text-emerald-700'
+                      : 'text-slate-400 group-hover:text-emerald-600'
                   }`}>
-                    {language === 'zh' ? 'iNaturalist 分類階層' : 'iNaturalist Hierarchy'}
-                  </span>
-                </div>
-                <div className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0 transition-colors ${
-                  isInatActive
-                    ? 'bg-emerald-100 text-emerald-700'
-                    : 'text-slate-400 group-hover:text-emerald-600'
-                }`}>
-                  <ChevronDown className={`w-4 h-4 sm:w-5 sm:h-5 transition-transform duration-300 ${isInatActive ? 'rotate-180' : ''}`} />
-                </div>
-              </button>
-            </div>
+                    <ChevronDown className={`w-5 h-5 transition-transform duration-300 ${isPrimaryActive ? 'rotate-180' : ''}`} />
+                  </div>
+                </button>
+
+                {/* Toggle 2: iNaturalist Taxonomy Tree */}
+                <button
+                  type="button"
+                  aria-expanded={isInatActive}
+                  onClick={() => toggleTaxonomySource('inat')}
+                  className={`w-full flex items-center justify-between px-5 py-3.5 rounded-2xl border transition-all duration-300 group cursor-pointer ${
+                    isInatActive
+                      ? 'bg-gradient-to-r from-emerald-50/95 via-emerald-50/70 to-teal-50/50 text-emerald-950 border-emerald-200/80 shadow-xs'
+                      : 'bg-slate-50/90 text-slate-700 border-slate-200/70 hover:bg-emerald-50/50 hover:border-emerald-200/70'
+                  }`}
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="relative h-8 w-8 shrink-0 transition-transform duration-300 group-hover:scale-105">
+                      <Image
+                        src="/INaturalist_logo.svg"
+                        alt="iNaturalist"
+                        fill
+                        sizes="32px"
+                        className="object-contain"
+                      />
+                    </div>
+                    <div
+                      aria-hidden="true"
+                      className={`h-6 w-px shrink-0 transition-colors ${
+                        isInatActive ? 'bg-emerald-200/90' : 'bg-slate-200'
+                      }`}
+                    />
+                    <span className={`text-sm font-black tracking-wider leading-tight truncate ${
+                      isInatActive ? 'text-emerald-900' : 'text-slate-700'
+                    }`}>
+                      {language === 'zh' ? 'iNaturalist 分類階層' : 'iNaturalist Hierarchy'}
+                    </span>
+                  </div>
+                  <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                    isInatActive
+                      ? 'bg-emerald-100 text-emerald-700'
+                      : 'text-slate-400 group-hover:text-emerald-600'
+                  }`}>
+                    <ChevronDown className={`w-5 h-5 transition-transform duration-300 ${isInatActive ? 'rotate-180' : ''}`} />
+                  </div>
+                </button>
+              </div>
+            </>
           );
         })()}
 
@@ -706,215 +794,212 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
                     transition={{ duration: 0.22, ease: 'easeOut' }}
                     className="space-y-4 sm:space-y-6"
                   >
-                {isLoading ? (
-                  <div className="py-20 flex flex-col items-center justify-center gap-4 bg-white/50 rounded-[2rem] border border-slate-100">
-                    <Loader2 className="w-10 h-10 text-emerald-500 animate-spin" />
-                    <span className="text-xs font-black text-slate-400 uppercase tracking-[0.2em]">
-                      {language === 'zh' ? '正在獲取全球資料庫數據...' : 'Fetching Global Database...'}
-                    </span>
-                  </div>
-                ) : error ? (
-                  <div className="p-8 bg-red-50 rounded-[2rem] border border-red-100 flex items-center gap-4 text-red-700">
-                    <AlertCircle className="w-6 h-6" />
-                    <p className="text-sm font-bold">{language === 'zh' ? `載入失敗: ${error}` : `Failed: ${error}`}</p>
-                  </div>
-                ) : fullData && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
-                    {/* Left: Classification Path */}
-                    <div className="bg-white rounded-[2rem] px-4 py-3 md:px-6 md:py-4 shadow-sm border border-slate-100 flex flex-col">
-                      {fullData.matchedStatus === 'synonym' && fullData.acceptedName && (
-                        <div className="mb-3 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3 py-2 text-[11px] leading-snug text-amber-900">
-                          <span className="font-bold">
-                            {language === 'zh' ? '接受名：' : 'Accepted Name: '}
-                          </span>
-                          <span>{formatScientificName(fullData.acceptedName, true, true)}</span>
+                    {isLoading ? (
+                      <div className="py-20 flex flex-col items-center justify-center gap-4 bg-white/50 rounded-[2rem] border border-slate-100">
+                        <Loader2 className="w-10 h-10 text-emerald-500 animate-spin" />
+                        <span className="text-xs font-black text-slate-400 uppercase tracking-[0.2em]">
+                          {language === 'zh' ? '正在獲取全球資料庫數據...' : 'Fetching Global Database...'}
+                        </span>
+                      </div>
+                    ) : error ? (
+                      <div className="p-8 bg-red-50 rounded-[2rem] border border-red-100 flex items-center gap-4 text-red-700">
+                        <AlertCircle className="w-6 h-6" />
+                        <p className="text-sm font-bold">{language === 'zh' ? `載入失敗: ${error}` : `Failed: ${error}`}</p>
+                      </div>
+                    ) : fullData && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+                        {/* Left: Classification Path */}
+                        <div className="bg-white rounded-[2rem] px-4 py-3 md:px-6 md:py-4 shadow-sm border border-slate-100 flex flex-col">
+                          {fullData.matchedStatus === 'synonym' && fullData.acceptedName && (
+                            <div className="mb-3 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3 py-2 text-[11px] leading-snug text-amber-900">
+                              <span className="font-bold">
+                                {language === 'zh' ? '接受名：' : 'Accepted Name: '}
+                              </span>
+                              <span>{formatScientificName(fullData.acceptedName, true, true)}</span>
+                            </div>
+                          )}
+                          <div className="relative flex-1 flex flex-col -mx-1 md:mx-0">
+                            {fullData.classification.map((item, idx) => {
+                              const rankLower = item.rank.toLowerCase();
+                              const rankMap: Record<string, string> = {
+                                domain: '域', kingdom: '界', subkingdom: '亞界', phylum: '門', subphylum: '亞門',
+                                infraphylum: '下門', parvphylum: '小門', superclass: '總綱',
+                                class: '綱', subclass: '亞綱', infraclass: '下綱', megaclass: '巨綱', gigaclass: '大綱',
+                                superorder: '總目', order: '目', suborder: '亞目', infraorder: '下目',
+                                parvorder: '小目', superfamily: '總科', family: '科', subfamily: '亞科',
+                                supertribe: '總族', tribe: '族', subtribe: '亞族', genus: '屬',
+                                subgenus: '亞節', section: '節', subsection: '亞節', species: '種',
+                                subspecies: '亞種'
+                              };
+                              const rankChi = rankMap[rankLower] || '';
+                              const needsItalic = ['genus', 'subgenus', 'species', 'subspecies'].includes(rankLower);
+                              const isFirst = idx === 0;
+                              const isLast = idx === fullData.classification.length - 1;
+
+                              return (
+                                <div key={idx} className="grid grid-cols-[96px_28px_1fr] items-stretch group/line hover:bg-emerald-50/40 rounded-lg px-1 transition-colors duration-200">
+                                  <div className="flex flex-col justify-center text-center pr-2 py-1.5">
+                                    {language === 'zh' && rankChi && (
+                                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-tighter block leading-tight">{rankChi}</span>
+                                    )}
+                                    <span className="text-[9px] font-black text-slate-300 uppercase tracking-widest block leading-tight">{item.rank}</span>
+                                  </div>
+
+                                  {/* Modern Step Connector - 無縫貫穿上下節點 */}
+                                  <div className="relative flex justify-center items-center">
+                                    {fullData.classification.length > 1 && (
+                                      <div
+                                        className={`absolute w-[1.5px] bg-slate-200 ${isFirst
+                                          ? 'top-1/2 bottom-0'
+                                          : isLast
+                                            ? 'top-0 bottom-1/2'
+                                            : 'top-0 bottom-0'
+                                          }`}
+                                      />
+                                    )}
+                                    {/* Horizontal connector */}
+                                    <div className="absolute left-1/2 w-2.5 h-[1.5px] bg-slate-200" />
+                                    {/* Diamond Node */}
+                                    <div className="relative w-2 h-2 bg-slate-300 rounded-[2px] rotate-45 group-hover/line:bg-emerald-500 group-hover/line:rotate-0 transition-all duration-300 z-10 shadow-xs" />
+                                  </div>
+
+                                  <div className="flex flex-wrap items-baseline gap-x-2 text-sm text-slate-700 leading-snug pl-2 py-1.5 group-hover/line:translate-x-0.5 transition-transform">
+                                    <span>
+                                      {formatScientificName(item.authorship ? `${item.name} ${item.authorship}` : item.name, needsItalic, true)}
+                                    </span>
+                                    {language === 'zh' && item.commonName && item.commonName.toLowerCase() !== item.name.toLowerCase() && (
+                                      <span className="text-xs font-medium text-slate-400">
+                                        {item.commonName}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
-                      )}
-                      <div className="relative flex-1 flex flex-col -mx-1 md:mx-0">
-                        {fullData.classification.map((item, idx) => {
-                          const rankLower = item.rank.toLowerCase();
-                          const rankMap: Record<string, string> = {
-                            domain: '域', kingdom: '界', subkingdom: '亞界', phylum: '門', subphylum: '亞門',
-                            infraphylum: '下門', parvphylum: '小門', superclass: '總綱',
-                            class: '綱', subclass: '亞綱', infraclass: '下綱', megaclass: '巨綱', gigaclass: '大綱',
-                            superorder: '總目', order: '目', suborder: '亞目', infraorder: '下目',
-                            parvorder: '小目', superfamily: '總科', family: '科', subfamily: '亞科',
-                            supertribe: '總族', tribe: '族', subtribe: '亞族', genus: '屬',
-                            subgenus: '亞節', section: '節', subsection: '亞節', species: '種',
-                            subspecies: '亞種'
-                          };
-                          const rankChi = rankMap[rankLower] || '';
-                          const needsItalic = ['genus', 'subgenus', 'species', 'subspecies'].includes(rankLower);
-                          const isFirst = idx === 0;
-                          const isLast = idx === fullData.classification.length - 1;
 
-                          return (
-                            <div key={idx} className="grid grid-cols-[96px_28px_1fr] items-stretch group/line hover:bg-emerald-50/40 rounded-lg px-1 transition-colors duration-200">
-                              <div className="flex flex-col justify-center text-center pr-2 py-1.5">
-                                {language === 'zh' && rankChi && (
-                                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-tighter block leading-tight">{rankChi}</span>
-                                )}
-                                <span className="text-[9px] font-black text-slate-300 uppercase tracking-widest block leading-tight">{item.rank}</span>
-                              </div>
-
-                              {/* Modern Step Connector - 無縫貫穿上下節點 */}
-                              <div className="relative flex justify-center items-center">
-                                {fullData.classification.length > 1 && (
-                                  <div
-                                    className={`absolute w-[1.5px] bg-slate-200 ${
-                                      isFirst
-                                        ? 'top-1/2 bottom-0'
-                                        : isLast
-                                          ? 'top-0 bottom-1/2'
-                                          : 'top-0 bottom-0'
-                                    }`}
-                                  />
-                                )}
-                                {/* Horizontal connector */}
-                                <div className="absolute left-1/2 w-2.5 h-[1.5px] bg-slate-200" />
-                                {/* Diamond Node */}
-                                <div className="relative w-2 h-2 bg-slate-300 rounded-[2px] rotate-45 group-hover/line:bg-emerald-500 group-hover/line:rotate-0 transition-all duration-300 z-10 shadow-xs" />
-                              </div>
-
-                              <div className="flex flex-wrap items-baseline gap-x-2 text-sm text-slate-700 leading-snug pl-2 py-1.5 group-hover/line:translate-x-0.5 transition-transform">
-                                <span>
-                                  {formatScientificName(item.authorship ? `${item.name} ${item.authorship}` : item.name, needsItalic, true)}
+                        {/* Right: Subspecies & Synonyms */}
+                        <div className="flex flex-col gap-6">
+                          {/* 已知亞種 Card - UI 與同物異名保持一致 */}
+                          <div className="bg-white rounded-[2rem] p-6 shadow-sm border border-slate-100 group flex flex-col overflow-hidden">
+                            <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center justify-between gap-2">
+                              <span className="flex items-center gap-2">
+                                <Sparkles className="w-4 h-4 text-emerald-500" />
+                                {isPlant
+                                  ? (language === 'zh' ? '已知亞種／變種' : 'Known Subspecies / Varieties')
+                                  : (language === 'zh' ? '已知亞種' : 'Known Subspecies')}
+                              </span>
+                              {fullData.subspecies.length > 5 && (
+                                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-[10px] font-bold text-slate-500">
+                                  {fullData.subspecies.length}
                                 </span>
-                                {language === 'zh' && item.commonName && item.commonName.toLowerCase() !== item.name.toLowerCase() && (
-                                  <span className="text-xs font-medium text-slate-400">
-                                    {item.commonName}
-                                  </span>
-                                )}
-                              </div>
+                              )}
+                            </h3>
+                            <div className={`pr-2 ${fullData.subspecies.length > 5
+                              ? 'max-h-40 overflow-y-auto custom-scrollbar scrollbar-thin scrollbar-thumb-slate-200'
+                              : 'flex-1'
+                              }`}>
+                              {fullData.subspecies.length > 0 ? (
+                                <div className="space-y-1.5">
+                                  {fullData.subspecies.map((sub, idx) => (
+                                    <div key={idx} className="text-[12px] font-bold text-slate-700 leading-snug py-0.5">
+                                      {formatScientificName(sub, true, true)}
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : (
+                                <span className="text-slate-400 text-xs font-normal">-</span>
+                              )}
                             </div>
-                          );
-                        })}
-                      </div>
-                    </div>
+                          </div>
 
-                    {/* Right: Subspecies & Synonyms */}
-                    <div className="flex flex-col gap-6">
-                      {/* 已知亞種 Card - UI 與同物異名保持一致 */}
-                      <div className="bg-white rounded-[2rem] p-6 shadow-sm border border-slate-100 group flex flex-col overflow-hidden">
-                        <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center justify-between gap-2">
-                          <span className="flex items-center gap-2">
-                            <Sparkles className="w-4 h-4 text-emerald-500" />
-                            {isPlant
-                              ? (language === 'zh' ? '已知亞種／變種' : 'Known Subspecies / Varieties')
-                              : (language === 'zh' ? '已知亞種' : 'Known Subspecies')}
+                          {/* 同物異名 Card */}
+                          <div className="bg-white rounded-[2rem] p-6 shadow-sm border border-slate-100 group flex-1 flex flex-col overflow-hidden">
+                            <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center justify-between gap-2">
+                              <span className="flex items-center gap-2">
+                                <Info className="w-4 h-4 text-emerald-500" />
+                                {language === 'zh' ? '同物異名' : 'Synonyms'}
+                              </span>
+                              {fullData.synonyms.length > 5 && (
+                                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-[10px] font-bold text-slate-500">
+                                  {fullData.synonyms.length}
+                                </span>
+                              )}
+                            </h3>
+                            <div className={`pr-2 ${fullData.synonyms.length > 5
+                              ? 'max-h-40 overflow-y-auto custom-scrollbar scrollbar-thin scrollbar-thumb-slate-200'
+                              : 'flex-1'
+                              }`}>
+                              {fullData.synonyms.length > 0 ? (
+                                <div className="space-y-1.5">
+                                  {fullData.synonyms.map((syn, idx) => (
+                                    <div key={idx} className="text-[12px] font-bold text-slate-700 leading-snug py-0.5">
+                                      {formatScientificName(syn, true, true)}
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : (
+                                <span className="text-slate-400 text-xs font-normal">-</span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                    {fullData && (
+                      <div className="flex flex-col sm:flex-row items-center justify-center gap-x-3 gap-y-1.5 pb-4 text-[10px] font-medium text-slate-400 text-center">
+                        <div className="flex flex-wrap items-center justify-center gap-1.5">
+                          <span>
+                            Source:{' '}
+                            {fullData.source === 'inat' || fullData.datasetKey === 'inat'
+                              ? 'iNaturalist'
+                              : fullData.datasetKey === '2000'
+                                ? `${fullData.datasetTitle || 'World Checklist of Vascular Plants'} (WCVP)`
+                                : fullData.datasetKey === '3LXR' || !fullData.datasetTitle
+                                  ? 'Catalogue of Life (COL)'
+                                  : fullData.datasetTitle}
                           </span>
-                          {fullData.subspecies.length > 5 && (
-                            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-[10px] font-bold text-slate-500">
-                              {fullData.subspecies.length}
+                          {fullData.datasetVersion && (
+                            <span className="bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-mono font-bold whitespace-nowrap">
+                              Release: {fullData.datasetVersion}
                             </span>
                           )}
-                        </h3>
-                        <div className={`pr-2 ${
-                          fullData.subspecies.length > 5
-                            ? 'max-h-40 overflow-y-auto custom-scrollbar scrollbar-thin scrollbar-thumb-slate-200'
-                            : 'flex-1'
-                        }`}>
-                          {fullData.subspecies.length > 0 ? (
-                            <div className="space-y-1.5">
-                              {fullData.subspecies.map((sub, idx) => (
-                                <div key={idx} className="text-[12px] font-bold text-slate-700 leading-snug py-0.5">
-                                  {formatScientificName(sub, true, true)}
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <span className="text-slate-400 text-xs font-normal">-</span>
+                          {fullData.datasetIssued && (
+                            <span className="text-slate-400 whitespace-nowrap">
+                              Issued: {fullData.datasetIssued}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center justify-center gap-1">
+                          <span className="hidden sm:inline">•</span>
+                          <span>{fullData.source === 'inat' || fullData.datasetKey === 'inat' ? 'Taxon ID:' : 'Usage ID:'}</span>
+                          <code className="bg-slate-100 px-1.5 py-0.5 rounded text-emerald-600 font-mono">
+                            {fullData.usageId}
+                          </code>
+                          {fullData.usageId && (
+                            <a
+                              href={
+                                fullData.externalUrl ||
+                                (fullData.source === 'inat' || fullData.datasetKey === 'inat'
+                                  ? `https://www.inaturalist.org/taxa/${encodeURIComponent(fullData.usageId)}`
+                                  : `https://www.checklistbank.org/dataset/${encodeURIComponent(fullData.datasetKey || '3LXR')}/taxon/${encodeURIComponent(fullData.usageId)}`)
+                              }
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="p-1 hover:bg-slate-200 rounded transition-colors text-slate-500 hover:text-emerald-600 inline-flex items-center"
+                              title={
+                                fullData.source === 'inat' || fullData.datasetKey === 'inat'
+                                  ? 'View on iNaturalist'
+                                  : `View on ${fullData.datasetTitle || 'Catalogue of Life'} (ChecklistBank)`
+                              }
+                            >
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
                           )}
                         </div>
                       </div>
-
-                      {/* 同物異名 Card */}
-                      <div className="bg-white rounded-[2rem] p-6 shadow-sm border border-slate-100 group flex-1 flex flex-col overflow-hidden">
-                        <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center justify-between gap-2">
-                          <span className="flex items-center gap-2">
-                            <Info className="w-4 h-4 text-emerald-500" />
-                            {language === 'zh' ? '同物異名' : 'Synonyms'}
-                          </span>
-                          {fullData.synonyms.length > 5 && (
-                            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-[10px] font-bold text-slate-500">
-                              {fullData.synonyms.length}
-                            </span>
-                          )}
-                        </h3>
-                        <div className={`pr-2 ${
-                          fullData.synonyms.length > 5
-                            ? 'max-h-40 overflow-y-auto custom-scrollbar scrollbar-thin scrollbar-thumb-slate-200'
-                            : 'flex-1'
-                        }`}>
-                          {fullData.synonyms.length > 0 ? (
-                            <div className="space-y-1.5">
-                              {fullData.synonyms.map((syn, idx) => (
-                                <div key={idx} className="text-[12px] font-bold text-slate-700 leading-snug py-0.5">
-                                  {formatScientificName(syn, true, true)}
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <span className="text-slate-400 text-xs font-normal">-</span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-                {fullData && (
-                  <div className="flex flex-col sm:flex-row items-center justify-center gap-x-3 gap-y-1.5 pb-4 text-[10px] font-medium text-slate-400 text-center">
-                    <div className="flex flex-wrap items-center justify-center gap-1.5">
-                      <span>
-                        Source:{' '}
-                        {fullData.source === 'inat' || fullData.datasetKey === 'inat'
-                          ? 'iNaturalist'
-                          : fullData.datasetKey === '2000'
-                            ? `${fullData.datasetTitle || 'World Checklist of Vascular Plants'} (WCVP)`
-                            : fullData.datasetKey === '3LXR' || !fullData.datasetTitle
-                              ? 'Catalogue of Life (COL)'
-                              : fullData.datasetTitle}
-                      </span>
-                      {fullData.datasetVersion && (
-                        <span className="bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-mono font-bold whitespace-nowrap">
-                          Release: {fullData.datasetVersion}
-                        </span>
-                      )}
-                      {fullData.datasetIssued && (
-                        <span className="text-slate-400 whitespace-nowrap">
-                          Issued: {fullData.datasetIssued}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center justify-center gap-1">
-                      <span className="hidden sm:inline">•</span>
-                      <span>{fullData.source === 'inat' || fullData.datasetKey === 'inat' ? 'Taxon ID:' : 'Usage ID:'}</span>
-                      <code className="bg-slate-100 px-1.5 py-0.5 rounded text-emerald-600 font-mono">
-                        {fullData.usageId}
-                      </code>
-                      {fullData.usageId && (
-                        <a
-                          href={
-                            fullData.externalUrl ||
-                            (fullData.source === 'inat' || fullData.datasetKey === 'inat'
-                              ? `https://www.inaturalist.org/taxa/${encodeURIComponent(fullData.usageId)}`
-                              : `https://www.checklistbank.org/dataset/${encodeURIComponent(fullData.datasetKey || '3LXR')}/taxon/${encodeURIComponent(fullData.usageId)}`)
-                          }
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="p-1 hover:bg-slate-200 rounded transition-colors text-slate-500 hover:text-emerald-600 inline-flex items-center"
-                          title={
-                            fullData.source === 'inat' || fullData.datasetKey === 'inat'
-                              ? 'View on iNaturalist'
-                              : `View on ${fullData.datasetTitle || 'Catalogue of Life'} (ChecklistBank)`
-                          }
-                        >
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                )}
+                    )}
                   </motion.div>
                 </AnimatePresence>
               </div>

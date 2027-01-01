@@ -8,11 +8,9 @@ import {
   X,
   ChevronsUpDown,
   Minimize2,
-  Filter,
   ExternalLink,
   Loader2,
   FilterX,
-  Network,
 } from 'lucide-react';
 import type { TaxaType } from '@/components/search/TaxaGroupSwitcher';
 import type { SelectedFilters } from '@/components/SidebarFilter';
@@ -633,39 +631,7 @@ export default function TaxonomicTreeView({
                 {selectedNode.commonNameEng}
               </p>
             )}
-
-            {selectedNode.rank !== 'species' && (
-              <p className="text-xs font-semibold text-slate-500 mt-1.5">
-                {`${selectedNode.speciesCount.toLocaleString()} ${language === 'zh' ? '個物種' : 'species'}`}
-              </p>
-            )}
           </div>
-
-          {/* 分類層級快捷互動按鈕 */}
-          {selectedNode.rank !== 'species' && (
-            <div className="flex flex-wrap items-center gap-2 mt-3.5">
-              {selectedNode.filterLevel && onTaxonomyClick && (
-                <button
-                  type="button"
-                  onClick={() => onTaxonomyClick(selectedNode.filterLevel!, selectedNode.nameEng)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200/70 text-xs font-bold transition-all cursor-pointer"
-                >
-                  <Filter className="w-3.5 h-3.5" />
-                  <span>{language === 'zh' ? '套用至側邊欄篩選' : 'Filter in Sidebar'}</span>
-                </button>
-              )}
-              {selectedNode.depth > 0 && (
-                <button
-                  type="button"
-                  onClick={() => handleJumpToAncestor(builtTree.root)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200/70 text-xs font-bold transition-all cursor-pointer"
-                >
-                  <Network className="w-3.5 h-3.5" />
-                  <span>{language === 'zh' ? '檢視整體統計' : 'Root Overview'}</span>
-                </button>
-              )}
-            </div>
-          )}
         </div>
 
         {/* 物種專屬資訊卡片（不重複標題/分類）或 分類節點下屬層級統計網格 */}
