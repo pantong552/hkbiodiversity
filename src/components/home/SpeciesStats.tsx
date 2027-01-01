@@ -374,7 +374,7 @@ export default function SpeciesStats({ stats }: SpeciesStatsProps) {
   }
 
   return (
-    <section className="py-14 md:py-20 bg-white border-b border-slate-100/80">
+    <section className="relative z-20 -mt-[148px] md:-mt-[164px] pt-2 md:pt-4 pb-14 md:pb-20 bg-gradient-to-b from-transparent via-white/95 via-[72px] to-white border-b border-slate-100/80">
       <div className="container mx-auto px-4 sm:px-6">
         {/* 區塊頂部導引列 */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10 md:mb-14">

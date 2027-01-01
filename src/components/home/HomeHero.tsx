@@ -294,10 +294,19 @@ export default function HomeHero() {
   }, [selectedIndex]);
 
   return (
-    <section className="relative min-h-[85vh] flex items-center justify-center pt-20 z-30">
+    <section className="relative min-h-[76vh] md:min-h-[78vh] flex items-center justify-center pt-20 pb-28 md:pb-32">
       {/* Background with Overlay */}
       <div className="absolute inset-0 z-0 overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-b from-slate-900/60 via-slate-900/40 to-white z-10" />
+        <div className="absolute inset-0 bg-gradient-to-b from-slate-900/60 via-slate-900/35 via-55% to-white z-10" />
+        {/* 強化底部邊緣柔霧羽化，與下方「探索已收錄物種」無縫銜接 */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 h-[48%] z-10 pointer-events-none"
+          style={{
+            background:
+              'linear-gradient(to bottom, rgba(255,255,255,0) 0%, rgba(255,255,255,0.25) 30%, rgba(255,255,255,0.72) 64%, rgba(255,255,255,0.96) 86%, #ffffff 100%)',
+          }}
+        />
         <Image
           src="/cloudinary/dpvdoeoc0/image/upload/f_auto,q_auto/v1786118511/hero_bg/photo-1518173946687-a4c8892bbd9f.jpg" 
           alt="Nature Background"
@@ -308,7 +317,7 @@ export default function HomeHero() {
         />
       </div>
 
-      <div className="container mx-auto px-6 relative z-20 text-center">
+      <div className="container mx-auto px-6 relative z-40 text-center">
         <motion.div
           initial={{ opacity: 0, y: 30 }}
           animate={{ opacity: 1, y: 0 }}
@@ -340,13 +349,6 @@ export default function HomeHero() {
                     自然<span className="text-emerald-400">誌銘</span>
                   </span>
                 </motion.div>
-                <motion.div 
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.6, duration: 0.8 }}
-                >
-                  <div className="h-1 w-20 md:w-32 bg-gradient-to-r from-transparent via-emerald-500/50 to-transparent mt-8 md:mt-12" />
-                </motion.div>
               </div>
             ) : (
               <div className="flex flex-col items-center text-center px-4">
@@ -367,7 +369,6 @@ export default function HomeHero() {
                   <span className="text-2xl md:text-5xl lg:text-[3.8rem] font-medium tracking-tight text-emerald-100/90 leading-tight">
                     scripting the <span className="italic font-light text-white">life</span> of our lands.
                   </span>
-                  <div className="h-1 w-20 md:w-32 bg-gradient-to-r from-transparent via-emerald-500/50 to-transparent mt-8 md:mt-12" />
                 </motion.div>
               </div>
             )}
@@ -377,7 +378,7 @@ export default function HomeHero() {
           <form 
             ref={searchContainerRef}
             onSubmit={handleSearch}
-            className="relative max-w-3xl mx-auto group mt-16 md:mt-24 px-4"
+            className="relative max-w-3xl mx-auto group mt-10 md:mt-14 px-4"
           >
             <div className="absolute inset-0 bg-emerald-500/20 blur-3xl rounded-full group-focus-within:bg-emerald-500/40 transition-all duration-700 pointer-events-none" />
             <div className="relative flex items-center bg-white/95 backdrop-blur-2xl rounded-[2.5rem] p-1 md:p-1.5 shadow-2xl shadow-slate-900/20 border border-white">
