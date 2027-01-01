@@ -16,13 +16,13 @@ import { HighlightText } from '@/utils/formatters';
 
 function MushroomIcon({ className }: { className?: string }) {
   return (
-    <svg 
-      viewBox="0 0 24 24" 
-      fill="none" 
-      stroke="currentColor" 
-      strokeWidth="2" 
-      strokeLinecap="round" 
-      strokeLinejoin="round" 
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
       className={className}
     >
       <path d="M12 3C6.5 3 2.5 7.5 2.5 12.5c0 .3.2.5.5.5h18c.3 0 .5-.2.5-.5C21.5 7.5 17.5 3 12 3z" />
@@ -50,11 +50,10 @@ function SuggestionItemAvatar({ item, isSelected }: { item: SuggestionItem; isSe
 
   if (imageUrl && !imgError) {
     return (
-      <div className={`w-10 h-10 md:w-11 md:h-11 rounded-2xl overflow-hidden shrink-0 border relative bg-slate-100 ${
-        isSelected ? 'border-white/40 shadow-sm' : 'border-slate-100 shadow-sm'
-      }`}>
+      <div className={`w-10 h-10 md:w-11 md:h-11 rounded-2xl overflow-hidden shrink-0 border relative bg-slate-100 ${isSelected ? 'border-white/40 shadow-sm' : 'border-slate-100 shadow-sm'
+        }`}>
         <Image
-          src={imageUrl} 
+          src={imageUrl}
           alt={item.common_name_chi || item.scientific_name}
           fill
           sizes="44px"
@@ -67,11 +66,10 @@ function SuggestionItemAvatar({ item, isSelected }: { item: SuggestionItem; isSe
   }
 
   return (
-    <div className={`w-10 h-10 md:w-11 md:h-11 rounded-2xl flex items-center justify-center shrink-0 font-bold transition-colors ${
-      isSelected 
-        ? 'bg-white/20 text-white' 
-        : 'bg-emerald-50 text-emerald-600 border border-emerald-100'
-    }`}>
+    <div className={`w-10 h-10 md:w-11 md:h-11 rounded-2xl flex items-center justify-center shrink-0 font-bold transition-colors ${isSelected
+      ? 'bg-white/20 text-white'
+      : 'bg-emerald-50 text-emerald-600 border border-emerald-100'
+      }`}>
       {isLoading ? (
         <Loader2 className="w-4 h-4 animate-spin text-emerald-500" />
       ) : item.taxa_group === 'FLORA' ? (
@@ -98,29 +96,29 @@ export default function HomeHero() {
     }
     requireAuth(() => setAutoIdOpen(true), featureName);
   };
-  
+
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
   const [searchType, setSearchType] = useState<'fauna' | 'flora' | 'fungi' | 'algae'>('fauna');
   const [showTypeDropdown, setShowTypeDropdown] = useState(false);
 
   const typeOptions = [
-    { 
-      id: 'fauna' as const, 
+    {
+      id: 'fauna' as const,
       label: language === 'zh' ? '動物' : 'Fauna',
       icon: Dog,
       iconColor: 'text-emerald-600',
       activeBg: 'bg-emerald-50 text-emerald-950 border-emerald-200/80',
     },
-    { 
-      id: 'flora' as const, 
+    {
+      id: 'flora' as const,
       label: language === 'zh' ? '植物' : 'Flora',
       icon: Leaf,
       iconColor: 'text-emerald-600',
       activeBg: 'bg-emerald-50 text-emerald-950 border-emerald-200/80',
     },
-    { 
-      id: 'fungi' as const, 
+    {
+      id: 'fungi' as const,
       label: language === 'zh' ? '真菌' : 'Fungi',
       icon: MushroomIcon,
       iconColor: 'text-emerald-600',
@@ -137,14 +135,14 @@ export default function HomeHero() {
 
   const currentTypeOption = typeOptions.find(o => o.id === searchType) || typeOptions[0];
   const CurrentTypeIcon = currentTypeOption.icon;
-  
+
   // Suggestions state
   const [suggestions, setSuggestions] = useState<SuggestionItem[]>([]);
   const [isSuggestLoading, setIsSuggestLoading] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState<number>(-1);
   const [isFocused, setIsFocused] = useState(false);
-  
+
   const dropdownRef = useRef<HTMLDivElement>(null);
   const searchContainerRef = useRef<HTMLFormElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -237,7 +235,7 @@ export default function HomeHero() {
 
   const handleSearch = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    
+
     if (!requireAuth(undefined, 'Quick Search 快速搜尋')) {
       setShowSuggestions(false);
       return;
@@ -256,13 +254,13 @@ export default function HomeHero() {
       q: searchQuery.trim(),
       type: searchType
     };
-    
+
     try {
       sessionStorage.setItem('hkbc_quick_search', JSON.stringify(payload));
     } catch (err) {
       console.error('Failed to save search payload', err);
     }
-    
+
     setShowSuggestions(false);
     router.push('/database');
   };
@@ -294,7 +292,7 @@ export default function HomeHero() {
   }, [selectedIndex]);
 
   return (
-    <section className="relative min-h-[76vh] md:min-h-[78vh] flex items-center justify-center pt-20 pb-28 md:pb-32">
+    <section className="relative min-h-[calc(76vh+100px)] md:min-h-[calc(78vh+100px)] flex items-center justify-center pt-20 pb-28 md:pb-32">
       {/* Background with Overlay */}
       <div className="absolute inset-0 z-0 overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-b from-slate-900/60 via-slate-900/35 via-55% to-white z-10" />
@@ -308,12 +306,13 @@ export default function HomeHero() {
           }}
         />
         <Image
-          src="/cloudinary/dpvdoeoc0/image/upload/f_auto,q_auto/v1786118511/hero_bg/photo-1518173946687-a4c8892bbd9f.jpg" 
+          src="/cloudinary/dpvdoeoc0/image/upload/f_auto,q_auto/v1798784995/hero_bg/sunlit-variegated-leaves.jpg"
           alt="Nature Background"
           fill
+          priority
           sizes="100vw"
           unoptimized
-          className="w-full h-full object-cover scale-105 animate-slow-zoom"
+          className="w-full h-full object-cover object-[center_35%] scale-105 animate-slow-zoom"
         />
       </div>
 
@@ -324,49 +323,87 @@ export default function HomeHero() {
           transition={{ duration: 0.8 }}
           className="max-w-4xl mx-auto"
         >
-          <h1 className="flex flex-col gap-6 md:gap-10 drop-shadow-2xl">
+          <h1 className="relative flex flex-col gap-6 md:gap-10">
+            {/* 局部柔霧深墨綠暗暈：只托起標題層次，不壓暗四周葉片與光斑 */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-x-10 -inset-y-8 -z-10 blur-2xl"
+              style={{
+                background:
+                  'radial-gradient(ellipse 68% 62% at 50% 50%, rgba(2, 24, 16, 0.46) 0%, rgba(2, 24, 16, 0.2) 52%, rgba(2, 24, 16, 0) 80%)',
+              }}
+            />
+
             {language === 'zh' ? (
-              <div className="flex flex-col items-center gap-2 md:gap-4">
-                <motion.div 
-                  initial={{ opacity: 0, x: -20 }}
+              <div className="flex flex-col items-center gap-4 md:gap-6 drop-shadow-[0_10px_28px_rgba(2,20,14,0.6)]">
+                {/* 第一行：偏左錯落（探尋 ── 山林海影） */}
+                <motion.div
+                  initial={{ opacity: 0, x: -24 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: 0.2, duration: 0.8 }}
-                  className="flex flex-col md:flex-row items-center gap-x-6 gap-y-1"
+                  className="flex flex-col md:flex-row items-center md:items-baseline gap-y-1.5 md:gap-x-5 md:-translate-x-10 lg:-translate-x-16"
                 >
-                  <span className="text-xl md:text-3xl font-light tracking-[0.4em] text-emerald-100/60 uppercase">探尋</span>
-                  <span className="text-6xl md:text-8xl lg:text-[7.5rem] font-black tracking-tighter text-white leading-none">
-                    山林<span className="text-emerald-400">海影</span>
+                  <div className="flex items-center gap-3 md:gap-4">
+                    <span className="text-lg md:text-2xl lg:text-[1.75rem] font-light tracking-[0.45em] text-emerald-50/90 pl-[0.45em]">
+                      探尋
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="hidden md:block w-10 lg:w-14 h-px bg-gradient-to-r from-white/75 via-emerald-200/60 to-transparent"
+                    />
+                  </div>
+                  <span className="text-6xl sm:text-7xl md:text-8xl lg:text-[7.5rem] font-black tracking-tight text-white leading-none">
+                    山林
+                    <span className="bg-gradient-to-b from-white via-emerald-200 to-emerald-400 bg-clip-text text-transparent">
+                      海影
+                    </span>
                   </span>
                 </motion.div>
-                <motion.div 
-                  initial={{ opacity: 0, x: 20 }}
+
+                {/* 第二行：偏右錯落、左右反轉（自然誌銘 ── 共譜；手機版保持先讀「共譜」再讀「自然誌銘」） */}
+                <motion.div
+                  initial={{ opacity: 0, x: 24 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: 0.4, duration: 0.8 }}
-                  className="flex flex-col md:flex-row items-center gap-x-6 gap-y-1"
+                  className="flex flex-col-reverse md:flex-row items-center md:items-baseline gap-y-1.5 md:gap-x-5 md:translate-x-10 lg:translate-x-16"
                 >
-                  <span className="text-xl md:text-3xl font-light tracking-[0.4em] text-emerald-100/60 uppercase">共譜</span>
-                  <span className="text-6xl md:text-8xl lg:text-[7.5rem] font-black tracking-tighter text-white leading-none">
-                    自然<span className="text-emerald-400">誌銘</span>
+                  <span className="text-6xl sm:text-7xl md:text-8xl lg:text-[7.5rem] font-black tracking-tight text-white leading-none">
+                    自然
+                    <span className="bg-gradient-to-b from-white via-emerald-200 to-emerald-400 bg-clip-text text-transparent">
+                      誌銘
+                    </span>
                   </span>
+                  <div className="flex items-center gap-3 md:gap-4">
+                    <span
+                      aria-hidden="true"
+                      className="hidden md:block w-10 lg:w-14 h-px bg-gradient-to-l from-white/75 via-emerald-200/60 to-transparent"
+                    />
+                    <span className="text-lg md:text-2xl lg:text-[1.75rem] font-light tracking-[0.45em] text-emerald-50/90 pl-[0.45em]">
+                      共譜
+                    </span>
+                  </div>
                 </motion.div>
               </div>
             ) : (
-              <div className="flex flex-col items-center text-center px-4">
-                <motion.span 
+              <div className="flex flex-col items-center text-center px-4 drop-shadow-[0_10px_28px_rgba(2,20,14,0.6)]">
+                <motion.span
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: 0.2, duration: 0.8 }}
-                  className="text-5xl md:text-8xl lg:text-[8.5rem] font-black tracking-tighter text-white leading-[0.85] mb-2"
+                  className="text-5xl md:text-8xl lg:text-[8.5rem] font-black tracking-tighter text-white leading-[0.85] mb-2 md:-translate-x-6"
                 >
-                  Tracing the <span className="text-emerald-400">wilds</span>
+                  Tracing the{' '}
+                  <span className="bg-gradient-to-b from-white via-emerald-200 to-emerald-400 bg-clip-text text-transparent">
+                    wilds
+                  </span>
                 </motion.span>
-                <motion.div 
+                <motion.div
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: 0.4, duration: 0.8 }}
-                  className="flex flex-col items-center"
+                  className="flex flex-col items-center md:translate-x-6"
                 >
-                  <span className="text-2xl md:text-5xl lg:text-[3.8rem] font-medium tracking-tight text-emerald-100/90 leading-tight">
+                  <span className="text-2xl md:text-5xl lg:text-[3.8rem] font-medium tracking-tight text-emerald-50/95 leading-tight">
                     scripting the <span className="italic font-light text-white">life</span> of our lands.
                   </span>
                 </motion.div>
@@ -375,14 +412,14 @@ export default function HomeHero() {
           </h1>
 
           {/* Search Bar Container */}
-          <form 
+          <form
             ref={searchContainerRef}
             onSubmit={handleSearch}
             className="relative max-w-3xl mx-auto group mt-10 md:mt-14 px-4"
           >
             <div className="absolute inset-0 bg-emerald-500/20 blur-3xl rounded-full group-focus-within:bg-emerald-500/40 transition-all duration-700 pointer-events-none" />
             <div className="relative flex items-center bg-white/95 backdrop-blur-2xl rounded-[2.5rem] p-1 md:p-1.5 shadow-2xl shadow-slate-900/20 border border-white">
-              
+
               {/* Type Dropdown */}
               <div className="relative shrink-0" ref={dropdownRef}>
                 <button
@@ -422,11 +459,10 @@ export default function HomeHero() {
                               setSearchType(opt.id);
                               setShowTypeDropdown(false);
                             }}
-                            className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-left transition-all duration-150 cursor-pointer ${
-                              isSelected 
-                                ? `${opt.activeBg} font-black shadow-2xs border` 
-                                : 'hover:bg-slate-50 text-slate-700 font-bold border border-transparent'
-                            }`}
+                            className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-left transition-all duration-150 cursor-pointer ${isSelected
+                              ? `${opt.activeBg} font-black shadow-2xs border`
+                              : 'hover:bg-slate-50 text-slate-700 font-bold border border-transparent'
+                              }`}
                           >
                             <div className="flex items-center gap-2.5">
                               <Icon className={`w-4 h-4 ${isSelected ? '' : opt.iconColor}`} />
@@ -448,8 +484,8 @@ export default function HomeHero() {
 
               {/* Input Area */}
               <div className="flex-1 flex items-center px-2 md:px-4 min-w-0">
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   readOnly={!isAuthorized}
@@ -492,7 +528,7 @@ export default function HomeHero() {
               </button>
 
               {/* Search Trigger*/}
-              <button 
+              <button
                 type="submit"
                 className="w-10 h-10 md:w-14 md:h-14 shrink-0 flex items-center justify-center bg-emerald-600 hover:bg-emerald-500 text-white rounded-full shadow-lg shadow-emerald-200/40 hover:scale-105 active:scale-95 transition-all duration-300 mr-0.5 md:mr-1 cursor-pointer"
                 title={language === 'zh' ? '搜尋物種' : 'Search Species'}
@@ -554,7 +590,7 @@ export default function HomeHero() {
                       {suggestions.map((item, index) => {
                         const isSelected = index === selectedIndex;
                         const mainName = item.scientific_name;
-                        const subName = language === 'zh' 
+                        const subName = language === 'zh'
                           ? [item.common_name_chi, item.common_name_eng].filter(Boolean).join(' · ')
                           : [item.common_name_eng, item.common_name_chi].filter(Boolean).join(' · ');
 
@@ -563,11 +599,10 @@ export default function HomeHero() {
                             key={item.taxa_id || index}
                             onClick={() => navigateToSpecies(item.taxa_id)}
                             onMouseEnter={() => setSelectedIndex(index)}
-                            className={`flex items-center justify-between p-2.5 md:p-3 rounded-2xl cursor-pointer transition-all duration-200 group ${
-                              isSelected 
-                                ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/20 translate-x-1' 
-                                : 'hover:bg-slate-50 text-slate-800'
-                            }`}
+                            className={`flex items-center justify-between p-2.5 md:p-3 rounded-2xl cursor-pointer transition-all duration-200 group ${isSelected
+                              ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/20 translate-x-1'
+                              : 'hover:bg-slate-50 text-slate-800'
+                              }`}
                           >
                             <div className="flex items-center gap-3 min-w-0 flex-1">
                               {/* Avatar / iNaturalist Photo */}
@@ -579,13 +614,12 @@ export default function HomeHero() {
                                   <span className={`font-black text-sm md:text-base truncate ${isSelected ? 'text-white' : 'text-slate-800'}`}>
                                     <HighlightText text={mainName} query={searchQuery} isSelected={isSelected} isScientific={true} />
                                   </span>
-                                  
+
                                   {/* Badge */}
-                                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
-                                    isSelected 
-                                      ? 'bg-white/20 text-emerald-100' 
-                                      : 'bg-slate-100 text-slate-500'
-                                  }`}>
+                                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${isSelected
+                                    ? 'bg-white/20 text-emerald-100'
+                                    : 'bg-slate-100 text-slate-500'
+                                    }`}>
                                     {item.category || item.taxa_group}
                                   </span>
                                 </div>
@@ -597,9 +631,8 @@ export default function HomeHero() {
                             </div>
 
                             {/* Arrow Indicator */}
-                            <div className={`shrink-0 ml-2 p-1.5 rounded-xl transition-all ${
-                              isSelected ? 'text-white bg-white/10' : 'text-slate-300 group-hover:text-emerald-600 group-hover:bg-emerald-50'
-                            }`}>
+                            <div className={`shrink-0 ml-2 p-1.5 rounded-xl transition-all ${isSelected ? 'text-white bg-white/10' : 'text-slate-300 group-hover:text-emerald-600 group-hover:bg-emerald-50'
+                              }`}>
                               <ArrowRight className="w-4 h-4" />
                             </div>
                           </div>
@@ -609,7 +642,7 @@ export default function HomeHero() {
                   )}
 
                   {/* View All / Enter Footer */}
-                  <div 
+                  <div
                     onClick={() => handleSearch()}
                     className="mt-2 pt-2 border-t border-slate-100 px-3 py-2.5 flex items-center justify-between rounded-xl hover:bg-slate-100/70 text-slate-600 cursor-pointer transition-colors"
                   >
