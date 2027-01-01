@@ -11,6 +11,7 @@ export interface FacetOption {
 }
 
 export interface FaunaFungiFacetRow {
+  taxa_id?: string | null;
   phylum_eng: string | null;
   class_eng: string | null;
   order_eng: string | null;
@@ -19,6 +20,7 @@ export interface FaunaFungiFacetRow {
   informal_group_eng: string | null;
   taxa_group?: string | null;
   iucn: string | null;
+  native_status?: string | null;
   cap170?: string | null;
   cap586?: string | null;
   scientific_name: string | null;
@@ -30,6 +32,7 @@ export interface FaunaFungiFacetRow {
 }
 
 export interface PlantFacetRow {
+  taxa_id?: string | null;
   category_eng: string | null;
   family_eng: string | null;
   genus_eng: string | null;
@@ -421,4 +424,118 @@ export function computePlantFacets(
     commonNamesChi: buildNameOptions(chiRows, filters.commonNamesChi ?? [], 'zh'),
     commonNamesEng: buildNameOptions(engRows, filters.commonNamesEng ?? [], 'en'),
   };
+}
+
+// 依據側邊欄篩選條件過濾動物、真菌或藻類索引列（供分類樹模式與跨維度統計共用）
+export function filterFaunaFungiRows(
+  rows: FaunaFungiFacetRow[],
+  selected: FaunaFungiFacetFilterInput,
+  searchQuery: string,
+  isFungi: boolean,
+): FaunaFungiFacetRow[] {
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const majorGroupSet = new Set(selected.majorGroup ?? []);
+  const iucnSet = new Set(selected.iucn ?? []);
+  const sciSet = new Set(selected.scientificNames ?? []);
+  const chiSet = new Set(selected.commonNamesChi ?? []);
+  const engSet = new Set(selected.commonNamesEng ?? []);
+  const taxonomySets: Record<TaxonomyLevel, Set<string>> = {
+    phylum_eng: new Set(selected.taxonomy.phylum_eng ?? []),
+    class_eng: new Set(selected.taxonomy.class_eng ?? []),
+    order_eng: new Set(selected.taxonomy.order_eng ?? []),
+    family_eng: new Set(selected.taxonomy.family_eng ?? []),
+    genus_eng: new Set(selected.taxonomy.genus_eng ?? []),
+    informal_group_eng: new Set(selected.taxonomy.informal_group_eng ?? []),
+  };
+
+  return rows.filter((row) => {
+    if (!matchesSearchQuery(row, normalizedSearch)) return false;
+
+    if (!isFungi) {
+      if (selected.isCap170 === true && row.cap170 !== 'Y') return false;
+      if (selected.isCap586 === true && row.cap586 !== 'Y') return false;
+      if (majorGroupSet.size > 0 && !majorGroupSet.has(normalizeValue(row.taxa_group))) {
+        return false;
+      }
+    }
+
+    if (iucnSet.size > 0 && !iucnSet.has(normalizeValue(row.iucn))) {
+      return false;
+    }
+
+    for (const level of TAXONOMY_LEVELS) {
+      const set = taxonomySets[level];
+      if (set.size > 0 && !set.has(normalizeValue(row[level]))) {
+        return false;
+      }
+    }
+
+    if (sciSet.size > 0 && !sciSet.has(normalizeValue(row.scientific_name))) {
+      return false;
+    }
+    if (chiSet.size > 0 && !chiSet.has(normalizeValue(row.common_name_chi))) {
+      return false;
+    }
+    if (engSet.size > 0 && !engSet.has(normalizeValue(row.common_name_eng))) {
+      return false;
+    }
+
+    return true;
+  });
+}
+
+// 依據側邊欄篩選條件過濾植物索引列（供分類樹模式使用）
+export function filterPlantRows(
+  rows: PlantFacetRow[],
+  filters: PlantFilterState,
+  searchQuery: string,
+): PlantFacetRow[] {
+  const normalizedSearch = (searchQuery || filters.searchQuery || '').trim().toLowerCase();
+  const categorySet = new Set(filters.categories ?? []);
+  const familySet = new Set(filters.families ?? []);
+  const genusSet = new Set(filters.genuses ?? []);
+  const sciSet = new Set(filters.scientificNames ?? []);
+  const chiSet = new Set(filters.commonNamesChi ?? []);
+  const engSet = new Set(filters.commonNamesEng ?? []);
+  const originSet = new Set(
+    (filters.origins ?? []).flatMap((o) => (
+      o === 'Native' ? ['Native', '原生'] : o === 'Exotic' ? ['Exotic', '外來'] : [o]
+    )),
+  );
+  const floweringSet = new Set((filters.floweringMonths ?? []).map(Number));
+  const fruitingSet = new Set((filters.fruitingMonths ?? []).map(Number));
+
+  return rows.filter((row) => {
+    if (!matchesSearchQuery(row, normalizedSearch)) return false;
+
+    if (categorySet.size > 0 && !categorySet.has(normalizeValue(row.category_eng))) {
+      return false;
+    }
+    if (familySet.size > 0 && !familySet.has(normalizeValue(row.family_eng))) {
+      return false;
+    }
+    if (genusSet.size > 0 && !genusSet.has(normalizeValue(row.genus_eng))) {
+      return false;
+    }
+    if (sciSet.size > 0 && !sciSet.has(normalizeValue(row.scientific_name))) {
+      return false;
+    }
+    if (chiSet.size > 0 && !chiSet.has(normalizeValue(row.common_name_chi))) {
+      return false;
+    }
+    if (engSet.size > 0 && !engSet.has(normalizeValue(row.common_name_eng))) {
+      return false;
+    }
+    if (originSet.size > 0 && !originSet.has(normalizeValue(row.origin))) {
+      return false;
+    }
+    if (filters.isCap96 === true && row.is_cap96 !== 'Y' && row.is_cap96 !== true) return false;
+    if (filters.isCap586 === true && row.is_cap586 !== 'Y' && row.is_cap586 !== true) return false;
+    if (filters.isRare === true && (row.hk_rare_precious_note === 'No' || !row.hk_rare_precious_note)) return false;
+    if (filters.isInChinaRedBook === true && (row.china_red_data_book_note === '沒有列入' || !row.china_red_data_book_note)) return false;
+    if (floweringSet.size > 0 && !(row.flowering_months ?? []).some((m) => floweringSet.has(Number(m)))) return false;
+    if (fruitingSet.size > 0 && !(row.fruiting_months ?? []).some((m) => fruitingSet.has(Number(m)))) return false;
+
+    return true;
+  });
 }

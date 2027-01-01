@@ -336,36 +336,54 @@ export default function PaginationWildlife({ taxaType }: PaginationWildlifeProps
         aria-hidden="true"
         className="hidden md:block pointer-events-none select-none absolute left-2 lg:left-6 bottom-0 w-44 lg:w-56 h-20 overflow-visible text-emerald-700/45"
       >
-        {/* 翩翩起舞的蝴蝶 */}
+        {/* 橫向側面飛舞的蝴蝶 */}
         <svg
-          viewBox="0 0 36 32"
+          viewBox="0 0 40 32"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
-          className="wildlife-butterfly absolute left-8 top-1 w-7 h-6 text-emerald-600/55"
+          className="wildlife-butterfly absolute left-8 top-1 w-8 h-7 text-emerald-600/60"
         >
-          {/* 後翅 */}
-          <path
-            d="M17 17 C 11 16, 7 21, 10 25 C 12 27, 16 24, 17 20 Z"
-            fill="currentColor"
-            fillOpacity="0.45"
-          />
-          {/* 前翅（拍動） */}
-          <g className="wildlife-wing">
+          {/* 遠側翅膀（略淡且微錯開角度，與近側翅膀一同上下大幅拍動） */}
+          <g className="wildlife-wing-back">
             <path
-              d="M17 16 C 11 6, 3 8, 5 15 C 6 19, 12 19, 17 17 Z"
+              d="M21 19 C 18 10, 17 2, 25 3 C 30 4, 29 12, 23 18 Z"
+              fill="currentColor"
+              fillOpacity="0.42"
+            />
+            <path
+              d="M20 19 C 15 15, 11 10, 14 7 C 17 5, 19 11, 21 18 Z"
+              fill="currentColor"
+              fillOpacity="0.32"
+            />
+          </g>
+
+          {/* 近側前翅與後翅（以胸背關節 20,19 為軸自然上下拍動） */}
+          <g className="wildlife-wing">
+            {/* 前翅 */}
+            <path
+              d="M20 19 C 14 10, 10 2, 18 2 C 24 2, 26 11, 21 18 Z"
               fill="currentColor"
               fillOpacity="0.72"
             />
+            {/* 後翅 */}
             <path
-              d="M18 16 C 23 6, 31 8, 29 15 C 28 19, 22 19, 18 17 Z"
+              d="M19 19 C 11 16, 6 12, 9 8 C 12 6, 16 12, 19 18 Z"
               fill="currentColor"
-              fillOpacity="0.58"
+              fillOpacity="0.54"
             />
           </g>
-          {/* 蝶身與觸角 */}
-          <path d="M17.5 11 L 17.5 22" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-          <path d="M17.2 12 C 15.5 9, 14 8, 13 8.5" stroke="currentColor" strokeWidth="0.9" strokeLinecap="round" />
-          <path d="M17.8 12 C 19.5 9, 21 8, 22 8.5" stroke="currentColor" strokeWidth="0.9" strokeLinecap="round" />
+
+          {/* 側面蝶身（頭緊貼翅膀前緣，腹部向後下方延伸） */}
+          <path
+            d="M13.5 21.2 C 16.5 20.4, 19.5 19.5, 21.8 18.6"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+          />
+          <circle cx="22.4" cy="18.3" r="1.15" fill="currentColor" />
+          {/* 向前伸出的雙觸角 */}
+          <path d="M23 17.6 C 25 15.8, 26.5 15, 27.8 15.3" stroke="currentColor" strokeWidth="0.85" strokeLinecap="round" />
+          <path d="M23.2 18.1 C 25.4 17.1, 27 16.9, 28.2 17.5" stroke="currentColor" strokeWidth="0.8" strokeLinecap="round" />
         </svg>
 
         {/* 左側搖曳細草 */}

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { List, LayoutGrid, Table as TableIcon, ArrowUpDown, Layers } from 'lucide-react';
+import { List, LayoutGrid, Table as TableIcon, ListTree, ArrowUpDown, Layers } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { useSpeciesPanel } from '@/context/SpeciesPanelContext';
 
@@ -11,8 +11,8 @@ interface MobileToolbarProps {
   onSortChange: (val: string) => void;
   itemsPerPage: number;
   onItemsPerPageChange: (val: number) => void;
-  displayMode: 'detail' | 'photo' | 'table';
-  onDisplayModeChange: (val: 'detail' | 'photo' | 'table') => void;
+  displayMode: 'detail' | 'photo' | 'table' | 'tree';
+  onDisplayModeChange: (val: 'detail' | 'photo' | 'table' | 'tree') => void;
   pageSizeOptions: number[];
   totalCount: number;
   activeFilterCount?: number;
@@ -99,7 +99,7 @@ export default function MobileToolbar({
         {/* Row 1: Sort (Left) & Mode (Right) */}
         <div className="flex items-center justify-between gap-2 overflow-hidden">
           {/* Sorting Control */}
-          <div className={`flex flex-1 items-center bg-slate-100/80 rounded-2xl p-1 gap-1 overflow-hidden h-[38px] transition-opacity duration-300 ${displayMode === 'table' ? 'opacity-40 pointer-events-none' : 'opacity-100'}`}>
+          <div className={`flex flex-1 items-center bg-slate-100/80 rounded-2xl p-1 gap-1 overflow-hidden h-[38px] transition-opacity duration-300 ${displayMode === 'table' || displayMode === 'tree' ? 'opacity-40 pointer-events-none' : 'opacity-100'}`}>
             <div className="pl-2 pr-1 text-slate-400 shrink-0">
               <ArrowUpDown className="w-3 h-3" />
             </div>
@@ -120,15 +120,17 @@ export default function MobileToolbar({
           </div>
 
           {/* View Mode Toggle - Right Aligned */}
-          <div className="flex items-center bg-slate-100/80 rounded-2xl p-1 shrink-0 min-w-[110px] justify-between h-[38px]">
+          <div className="flex items-center bg-slate-100/80 rounded-2xl p-1 shrink-0 min-w-[140px] justify-between h-[38px]">
             {[
-              { id: 'detail', icon: TableIcon },
-              { id: 'photo', icon: LayoutGrid },
-              { id: 'table', icon: List }
+              { id: 'detail', icon: TableIcon, title: t('view.mode_detail') },
+              { id: 'photo', icon: LayoutGrid, title: t('view.mode_photo') },
+              { id: 'table', icon: List, title: t('view.mode_table') },
+              { id: 'tree', icon: ListTree, title: t('view.mode_tree') }
             ].map((mode) => (
               <button
                 key={mode.id}
-                onClick={() => onDisplayModeChange(mode.id as 'table' | 'detail' | 'photo')}
+                onClick={() => onDisplayModeChange(mode.id as 'table' | 'detail' | 'photo' | 'tree')}
+                title={mode.title}
                 className={`p-2 rounded-xl flex-1 flex justify-center transition-all ${displayMode === mode.id
                     ? 'bg-white text-emerald-600 shadow-sm'
                     : 'text-slate-400 hover:text-slate-600'
@@ -143,7 +145,7 @@ export default function MobileToolbar({
         {/* Row 2: Page Size (Left) & Total Results (Right) */}
         <div className="flex items-center justify-between gap-2 overflow-hidden">
           {/* Page Size Chips */}
-          <div className="flex flex-1 items-center bg-emerald-50/50 rounded-2xl p-1 gap-1 overflow-hidden h-[38px]">
+          <div className={`flex flex-1 items-center bg-emerald-50/50 rounded-2xl p-1 gap-1 overflow-hidden h-[38px] transition-opacity duration-300 ${displayMode === 'tree' ? 'opacity-40 pointer-events-none' : 'opacity-100'}`}>
             <div className="pl-2 pr-1 text-emerald-600/40 shrink-0">
               <Layers className="w-3 h-3" />
             </div>

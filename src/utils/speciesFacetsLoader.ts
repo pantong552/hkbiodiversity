@@ -6,6 +6,17 @@ const faunaFungiInflight = new Map<'fauna' | 'fungi' | 'algae', Promise<FaunaFun
 let plantCache: PlantFacetRow[] | null = null;
 let plantInflight: Promise<PlantFacetRow[]> | null = null;
 
+// 同步讀取既有快取（供分類樹切換時直接渲染，避免多餘的 loading 閃爍與重繪）
+export function getCachedFaunaFungiFacetRows(
+  taxaType: 'fauna' | 'fungi' | 'algae',
+): FaunaFungiFacetRow[] | null {
+  return faunaFungiCache.get(taxaType) ?? null;
+}
+
+export function getCachedPlantFacetRows(): PlantFacetRow[] | null {
+  return plantCache;
+}
+
 // 分頁抓取並快取動物、真菌或藻類的輕量篩選索引列
 export async function fetchFaunaFungiFacetRows(
   taxaType: 'fauna' | 'fungi' | 'algae',
@@ -22,8 +33,8 @@ export async function fetchFaunaFungiFacetRows(
       ? 'algae_species'
       : 'species';
   const columns = taxaType === 'fungi'
-    ? 'phylum_eng,class_eng,order_eng,family_eng,genus_eng,informal_group_eng,iucn,scientific_name,common_name_chi,common_name_eng,alias_scientific_name,alias_common_name_chi,alias_common_name_eng'
-    : 'phylum_eng,class_eng,order_eng,family_eng,genus_eng,informal_group_eng,taxa_group,iucn,cap170,cap586,scientific_name,common_name_chi,common_name_eng,alias_scientific_name,alias_common_name_chi,alias_common_name_eng';
+    ? 'taxa_id,phylum_eng,class_eng,order_eng,family_eng,genus_eng,informal_group_eng,iucn,native_status,scientific_name,common_name_chi,common_name_eng,alias_scientific_name,alias_common_name_chi,alias_common_name_eng'
+    : 'taxa_id,phylum_eng,class_eng,order_eng,family_eng,genus_eng,informal_group_eng,taxa_group,iucn,native_status,cap170,cap586,scientific_name,common_name_chi,common_name_eng,alias_scientific_name,alias_common_name_chi,alias_common_name_eng';
 
   const promise = (async () => {
     const pageSize = 1000;
@@ -64,7 +75,7 @@ export async function fetchPlantFacetRows(): Promise<PlantFacetRow[]> {
   if (plantCache) return plantCache;
   if (plantInflight) return plantInflight;
 
-  const columns = 'category_eng,family_eng,genus_eng,origin,is_cap96,is_cap586,hk_rare_precious_note,china_red_data_book_note,flowering_months,fruiting_months,scientific_name,common_name_chi,common_name_eng,alias_scientific_name,alias_common_name_chi,alias_common_name_eng';
+  const columns = 'taxa_id,category_eng,family_eng,genus_eng,origin,is_cap96,is_cap586,hk_rare_precious_note,china_red_data_book_note,flowering_months,fruiting_months,scientific_name,common_name_chi,common_name_eng,alias_scientific_name,alias_common_name_chi,alias_common_name_eng';
 
   plantInflight = (async () => {
     const pageSize = 1000;

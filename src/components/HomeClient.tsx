@@ -3,9 +3,10 @@
 import Image from 'next/image';
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { FilterX, LayoutGrid, List, ChevronLeft, ChevronRight, Filter, Table as TableIcon, Lock, Sparkles } from 'lucide-react';
+import { FilterX, LayoutGrid, List, ListTree, ChevronLeft, ChevronRight, Filter, Table as TableIcon, Lock, Sparkles } from 'lucide-react';
 import SpeciesCard from '@/components/SpeciesCard';
 import SpeciesTable from '@/components/species/SpeciesTable';
+import TaxonomicTreeView from '@/components/species/TaxonomicTreeView';
 import SidebarFilter, { SelectedFilters } from '@/components/SidebarFilter';
 import { TaxaType } from '@/components/search/TaxaGroupSwitcher';
 import Header from '@/components/Header';
@@ -29,10 +30,13 @@ import { useSpeciesPanel } from '@/context/SpeciesPanelContext';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 
-const PAGE_SIZE_OPTIONS = {
+type DisplayMode = 'detail' | 'photo' | 'table' | 'tree';
+
+const PAGE_SIZE_OPTIONS: Record<DisplayMode, number[]> = {
   detail: [12, 24, 36, 48, 60],
   photo: [20, 40, 60, 80, 100],
-  table: [50, 75, 100, 150, 200, 300]
+  table: [50, 75, 100, 150, 200, 300],
+  tree: [50],
 };
 
 const INITIAL_PLANT_FILTERS: PlantFilterState = {
@@ -121,7 +125,7 @@ export default function HomeClient() {
   const [sortBy, setSortBy] = useState<string>('common_name');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [itemsPerPage, setItemsPerPage] = useState(12);
-  const [displayMode, setDisplayMode] = useState<'detail' | 'photo' | 'table'>('detail');
+  const [displayMode, setDisplayMode] = useState<DisplayMode>('detail');
   const [currentPage, setCurrentPage] = useState(1);
 
   const totalPages = Math.ceil(totalResultCount / itemsPerPage);
@@ -296,7 +300,7 @@ export default function HomeClient() {
 
   const fetchSpecies = useMemo(() => {
     return async () => {
-      if (isAuthLoading) return;
+      if (isAuthLoading || displayMode === 'tree') return;
 
       const currentFetchId = ++fetchIdRef.current; // 更新目前請求 ID
       setIsLoading(true);
@@ -577,9 +581,11 @@ export default function HomeClient() {
     fetchTableMetadata();
   }, [taxaType, searchQuery, selectedFilters, plantFilters, tableFilters, isAuthLoading]);
   // Handle Display Mode Change (Always reset to lowest per-page option for that mode)
-  const handleDisplayModeChange = (mode: 'detail' | 'photo' | 'table') => {
+  const handleDisplayModeChange = (mode: DisplayMode) => {
     setDisplayMode(mode);
-    setItemsPerPage(PAGE_SIZE_OPTIONS[mode][0]);
+    if (mode !== 'tree') {
+      setItemsPerPage(PAGE_SIZE_OPTIONS[mode][0]);
+    }
     setCurrentPage(1);
   };
 
@@ -903,7 +909,7 @@ export default function HomeClient() {
             {/* Advanced Toolbar: Sort, Results & Paging (Desktop/Tablet Only) */}
             <div
               ref={toolbarRef}
-              className={`hidden md:flex relative z-40 flex-nowrap items-center justify-between bg-white px-6 py-2.5 rounded-[1.25rem] shadow-xl border border-slate-100 mb-8 scale-in duration-500 gap-4 transition-opacity ${isExpanded ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
+              className={`hidden md:flex relative z-40 flex-nowrap items-center justify-between bg-white px-6 py-2.5 rounded-[1.25rem] shadow-xl border border-slate-100 mb-6 scale-in duration-500 gap-4 transition-opacity ${isExpanded ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
             >
               {/* Left: Filter Toggle (visible when needed) */}
               <div className="flex items-center gap-2 shrink-0">
@@ -923,7 +929,7 @@ export default function HomeClient() {
                     {showLabels && <span className="text-[10px] font-black uppercase tracking-widest text-slate-400 whitespace-nowrap">{t('sort.label')}</span>}
                     <CustomDropdown
                       size="sm"
-                      disabled={displayMode === 'table'}
+                      disabled={displayMode === 'table' || displayMode === 'tree'}
                       options={[
                         {
                           value: 'common_name',
@@ -946,12 +952,13 @@ export default function HomeClient() {
 
                   {showLabels && <div className="h-4 w-px bg-slate-200/60 shrink-0" />}
 
-                  <div className="flex items-center gap-2 px-1 shrink-0">
+                  <div className={`flex items-center gap-2 px-1 shrink-0 transition-opacity ${displayMode === 'tree' ? 'opacity-40 pointer-events-none' : 'opacity-100'}`}>
                     {showLabels && <span className="text-[10px] font-black uppercase tracking-widest text-slate-400 whitespace-nowrap">{t('view.per_page')}</span>}
                     <div className="flex bg-white shadow-sm ring-1 ring-slate-100 rounded-lg p-0.5">
                       {PAGE_SIZE_OPTIONS[displayMode].map((size) => (
                         <button
                           key={size}
+                          disabled={displayMode === 'tree'}
                           onClick={() => setItemsPerPage(size)}
                           className={`px-2 py-1 rounded-md text-[10px] font-black transition-all ${itemsPerPage === size ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
                         >
@@ -969,13 +976,14 @@ export default function HomeClient() {
                       {[
                         { id: 'detail', icon: TableIcon, title: t('view.mode_detail') },
                         { id: 'photo', icon: LayoutGrid, title: t('view.mode_photo') },
-                        { id: 'table', icon: List, title: t('view.mode_table') }
+                        { id: 'table', icon: List, title: t('view.mode_table') },
+                        { id: 'tree', icon: ListTree, title: t('view.mode_tree') }
                       ].map((mode) => (
                         <button
                           key={mode.id}
-                          onClick={() => handleDisplayModeChange(mode.id as 'detail' | 'photo' | 'table')}
+                          onClick={() => handleDisplayModeChange(mode.id as DisplayMode)}
                           title={mode.title}
-                          className={`p-1.5 rounded-md transition-all ${displayMode === mode.id ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
+                          className={`p-1.5 rounded-md transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 cursor-pointer ${displayMode === mode.id ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
                         >
                           <mode.icon className="w-3.5 h-3.5" />
                         </button>
@@ -987,25 +995,27 @@ export default function HomeClient() {
 
               {/* Right: Compact Pagination & Results Count */}
               <div className="flex items-center gap-4 shrink-0 bg-white/80 md:bg-transparent pl-2">
-                <div className="flex items-center gap-1 bg-white ring-1 ring-slate-100 rounded-xl p-1 shadow-sm">
-                  <button
-                    disabled={currentPage === 1}
-                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                    className="p-1 rounded-lg text-slate-400 hover:bg-slate-50 disabled:opacity-30 transition-all"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <span className="text-[11px] font-black text-slate-700 px-2 min-w-[50px] text-center whitespace-nowrap">
-                    {currentPage} <span className="text-slate-300 mx-0.5">/</span> {totalPages || 1}
-                  </span>
-                  <button
-                    disabled={currentPage === totalPages || totalPages === 0}
-                    onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                    className="p-1 rounded-lg text-slate-400 hover:bg-slate-50 disabled:opacity-30 transition-all"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
+                {displayMode !== 'tree' && (
+                  <div className="flex items-center gap-1 bg-white ring-1 ring-slate-100 rounded-xl p-1 shadow-sm">
+                    <button
+                      disabled={currentPage === 1}
+                      onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                      className="p-1 rounded-lg text-slate-400 hover:bg-slate-50 disabled:opacity-30 transition-all"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <span className="text-[11px] font-black text-slate-700 px-2 min-w-[50px] text-center whitespace-nowrap">
+                      {currentPage} <span className="text-slate-300 mx-0.5">/</span> {totalPages || 1}
+                    </span>
+                    <button
+                      disabled={currentPage === totalPages || totalPages === 0}
+                      onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                      className="p-1 rounded-lg text-slate-400 hover:bg-slate-50 disabled:opacity-30 transition-all"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
 
                 <div className="bg-slate-900 text-white px-4 py-2 rounded-xl flex items-center gap-2 shadow-lg shadow-slate-200">
                   <span className="text-xs font-black tracking-tight whitespace-nowrap">
@@ -1032,7 +1042,16 @@ export default function HomeClient() {
 
             {/* Results Grid */}
             <div className="min-h-[400px]">
-              {displayMode === 'table' ? (
+              {displayMode === 'tree' ? (
+                <TaxonomicTreeView
+                  taxaType={taxaType}
+                  selectedFilters={selectedFilters}
+                  plantFilters={plantFilters}
+                  searchQuery={searchQuery}
+                  onTaxonomyClick={handleTaxonomyClick}
+                  onCountChange={setTotalResultCount}
+                />
+              ) : displayMode === 'table' ? (
                 <SpeciesTable
                   taxaType={taxaType}
                   species={species}
@@ -1087,7 +1106,7 @@ export default function HomeClient() {
               )}
 
               {/* Full Pagination Navigation */}
-              {!isLoading && totalPages > 1 && (
+              {displayMode !== 'tree' && !isLoading && totalPages > 1 && (
                   <div className="relative mt-4 sm:mt-6 pt-3 sm:pt-4 border-t border-slate-200/60 flex flex-col items-center gap-4 sm:gap-6">
                     <PaginationWildlife taxaType={taxaType} />
                     <div className="flex items-center gap-2">
