@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import Map, { Source, Layer, MapLayerMouseEvent } from 'react-map-gl/maplibre';
+import Map, { Source, Layer, MapLayerMouseEvent, type MapRef } from 'react-map-gl/maplibre';
 import type { Feature, FeatureCollection, MultiPolygon, Point, Polygon } from 'geojson';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import * as turf from '@turf/turf';
@@ -16,6 +16,7 @@ import { fetchBgisSpeciesList, fetchBgisObservationStats, BgisGridRecord, BgisDa
 import { fetchEbirdGridSummary, getEbirdObservationStats, EbirdGridSummary } from '@/utils/ebird';
 import BgisAttributionModal from './BgisAttributionModal';
 import { BASEMAPS } from '@/constants/basemaps';
+import { useMobileCooperativeGestures } from '@/hooks/useMobileCooperativeGestures';
 
 /**
  * 將 iNaturalist 圖片 URL 轉換為 Vercel External Rewrite 相對路徑（反向代理）與指定尺寸
@@ -1189,6 +1190,13 @@ export default function SpeciesMap({ taxonId, scientificName, hkbihScientificNam
   const [showObscuredInfo, setShowObscuredInfo] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const attributionRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MapRef | null>(null);
+  const { mapLocale, syncCooperativeGestures } = useMobileCooperativeGestures(
+    mapRef,
+    isMobile,
+    language,
+    mapLoaded
+  );
 
   // eBird 位置詳情狀態
   const [showEbirdCitation, setShowEbirdCitation] = useState(false);
@@ -1554,6 +1562,7 @@ export default function SpeciesMap({ taxonId, scientificName, hkbihScientificNam
         .maplibregl-ctrl-top-right { margin-top: 12px; margin-right: 12px; }
         .maplibregl-ctrl-bottom-right { margin-bottom: 12px; margin-right: 12px; }
         .maplibregl-ctrl-group { border-radius: 12px !important; border: none !important; box-shadow: 0 4px 12px rgba(0,0,0,0.1) !important; }
+        .maplibregl-cooperative-gesture-screen { z-index: 25 !important; font-size: 0.95rem !important; font-weight: 700; text-align: center; }
       `}</style>
       {/* Loading Overlay */}
       <AnimatePresence>
@@ -1875,6 +1884,7 @@ export default function SpeciesMap({ taxonId, scientificName, hkbihScientificNam
 
       {/* Map View */}
       <Map
+        ref={mapRef}
         style={{
           position: 'absolute',
           top: -1,
@@ -1888,6 +1898,8 @@ export default function SpeciesMap({ taxonId, scientificName, hkbihScientificNam
           zoom: 10
         }}
         mapStyle={defaultStyle}
+        cooperativeGestures={isMobile}
+        locale={mapLocale}
         onClick={onMapClick}
         onMouseMove={onMouseMove}
         onMouseLeave={onMouseLeave}
@@ -1897,6 +1909,7 @@ export default function SpeciesMap({ taxonId, scientificName, hkbihScientificNam
         onLoad={(e) => {
           setMapLoaded(true);
           const map = e.target;
+          syncCooperativeGestures(map);
           // 自動縮放置中至香港地理全境範圍
           map.fitBounds(
             [[113.82, 22.14], [114.44, 22.58]],

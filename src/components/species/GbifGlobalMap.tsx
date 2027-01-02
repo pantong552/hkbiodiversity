@@ -6,6 +6,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { Globe2, Loader2, AlertCircle, Info, ExternalLink } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLanguage } from '@/context/LanguageContext';
+import { useMobileCooperativeGestures } from '@/hooks/useMobileCooperativeGestures';
 
 interface GbifGlobalMapProps {
   scientificName: string;
@@ -131,6 +132,7 @@ export default function GbifGlobalMap({ scientificName, kingdom }: GbifGlobalMap
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [showAttribution, setShowAttribution] = useState(false);
+  const [mapLoaded, setMapLoaded] = useState(false);
   const [isMobile, setIsMobile] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
       return window.innerWidth < 1024;
@@ -138,6 +140,12 @@ export default function GbifGlobalMap({ scientificName, kingdom }: GbifGlobalMap
     return false;
   });
   const [resolvedTaxon, setResolvedTaxon] = useState<GbifResolvedTaxon | null>(null);
+  const { mapLocale, syncCooperativeGestures } = useMobileCooperativeGestures(
+    mapRef,
+    isMobile,
+    language,
+    mapLoaded
+  );
 
   // 實時監聽 window resize 事件以動態切換 isMobile
   useEffect(() => {
@@ -316,6 +324,7 @@ export default function GbifGlobalMap({ scientificName, kingdom }: GbifGlobalMap
         .maplibregl-ctrl-top-right { margin-top: 12px; margin-right: 12px; }
         .maplibregl-ctrl-bottom-right { margin-bottom: 12px; margin-right: 12px; }
         .maplibregl-ctrl-group { border-radius: 12px !important; border: none !important; box-shadow: 0 4px 12px rgba(0,0,0,0.1) !important; }
+        .maplibregl-cooperative-gesture-screen { z-index: 25 !important; font-size: 0.95rem !important; font-weight: 700; text-align: center; }
       `}</style>
 
       {/* 左上角標題 Badge */}
@@ -341,7 +350,13 @@ export default function GbifGlobalMap({ scientificName, kingdom }: GbifGlobalMap
         }}
         maxZoom={7}
         mapStyle={currentStyle as unknown as import('maplibre-gl').StyleSpecification}
+        cooperativeGestures={isMobile}
+        locale={mapLocale}
         attributionControl={false}
+        onLoad={(e) => {
+          setMapLoaded(true);
+          syncCooperativeGestures(e.target);
+        }}
       >
         {tileUrl && (
           <Source
