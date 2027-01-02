@@ -360,7 +360,7 @@ export default function HomeHero() {
                   </span>
                 </motion.div>
 
-                {/* 第二行：偏右錯落、左右反轉（自然誌銘 ── 共譜；手機版保持先讀「共譜」再讀「自然誌銘」） */}
+                {/* 第二行：偏右錯落、左右反轉（萬物生靈 ── 共誌；手機版保持先讀「共誌」再讀「萬物生靈」） */}
                 <motion.div
                   initial={{ opacity: 0, x: 24 }}
                   animate={{ opacity: 1, x: 0 }}
@@ -368,9 +368,9 @@ export default function HomeHero() {
                   className="flex flex-col-reverse md:flex-row items-center md:items-baseline gap-y-1.5 md:gap-x-5 md:translate-x-10 lg:translate-x-16"
                 >
                   <span className="text-6xl sm:text-7xl md:text-8xl lg:text-[7.5rem] font-black tracking-tight text-white leading-none">
-                    自然
+                    萬物
                     <span className="bg-gradient-to-b from-white via-emerald-200 to-emerald-400 bg-clip-text text-transparent">
-                      誌銘
+                      生靈
                     </span>
                   </span>
                   <div className="flex items-center gap-3 md:gap-4">
@@ -379,7 +379,7 @@ export default function HomeHero() {
                       className="hidden md:block w-10 lg:w-14 h-px bg-gradient-to-l from-white/75 via-emerald-200/60 to-transparent"
                     />
                     <span className="text-lg md:text-2xl lg:text-[1.75rem] font-light tracking-[0.45em] text-emerald-50/90 pl-[0.45em]">
-                      共譜
+                      共誌
                     </span>
                   </div>
                 </motion.div>
@@ -390,7 +390,7 @@ export default function HomeHero() {
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: 0.2, duration: 0.8 }}
-                  className="text-5xl md:text-8xl lg:text-[8.5rem] font-black tracking-tighter text-white leading-[0.85] mb-2 md:-translate-x-6"
+                  className="text-5xl md:text-8xl lg:text-[8.5rem] font-black tracking-tighter text-white leading-[0.85] mb-2"
                 >
                   Tracing the{' '}
                   <span className="bg-gradient-to-b from-white via-emerald-200 to-emerald-400 bg-clip-text text-transparent">
@@ -401,10 +401,10 @@ export default function HomeHero() {
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: 0.4, duration: 0.8 }}
-                  className="flex flex-col items-center md:translate-x-6"
+                  className="flex flex-col items-center"
                 >
                   <span className="text-2xl md:text-5xl lg:text-[3.8rem] font-medium tracking-tight text-emerald-50/95 leading-tight">
-                    scripting the <span className="italic font-light text-white">life</span> of our lands.
+                    scripting the <span className="italic font-light text-white">life</span> of our lands
                   </span>
                 </motion.div>
               </div>

@@ -178,11 +178,13 @@ export default function Header({ isHomePage: propIsHomePage }: HeaderProps = {})
     { name: t('nav.home'), href: '/', hasSubmenu: false, disabled: false },
     { name: t('nav.database'), href: '/database', hasSubmenu: false, disabled: false },
     { name: language === 'zh' ? '地理信息系統' : 'GIS', href: '/gis', hasSubmenu: false, disabled: false },
-    // 以下頁面尚未建立，暫時停用以避免 404 prefetch 錯誤
-    { name: t('nav.about'), href: '/about', hasSubmenu: true, disabled: false },
     { name: t('nav.blog'), href: '/journal', hasSubmenu: false, disabled: false },
+    { name: t('nav.about'), href: '/about', hasSubmenu: true, disabled: false },
     ...(profile?.role === 'admin' ? [{ name: t('nav.manage'), href: '/maintain', hasSubmenu: false, disabled: false }] : []),
   ];
+
+  // Desktop 模式移除「首頁」按鈕（可點擊左側 Logo 返回首頁）
+  const desktopNavLinks = navLinks.filter((link) => link.href !== '/');
 
   return (
     <div
@@ -263,7 +265,7 @@ export default function Header({ isHomePage: propIsHomePage }: HeaderProps = {})
         {/* Desktop Nav - Now only visible above 1100px */}
         <div className={`hidden min-[1101px]:flex items-center ${language === 'en' ? 'gap-4 xl:gap-6' : 'gap-6 xl:gap-10'}`}>
           <div className="flex items-center gap-4 xl:gap-8">
-            {navLinks.map((link) => (
+            {desktopNavLinks.map((link) => (
               link.hasSubmenu ? (
                 <div key={link.name} className="group relative">
                   <Link href={link.href} className={`${language === 'en' ? 'text-xs xl:text-sm' : 'text-sm'} font-bold transition-colors duration-500 ${isHeaderTransparent ? 'text-white drop-shadow-sm hover:text-emerald-300' : 'text-slate-500 hover:text-emerald-600'}`}>{link.name}</Link>
