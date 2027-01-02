@@ -44,6 +44,7 @@ import {
   type TaxonomicTreeNode,
 } from '@/utils/taxonomicTree';
 import { getIUCNConfig } from '@/constants/statusStyles';
+import { formatScientificName } from '@/utils/formatters';
 
 interface TaxonomicTreeViewProps {
   taxaType: TaxaType;
@@ -328,7 +329,8 @@ export default function TaxonomicTreeView({
       const isExpanded = effectiveExpandedIds.has(node.id);
       const isSelected = selectedNode.id === node.id;
       const isMatched = matchedIds.has(node.id);
-      const isItalic = node.rank === 'genus' || node.rank === 'species';
+      const isGenusItalic = node.rank === 'genus';
+      const isSpeciesRank = node.rank === 'species';
       const rankLabel = RANK_META[node.rank].en;
       const iucnBadge = node.rank === 'species' && node.iucn && node.iucn !== 'NE'
         ? getIUCNConfig(node.iucn)
@@ -380,16 +382,16 @@ export default function TaxonomicTreeView({
               <div className="flex items-baseline flex-wrap gap-x-2 gap-y-0.5 min-w-0">
                 <span
                   className={`text-[13.5px] leading-snug truncate max-w-full ${
-                    isItalic ? 'italic' : ''
+                    isGenusItalic ? 'italic' : ''
                   } ${
                     isSelected
                       ? 'font-bold text-emerald-950'
-                      : node.rank === 'species'
+                      : isSpeciesRank
                         ? 'font-medium text-slate-800'
                         : 'font-semibold text-slate-800'
                   }`}
                 >
-                  {node.nameEng}
+                  {isSpeciesRank ? formatScientificName(node.nameEng, true, isSelected) : node.nameEng}
                 </span>
 
                 {node.nameChi && (
@@ -502,7 +504,8 @@ export default function TaxonomicTreeView({
   }
 
   const selectedRankMeta = RANK_META[selectedNode.rank];
-  const isSelectedItalic = selectedNode.rank === 'genus' || selectedNode.rank === 'species';
+  const isSelectedGenus = selectedNode.rank === 'genus';
+  const isSelectedSpecies = selectedNode.rank === 'species';
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.45fr)_minmax(320px,1fr)] gap-5 items-start">
@@ -576,10 +579,13 @@ export default function TaxonomicTreeView({
         <nav aria-label="Taxonomic Breadcrumb" className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-slate-400 mb-4">
           {ancestors.map((anc, idx) => {
             const isLast = idx === ancestors.length - 1;
-            const isAncItalic = anc.rank === 'genus' || anc.rank === 'species';
+            const isAncGenus = anc.rank === 'genus';
+            const isAncSpecies = anc.rank === 'species';
             const content = (
               <>
-                <span className={isAncItalic ? 'italic' : ''}>{anc.nameEng}</span>
+                <span className={isAncGenus ? 'italic' : ''}>
+                  {isAncSpecies ? formatScientificName(anc.nameEng, true, isLast) : anc.nameEng}
+                </span>
                 {anc.nameChi && language === 'zh' && (
                   <span className="not-italic ml-1">{anc.nameChi}</span>
                 )}
@@ -616,8 +622,8 @@ export default function TaxonomicTreeView({
             </div>
 
             <h2 className="text-xl sm:text-2xl leading-tight text-slate-900 tracking-tight flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <span className={`font-serif font-semibold ${isSelectedItalic ? 'italic' : ''}`}>
-                {selectedNode.nameEng}
+              <span className={`font-serif font-semibold ${isSelectedGenus ? 'italic' : ''}`}>
+                {isSelectedSpecies ? formatScientificName(selectedNode.nameEng, true, true) : selectedNode.nameEng}
               </span>
               {selectedNode.nameChi && (
                 <span className="text-base sm:text-lg font-bold text-slate-700 not-italic">
@@ -716,8 +722,8 @@ export default function TaxonomicTreeView({
                       className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-left hover:bg-emerald-50/70 transition-colors group cursor-pointer"
                     >
                       <div className="min-w-0 truncate">
-                        <span className="text-xs italic font-semibold text-slate-800 group-hover:text-emerald-800">
-                          {sp.nameEng}
+                        <span className="text-xs font-semibold text-slate-800 group-hover:text-emerald-800">
+                          {formatScientificName(sp.nameEng, true, false)}
                         </span>
                         {sp.nameChi && (
                           <span className="text-xs text-slate-500 ml-1.5 not-italic">
