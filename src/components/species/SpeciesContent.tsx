@@ -348,6 +348,53 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
         )
       ).sort((a, b) => a - b)
     : [];
+  const speciesDistributionKey = String(species.taxa_id || species.id || species.scientific_name || '');
+  const [emptyMapsState, setEmptyMapsState] = React.useState<{
+    key: string;
+    localEmpty: boolean;
+    gbifEmpty: boolean;
+  }>({
+    key: speciesDistributionKey,
+    localEmpty: false,
+    gbifEmpty: false,
+  });
+
+  const handleLocalMapEmptyChange = React.useCallback(
+    (isEmpty: boolean) => {
+      setEmptyMapsState((prev) => {
+        const base = prev.key === speciesDistributionKey
+          ? prev
+          : { key: speciesDistributionKey, localEmpty: false, gbifEmpty: false };
+        if (base.localEmpty === isEmpty) return base;
+        return { ...base, localEmpty: isEmpty };
+      });
+    },
+    [speciesDistributionKey]
+  );
+
+  const handleGbifMapEmptyChange = React.useCallback(
+    (isEmpty: boolean) => {
+      setEmptyMapsState((prev) => {
+        const base = prev.key === speciesDistributionKey
+          ? prev
+          : { key: speciesDistributionKey, localEmpty: false, gbifEmpty: false };
+        if (base.gbifEmpty === isEmpty) return base;
+        return { ...base, gbifEmpty: isEmpty };
+      });
+    },
+    [speciesDistributionKey]
+  );
+
+  const hasLocalMapQuery = Boolean(
+    species.inat_id || species.scientific_name || species.hkbih_scientific_name || species.ebird_species_code
+  );
+  const hasGbifMapQuery = Boolean(species.scientific_name);
+  const isLocalMapEmpty =
+    !hasLocalMapQuery || (emptyMapsState.key === speciesDistributionKey && emptyMapsState.localEmpty);
+  const isGbifMapEmpty =
+    !hasGbifMapQuery || (emptyMapsState.key === speciesDistributionKey && emptyMapsState.gbifEmpty);
+  const isDistributionSectionHidden = isLocalMapEmpty && isGbifMapEmpty;
+
   const detailSections = [
     {
       title: language === 'zh' ? '物種簡介' : 'Introduction',
@@ -734,38 +781,37 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
               profile={profile}
             />
 
-            {/* Distribution */}
-            <section className="space-y-6">
-              <h2 className="text-xl sm:text-2xl font-black text-slate-800 flex items-center gap-2.5 sm:gap-3">
-                <SpeciesSectionIcon icon={MapPinned} />
-                <span>{language === 'zh' ? '地理分布' : 'Distribution'}</span>
-              </h2>
-              
-              {species.inat_id || species.scientific_name || species.hkbih_scientific_name || species.ebird_species_code ? (
-                <SpeciesMap
-                  taxonId={species.inat_id ?? 0}
-                  scientificName={species.scientific_name}
-                  hkbihScientificName={species.hkbih_scientific_name}
-                  chineseName={species.common_name_chi}
-                  taxaGroup={species.taxa_group}
-                  ebirdSpeciesCode={species.ebird_species_code}
-                  iucn={species.iucn}
-                />
-              ) : (
-                <div className="rounded-[2rem] sm:rounded-[2.5rem] shadow-sm w-full h-[300px] bg-slate-200 flex items-center justify-center text-slate-500">
-                  <p>{language === 'zh' ? '無 iNaturalist ID' : 'No iNaturalist ID available'}</p>
-                </div>
-              )}
+            {/* Distribution（當本地與全球地圖皆無資料時，整個地理分布區塊不顯示） */}
+            {(hasLocalMapQuery || hasGbifMapQuery) && (
+              <section className={isDistributionSectionHidden ? 'hidden' : 'space-y-6'}>
+                <h2 className="text-xl sm:text-2xl font-black text-slate-800 flex items-center gap-2.5 sm:gap-3">
+                  <SpeciesSectionIcon icon={MapPinned} />
+                  <span>{language === 'zh' ? '地理分布' : 'Distribution'}</span>
+                </h2>
+                
+                {hasLocalMapQuery && (
+                  <SpeciesMap
+                    taxonId={species.inat_id ?? 0}
+                    scientificName={species.scientific_name}
+                    hkbihScientificName={species.hkbih_scientific_name}
+                    chineseName={species.common_name_chi}
+                    taxaGroup={species.taxa_group}
+                    ebirdSpeciesCode={species.ebird_species_code}
+                    iucn={species.iucn}
+                    onEmptyChange={handleLocalMapEmptyChange}
+                  />
+                )}
 
-              {/* GBIF 全球分布地圖 */}
-              {species.scientific_name && (
-                <GbifGlobalMap
-                  scientificName={species.scientific_name}
-                  kingdom={isPlant ? 'Plantae' : isFauna ? 'Animalia' : isFungi ? 'Fungi' : undefined}
-                />
-              )}
-
-            </section>
+                {/* GBIF 全球分布地圖 */}
+                {hasGbifMapQuery && (
+                  <GbifGlobalMap
+                    scientificName={species.scientific_name}
+                    kingdom={isPlant ? 'Plantae' : isFauna ? 'Animalia' : isFungi ? 'Fungi' : undefined}
+                    onEmptyChange={handleGbifMapEmptyChange}
+                  />
+                )}
+              </section>
+            )}
 
             {/* Temporal Observation Trends Card - Placed above Conservation Status */}
             {(species.inat_id || species.scientific_name || species.hkbih_scientific_name || species.ebird_species_code) && (

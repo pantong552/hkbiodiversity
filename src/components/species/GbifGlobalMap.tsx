@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Map, { Source, Layer, type MapRef } from 'react-map-gl/maplibre';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { Globe2, Loader2, AlertCircle, Info, ExternalLink } from 'lucide-react';
@@ -11,6 +11,7 @@ import { useMobileCooperativeGestures } from '@/hooks/useMobileCooperativeGestur
 interface GbifGlobalMapProps {
   scientificName: string;
   kingdom?: string;
+  onEmptyChange?: (isEmpty: boolean) => void;
 }
 
 const SPECIES_LEVEL_RANKS = new Set(['SPECIES', 'SUBSPECIES', 'VARIETY', 'FORM']);
@@ -124,7 +125,7 @@ const BASEMAPS = [
   },
 ];
 
-export default function GbifGlobalMap({ scientificName, kingdom }: GbifGlobalMapProps) {
+export default function GbifGlobalMap({ scientificName, kingdom, onEmptyChange }: GbifGlobalMapProps) {
   const { language } = useLanguage();
   const mapRef = useRef<MapRef | null>(null);
   const attributionRef = useRef<HTMLDivElement>(null);
@@ -140,7 +141,7 @@ export default function GbifGlobalMap({ scientificName, kingdom }: GbifGlobalMap
     return false;
   });
   const [resolvedTaxon, setResolvedTaxon] = useState<GbifResolvedTaxon | null>(null);
-  const { mapLocale, syncCooperativeGestures } = useMobileCooperativeGestures(
+  const { mapLocale, syncCooperativeGestures, showGestureHint, gestureHintText } = useMobileCooperativeGestures(
     mapRef,
     isMobile,
     language,
@@ -305,6 +306,7 @@ export default function GbifGlobalMap({ scientificName, kingdom }: GbifGlobalMap
         checklistKey ? `&checklistKey=${encodeURIComponent(checklistKey)}` : ''
       }&taxonKey=${encodeURIComponent(taxonKey)}&style=purpleWhite.poly&bin=square&squareSize=128`
     : null;
+  const gbifTiles = useMemo(() => (tileUrl ? [tileUrl] : null), [tileUrl]);
 
   const rawGbifUrl = taxonKey
     ? checklistKey
@@ -318,13 +320,23 @@ export default function GbifGlobalMap({ scientificName, kingdom }: GbifGlobalMap
       : `https://www.gbif.org/species/${encodeURIComponent(taxonKey)}`
     : 'https://www.gbif.org';
 
+  const isGbifEmpty = !loading && Boolean(error);
+
+  useEffect(() => {
+    onEmptyChange?.(isGbifEmpty);
+  }, [isGbifEmpty, onEmptyChange]);
+
+  if (isGbifEmpty) {
+    return null;
+  }
+
   return (
     <div id="gbif-map-container" className="rounded-[2rem] sm:rounded-[2.5rem] shadow-sm relative w-full h-[420px] sm:h-[550px] overflow-hidden bg-slate-100 border border-slate-200 group">
       <style jsx global>{`
         .maplibregl-ctrl-top-right { margin-top: 12px; margin-right: 12px; }
         .maplibregl-ctrl-bottom-right { margin-bottom: 12px; margin-right: 12px; }
         .maplibregl-ctrl-group { border-radius: 12px !important; border: none !important; box-shadow: 0 4px 12px rgba(0,0,0,0.1) !important; }
-        .maplibregl-cooperative-gesture-screen { z-index: 25 !important; font-size: 0.95rem !important; font-weight: 700; text-align: center; }
+        #gbif-map-container .maplibregl-cooperative-gesture-screen { display: none !important; }
       `}</style>
 
       {/* 左上角標題 Badge */}
@@ -349,6 +361,8 @@ export default function GbifGlobalMap({ scientificName, kingdom }: GbifGlobalMap
           zoom: isMobile ? 0 : 0.6
         }}
         maxZoom={7}
+        dragRotate={false}
+        touchPitch={false}
         mapStyle={currentStyle as unknown as import('maplibre-gl').StyleSpecification}
         cooperativeGestures={isMobile}
         locale={mapLocale}
@@ -358,11 +372,11 @@ export default function GbifGlobalMap({ scientificName, kingdom }: GbifGlobalMap
           syncCooperativeGestures(e.target);
         }}
       >
-        {tileUrl && (
+        {gbifTiles && (
           <Source
             id={`gbif-raster-${taxonKey}`}
             type="raster"
-            tiles={[tileUrl]}
+            tiles={gbifTiles}
             tileSize={256}
             minzoom={0}
             maxzoom={7}
@@ -378,6 +392,23 @@ export default function GbifGlobalMap({ scientificName, kingdom }: GbifGlobalMap
           </Source>
         )}
       </Map>
+
+      {/* Mobile 單指觸控防閃爍輕量提示膠囊 */}
+      <AnimatePresence>
+        {showGestureHint && (
+          <motion.div
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 4 }}
+            transition={{ duration: 0.18 }}
+            className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 z-30 flex justify-center px-4"
+          >
+            <div className="rounded-full bg-slate-900/80 px-4 py-2 text-xs font-bold text-white shadow-lg">
+              {gestureHintText}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* 左下角 Attribution Info 按鈕 (與 SpeciesMap.tsx 同款) */}
       <div

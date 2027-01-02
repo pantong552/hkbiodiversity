@@ -50,6 +50,7 @@ interface SpeciesMapProps {
   taxaGroup?: string;
   ebirdSpeciesCode?: string;
   iucn?: string;
+  onEmptyChange?: (isEmpty: boolean) => void;
 }
 
 interface GridFeatureProperties {
@@ -513,6 +514,12 @@ export function ObservationChart({
       (activeSources.has('bgis') ? hoveredPoint.bgis : 0) +
       (EBIRD_API_ENABLED && isBirdGroup && activeSources.has('ebird') ? hoveredPoint.ebird : 0)
     : 0;
+
+  const isEmptyState = !hasData && !isBgisLoading && !isEbirdLoading;
+
+  if (isEmptyState) {
+    return null;
+  }
 
   return (
     <section className="rounded-[2rem] sm:rounded-[2.5rem] shadow-sm relative overflow-hidden border border-slate-200/90 bg-white">
@@ -1142,7 +1149,7 @@ const translations = {
   }
 };
 
-export default function SpeciesMap({ taxonId, scientificName, hkbihScientificName, chineseName, taxaGroup, ebirdSpeciesCode, iucn }: SpeciesMapProps) {
+export default function SpeciesMap({ taxonId, scientificName, hkbihScientificName, chineseName, taxaGroup, ebirdSpeciesCode, iucn, onEmptyChange }: SpeciesMapProps) {
   const bgisScientificName = hkbihScientificName?.trim() || scientificName || '';
   const { language } = useLanguage();
   const { profile } = useAuth();
@@ -1190,7 +1197,7 @@ export default function SpeciesMap({ taxonId, scientificName, hkbihScientificNam
   const [isMobile, setIsMobile] = useState(false);
   const attributionRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapRef | null>(null);
-  const { mapLocale, syncCooperativeGestures } = useMobileCooperativeGestures(
+  const { mapLocale, syncCooperativeGestures, showGestureHint, gestureHintText } = useMobileCooperativeGestures(
     mapRef,
     isMobile,
     language,
@@ -1555,13 +1562,28 @@ export default function SpeciesMap({ taxonId, scientificName, hkbihScientificNam
     setHoveredGrid(null);
   };
 
+  const isNoLocalDistributionData =
+    !isLoading &&
+    !isSensitiveSpecies &&
+    stageCounts.inat === 0 &&
+    stageCounts.bgis === 0 &&
+    (!isBirdGroup || stageCounts.ebird === 0);
+
+  useEffect(() => {
+    onEmptyChange?.(isNoLocalDistributionData);
+  }, [isNoLocalDistributionData, onEmptyChange]);
+
+  if (isNoLocalDistributionData) {
+    return null;
+  }
+
   return (
     <div ref={containerRef} id="map-container" className="rounded-[2rem] sm:rounded-[2.5rem] shadow-sm relative w-full h-[420px] sm:h-[550px] overflow-hidden bg-slate-100 border border-slate-200 group">
       <style jsx global>{`
         .maplibregl-ctrl-top-right { margin-top: 12px; margin-right: 12px; }
         .maplibregl-ctrl-bottom-right { margin-bottom: 12px; margin-right: 12px; }
         .maplibregl-ctrl-group { border-radius: 12px !important; border: none !important; box-shadow: 0 4px 12px rgba(0,0,0,0.1) !important; }
-        .maplibregl-cooperative-gesture-screen { z-index: 25 !important; font-size: 0.95rem !important; font-weight: 700; text-align: center; }
+        #map-container .maplibregl-cooperative-gesture-screen { display: none !important; }
       `}</style>
       {/* Loading Overlay */}
       <AnimatePresence>
@@ -1940,6 +1962,23 @@ export default function SpeciesMap({ taxonId, scientificName, hkbihScientificNam
           </Source>
         )}
       </Map>
+
+      {/* Mobile 單指觸控防閃爍輕量提示膠囊 */}
+      <AnimatePresence>
+        {showGestureHint && (
+          <motion.div
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 4 }}
+            transition={{ duration: 0.18 }}
+            className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 z-30 flex justify-center px-4"
+          >
+            <div className="rounded-full bg-slate-900/80 px-4 py-2 text-xs font-bold text-white shadow-lg">
+              {gestureHintText}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {isSensitiveSpecies && (
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/10 px-5 pointer-events-none">
