@@ -12,7 +12,8 @@ import {
   ExternalLink,
   Calendar,
   Star,
-  Trash2
+  Trash2,
+  ShieldCheck
 } from 'lucide-react';
 import { useInaturalistSpeciesPhotos, InatGalleryPhoto } from '@/hooks/useInaturalistSpeciesPhotos';
 import { useLanguage } from '@/context/LanguageContext';
@@ -65,17 +66,43 @@ export default function SpeciesPhotoGallery({
   const [isDeletingPhoto, setIsDeletingPhoto] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
-  const handleScopeToggle = () => {
-    if (!hasHkPhotos && dataScope === 'global') return;
-    setScope(dataScope === 'hongkong' ? 'global' : 'hongkong');
+  const [switchingToScope, setSwitchingToScope] = useState<'hongkong' | 'global' | null>(null);
+
+  const handleSelectScope = (nextScope: 'hongkong' | 'global') => {
+    if (isLoading || nextScope === dataScope) return;
+    if (nextScope === 'hongkong' && !hasHkPhotos) {
+      setShowTooltip(true);
+      return;
+    }
+    setSwitchingToScope(nextScope);
+    setScope(nextScope);
   };
   
   const [photos, setPhotos] = useState<InatGalleryPhoto[]>([]);
+  const isSwitchingScope = isLoading && switchingToScope !== null;
+  const isInitialLoading = isLoading && photos.length === 0 && !isSwitchingScope;
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [showTooltip, setShowTooltip] = useState(false);
+  const scopeSwitchRef = useRef<HTMLDivElement>(null);
   const thumbRef = useRef<HTMLDivElement>(null);
   const loadMoreSentinelRef = useRef<HTMLButtonElement>(null);
+
+  // 點擊外部自動關閉 Research Grade 說明 Tooltip（支援行動裝置點擊展開）
+  useEffect(() => {
+    if (!showTooltip) return;
+    const handlePointerDown = (event: MouseEvent | TouchEvent) => {
+      if (scopeSwitchRef.current && !scopeSwitchRef.current.contains(event.target as Node)) {
+        setShowTooltip(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+    };
+  }, [showTooltip]);
 
   const priorityPhotos = useMemo(() => galleryImages
     .filter((url): url is string => typeof url === 'string' && url.trim() !== '')
@@ -166,6 +193,18 @@ export default function SpeciesPhotoGallery({
   }, [currentIndex, photos.length, hasMore, isLoading, loadMore]);
 
   useEffect(() => {
+    // 切換香港／全球載入期間保留原有相片作為背景，避免整個圖庫清空閃爍
+    if (isLoading && switchingToScope !== null) {
+      return;
+    }
+
+    if (!isLoading && switchingToScope !== null) {
+      setPhotos(orderedPhotos);
+      setCurrentIndex(0);
+      setSwitchingToScope(null);
+      return;
+    }
+
     if (isLoading && fetchedPhotos.length === 0) {
       setPhotos(priorityPhotos);
       setCurrentIndex(0);
@@ -173,7 +212,7 @@ export default function SpeciesPhotoGallery({
     }
 
     setPhotos(orderedPhotos);
-  }, [fetchedPhotos, isLoading, orderedPhotos, priorityPhotos]);
+  }, [fetchedPhotos, isLoading, orderedPhotos, priorityPhotos, switchingToScope]);
 
   const [isMobile, setIsMobile] = useState(false);
   useEffect(() => {
@@ -325,15 +364,7 @@ export default function SpeciesPhotoGallery({
     }
   }, [currentIndex, isDragging]);
 
-  if (isLoading && photos.length === 0) {
-    return (
-      <div className="w-full h-[500px] flex items-center justify-center bg-slate-100 rounded-[2.5rem] border border-slate-200">
-        <Loader2 className="w-8 h-8 text-emerald-500 animate-spin" />
-      </div>
-    );
-  }
-
-  // Header and upload button should always be visible even if photos are empty
+  // Header、Switch 與圖庫框架始終保持掛載，避免切換香港／全球時整塊重繪
 
   return (
     <section className="space-y-4 sm:space-y-6">
@@ -366,57 +397,118 @@ export default function SpeciesPhotoGallery({
             </button>
 
             {inatId ? (
-              <button 
-                onClick={handleScopeToggle}
+              <div
+                ref={scopeSwitchRef}
                 onMouseEnter={() => setShowTooltip(true)}
                 onMouseLeave={() => setShowTooltip(false)}
-                disabled={isLoading || (!hasHkPhotos && dataScope === 'global')}
-                className={`flex items-center gap-1.5 sm:gap-2 bg-white/80 backdrop-blur-md border ${dataScope === 'global' ? (hasHkPhotos ? 'border-blue-100 hover:border-blue-200' : 'border-slate-200 opacity-70') : 'border-emerald-100 hover:border-emerald-200'} h-[42px] pl-1 sm:pl-1.5 pr-2 sm:pr-3 py-1 sm:py-1.5 rounded-xl sm:rounded-2xl shadow-sm transition-all group active:scale-95 disabled:cursor-not-allowed`}
+                className="relative flex items-center"
               >
-                <div className="w-6 h-6 sm:w-7 h-7 rounded-lg bg-white flex items-center justify-center shadow-sm overflow-hidden relative shrink-0">
-                  <Image 
-                    src="/INaturalist_logo.svg" 
-                    alt="iNaturalist" 
-                    fill 
-                    className="object-contain p-1"
-                  />
-                </div>
-                <div className="flex flex-col items-start leading-none gap-0.5">
-                  <span className="text-[8px] sm:text-[9px] font-black text-slate-700 tracking-tight uppercase">iNaturalist</span>
-                  <span className={`text-[7px] sm:text-[8px] font-bold uppercase transition-colors duration-500 flex items-center gap-1 whitespace-nowrap ${dataScope === 'global' ? 'text-blue-600' : 'text-emerald-600'}`}>
-                    {dataScope === 'global' ? (language === 'zh' ? '全球' : 'Global') : (language === 'zh' ? '香港' : 'HK')}
-                    <span className="opacity-50 ml-0.5 font-black hidden sm:inline">• Research Grade</span>
-                  </span>
-                </div>
-              </button>
-            ) : null}
-            
-            <AnimatePresence>
-              {showTooltip && (
-                <motion.div
-                  initial={{ opacity: 0, y: 5 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 5 }}
-                  className="absolute right-0 top-full mt-2 w-44 p-2.5 bg-slate-900/95 backdrop-blur-md text-white rounded-xl shadow-xl z-50 pointer-events-none"
+                <div
+                  role="group"
+                  aria-label={language === 'zh' ? '切換香港或全球相片' : 'Switch between Hong Kong and Global photos'}
+                  className="flex items-center h-[42px] p-1 rounded-full bg-slate-100/90 backdrop-blur-md border border-slate-200/80 shadow-inner"
                 >
-                  <div className="text-[10px] leading-snug font-medium">
-                    {!hasHkPhotos && dataScope === 'global' ? (
-                      <span className="text-amber-300">
-                        {language === 'zh' ? '目前僅提供全球模式紀錄' : 'Global mode enabled by default'}
-                      </span>
-                    ) : (
-                      <span>
-                        {language === 'zh' ? `切換至 ${dataScope === 'hongkong' ? '全球' : '本土'} 觀察` : `Switch to ${dataScope === 'hongkong' ? 'Global' : 'Local'} observations`}
-                      </span>
-                    )}
+                  {/* iNaturalist 來源徽章（點擊可於行動裝置切換 Research Grade 說明） */}
+                  <button
+                    type="button"
+                    onClick={() => setShowTooltip((prev) => !prev)}
+                    aria-label={
+                      language === 'zh'
+                        ? '相片來源說明：僅顯示 iNaturalist 研究級相片'
+                        : 'Photo source info: iNaturalist Research Grade photos only'
+                    }
+                    className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white flex items-center justify-center shadow-xs border border-slate-200/70 overflow-hidden relative shrink-0 cursor-pointer transition-transform active:scale-95 hover:border-emerald-300"
+                  >
+                    <Image
+                      src="/INaturalist_logo.svg"
+                      alt="iNaturalist"
+                      fill
+                      sizes="32px"
+                      className="object-contain p-1.5"
+                    />
+                  </button>
+
+                  <div aria-hidden="true" className="w-px h-4 bg-slate-200/90 mx-1 sm:mx-1.5 shrink-0" />
+
+                  {/* 雙選項滑動開關：香港 / 全球（純色膠囊左右平移動畫） */}
+                  <div className="relative grid grid-cols-2 items-center">
+                    <motion.span
+                      aria-hidden="true"
+                      initial={false}
+                      animate={{ x: dataScope === 'global' ? '100%' : '0%' }}
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className={`absolute top-0 bottom-0 left-0 w-1/2 rounded-full shadow-sm transition-colors duration-250 ${
+                        dataScope === 'global'
+                          ? 'bg-sky-600 shadow-sky-600/20'
+                          : 'bg-emerald-600 shadow-emerald-600/20'
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      aria-pressed={dataScope === 'hongkong'}
+                      disabled={isLoading || (!hasHkPhotos && dataScope === 'global')}
+                      onClick={() => handleSelectScope('hongkong')}
+                      className={`relative z-10 flex items-center justify-center min-w-[52px] sm:min-w-[64px] px-2.5 sm:px-3.5 h-8 rounded-full text-[11px] sm:text-xs font-extrabold tracking-tight transition-colors duration-200 whitespace-nowrap select-none ${
+                        dataScope === 'hongkong'
+                          ? 'text-white cursor-default'
+                          : !hasHkPhotos
+                            ? 'text-slate-400 opacity-45 cursor-not-allowed'
+                            : 'text-slate-500 hover:text-emerald-700 cursor-pointer'
+                      }`}
+                    >
+                      <span>{language === 'zh' ? '香港' : 'HK'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      aria-pressed={dataScope === 'global'}
+                      disabled={isLoading}
+                      onClick={() => handleSelectScope('global')}
+                      className={`relative z-10 flex items-center justify-center min-w-[52px] sm:min-w-[64px] px-2.5 sm:px-3.5 h-8 rounded-full text-[11px] sm:text-xs font-extrabold tracking-tight transition-colors duration-200 whitespace-nowrap select-none ${
+                        dataScope === 'global'
+                          ? 'text-white cursor-default'
+                          : 'text-slate-500 hover:text-sky-700 cursor-pointer'
+                      }`}
+                    >
+                      <span>{language === 'zh' ? '全球' : 'Global'}</span>
+                    </button>
                   </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                </div>
+
+                <AnimatePresence>
+                  {showTooltip && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 6, scale: 0.96 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                      transition={{ duration: 0.16 }}
+                      className="absolute right-0 top-full mt-2 w-56 p-3 bg-slate-900/95 backdrop-blur-md border border-white/10 text-white rounded-2xl shadow-xl z-50 pointer-events-none"
+                    >
+                      <div className="flex items-center gap-1.5 text-[11px] font-black text-emerald-400 mb-1">
+                        <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                        <span>iNaturalist · Research Grade</span>
+                      </div>
+                      <p className="text-[10px] leading-relaxed text-slate-200 font-medium">
+                        {language === 'zh'
+                          ? '僅顯示 iNaturalist 研究級（Research Grade）相片，可點擊切換香港或全球紀錄。'
+                          : 'Displays iNaturalist Research Grade photos only. Tap to switch between HK and Global records.'}
+                      </p>
+                      {!hasHkPhotos && dataScope === 'global' && (
+                        <p className="mt-1.5 pt-1.5 border-t border-white/10 text-[10px] leading-snug font-semibold text-amber-300">
+                          {language === 'zh'
+                            ? '目前暫無香港研究級相片，預設顯示全球紀錄。'
+                            : 'No Hong Kong Research Grade photos yet; showing Global records.'}
+                        </p>
+                      )}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            ) : null}
           </div>
         </div>
       </div>
-                  {photos.length === 0 && !isLoading ? (
+      {photos.length === 0 && !isLoading ? (
         <div className="w-full p-12 flex flex-col items-center justify-center bg-slate-50 rounded-[2.5rem] border-2 border-dashed border-slate-200 text-slate-400">
           <ImageIcon className="w-12 h-12 mb-4 opacity-20" />
           <p className="font-medium">
@@ -429,31 +521,68 @@ export default function SpeciesPhotoGallery({
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-1 gap-2.5 sm:gap-3">
           <div className="relative aspect-[4/3] sm:aspect-[16/10] bg-slate-900 rounded-[1.5rem] sm:rounded-[2.5rem] overflow-hidden group">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={currentPhoto?.id}
-                initial={{ opacity: 0, scale: 1.05 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                transition={{ duration: 0.4 }}
-                drag="x"
-                dragConstraints={{ left: 0, right: 0 }}
-                dragElastic={0.2}
-                onDragEnd={(_, info) => {
-                  if (info.offset.x < -50) handleNext();
-                  if (info.offset.x > 50) handlePrev();
-                }}
-                className="absolute inset-0 cursor-grab active:cursor-grabbing"
-              >
-                <Image
-                  src={isMobile ? currentPhoto?.medium_url : currentPhoto?.large_url}
-                  alt={commonName || 'Species observation'}
-                  fill
-                  className="object-cover"
-                  unoptimized={(isMobile ? currentPhoto?.medium_url : currentPhoto?.large_url)?.includes('/api/image/transform')}
-                  sizes="(max-width: 768px) 100vw, (max-width: 1024px) 80vw, 1200px"
-                />
-              </motion.div>
+            {currentPhoto && (
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={currentPhoto.id}
+                  initial={{ opacity: 0, scale: 1.03 }}
+                  animate={{ opacity: isSwitchingScope ? 0.45 : 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.97 }}
+                  transition={{ duration: 0.35, ease: 'easeOut' }}
+                  drag={isSwitchingScope ? false : 'x'}
+                  dragConstraints={{ left: 0, right: 0 }}
+                  dragElastic={0.2}
+                  onDragEnd={(_, info) => {
+                    if (info.offset.x < -50) handleNext();
+                    if (info.offset.x > 50) handlePrev();
+                  }}
+                  className="absolute inset-0 cursor-grab active:cursor-grabbing"
+                >
+                  <Image
+                    src={isMobile ? currentPhoto.medium_url : currentPhoto.large_url}
+                    alt={commonName || 'Species observation'}
+                    fill
+                    className="object-cover"
+                    unoptimized={(isMobile ? currentPhoto.medium_url : currentPhoto.large_url)?.includes('/api/image/transform')}
+                    sizes="(max-width: 768px) 100vw, (max-width: 1024px) 80vw, 1200px"
+                  />
+                </motion.div>
+              </AnimatePresence>
+            )}
+
+            {/* 保留框架的切換／載入過渡層 */}
+            <AnimatePresence>
+              {(isSwitchingScope || isInitialLoading) && (
+                <motion.div
+                  key="gallery-transition-overlay"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.22, ease: 'easeOut' }}
+                  className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/45 backdrop-blur-md p-4"
+                >
+                  <motion.div
+                    initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                    transition={{ duration: 0.22, ease: 'easeOut' }}
+                    className="flex items-center gap-3 px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl bg-slate-900/90 border border-white/15 shadow-2xl text-white"
+                  >
+                    <Loader2
+                      className={`w-4 h-4 sm:w-5 sm:h-5 animate-spin shrink-0 ${
+                        switchingToScope === 'global' ? 'text-sky-400' : 'text-emerald-400'
+                      }`}
+                    />
+                    <span className="text-xs sm:text-sm font-bold tracking-wide whitespace-nowrap">
+                      {isSwitchingScope
+                        ? switchingToScope === 'global'
+                          ? (language === 'zh' ? '正在切換至全球相片...' : 'Switching to Global photos...')
+                          : (language === 'zh' ? '正在切換至香港相片...' : 'Switching to Hong Kong photos...')
+                        : (language === 'zh' ? '正在載入相片...' : 'Loading photos...')}
+                    </span>
+                  </motion.div>
+                </motion.div>
+              )}
             </AnimatePresence>
   
             {/* 移動端底部簡化資訊層 */}
@@ -535,13 +664,15 @@ export default function SpeciesPhotoGallery({
                 </button>
               )}
 
-              <span className="px-3 py-1.5 bg-black/40 backdrop-blur-md border border-white/10 rounded-xl text-white text-[9px] sm:text-[10px] font-black tracking-widest">
-                {currentIndex + 1} / {photos.length}
-              </span>
+              {photos.length > 0 && (
+                <span className="px-3 py-1.5 bg-black/40 backdrop-blur-md border border-white/10 rounded-xl text-white text-[9px] sm:text-[10px] font-black tracking-widest">
+                  {currentIndex + 1} / {photos.length}
+                </span>
+              )}
             </div>
           </div>
   
-          <div className="relative group/thumbs">
+          <div className={`relative group/thumbs transition-opacity duration-300 ${isSwitchingScope ? 'opacity-50 pointer-events-none' : 'opacity-100'}`}>
             <AnimatePresence>
               {showLeftArrow && (
                 <motion.button

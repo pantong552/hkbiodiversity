@@ -863,12 +863,12 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
                                     <div className="relative w-2 h-2 bg-slate-300 rounded-[2px] rotate-45 group-hover/line:bg-emerald-500 group-hover/line:rotate-0 transition-all duration-300 z-10 shadow-xs" />
                                   </div>
 
-                                  <div className="flex flex-wrap items-baseline gap-x-2 text-sm text-slate-700 leading-snug pl-2 py-1.5 group-hover/line:translate-x-0.5 transition-transform">
+                                  <div className="flex flex-wrap items-baseline gap-x-1.5 sm:gap-x-2 text-xs sm:text-sm text-slate-700 leading-snug pl-2 py-1.5 group-hover/line:translate-x-0.5 transition-transform">
                                     <span>
                                       {formatScientificName(item.authorship ? `${item.name} ${item.authorship}` : item.name, needsItalic, true)}
                                     </span>
                                     {language === 'zh' && item.commonName && item.commonName.toLowerCase() !== item.name.toLowerCase() && (
-                                      <span className="text-xs font-medium text-slate-400">
+                                      <span className="text-[11px] sm:text-xs font-medium text-slate-400">
                                         {item.commonName}
                                       </span>
                                     )}
