@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { Species } from '@/types/species';
 import { PlantSpecies } from '@/types/plants';
 import { useLanguage } from '@/context/LanguageContext';
-import { Bookmark, Map, ExternalLink, Leaf, Loader2, Send } from 'lucide-react';
+import { Bookmark, MapPinned, ExternalLink, Leaf, Loader2, Send } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
 import { useAuth } from '@/context/AuthContext';
 import TaxonomyDisplay from './TaxonomyDisplay';
@@ -31,6 +31,7 @@ import { useRouter } from 'next/navigation';
 import { useSpeciesPanel } from '@/context/SpeciesPanelContext';
 import { useTaxonomy } from '@/context/TaxonomyContext';
 import CuratorApplicationModal from '@/components/profile/CuratorApplicationModal';
+import SpeciesSectionIcon from './SpeciesSectionIcon';
 
 
 
@@ -531,10 +532,8 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
             {(hasSupabaseDetails || hasDetailSourceTabs) && (
               <section className="rounded-[2rem] sm:rounded-[2.5rem] border border-slate-100 bg-white p-6 shadow-sm sm:p-8">
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-100/50 bg-emerald-50 text-emerald-600">
-                      <Bookmark className="h-4 w-4 text-emerald-600" />
-                    </div>
+                  <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+                    <SpeciesSectionIcon icon={Bookmark} />
                     <h2 className="text-xl font-black text-slate-800 sm:text-2xl">
                       {language === 'zh' ? '詳細資料' : 'Species Details'}
                     </h2>
@@ -729,10 +728,8 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
 
             {/* Distribution */}
             <section className="space-y-6">
-              <h2 className="text-xl sm:text-2xl font-black text-slate-800 flex items-center gap-2 sm:gap-3">
-                <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-emerald-50 border border-emerald-100/50 flex items-center justify-center text-emerald-600 shrink-0 shadow-xs">
-                  <Map className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600" />
-                </div>
+              <h2 className="text-xl sm:text-2xl font-black text-slate-800 flex items-center gap-2.5 sm:gap-3">
+                <SpeciesSectionIcon icon={MapPinned} />
                 <span>{language === 'zh' ? '地理分布' : 'Distribution'}</span>
               </h2>
               
@@ -775,8 +772,10 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
               />
             )}
 
-            {/* Conservation Status */}
-            <ConservationStatus species={species} />
+            {/* Conservation Status（小螢幕／平板顯示於主欄，xl 以上移至右側欄） */}
+            <div className="xl:hidden">
+              <ConservationStatus species={species} />
+            </div>
 
             {/* Bird Sound Recordings Card (Xeno-Canto) */}
             {String(species.taxa_group || '').trim().toUpperCase() === 'BIRD' && (
@@ -786,15 +785,17 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
               />
             )}
 
-            {/* Similar Species Section */}
-            <SimilarSpeciesExplorer species={species} />
+            {/* Similar Species Section（小螢幕／平板顯示於主欄，xl 以上移至右側欄） */}
+            <div className="xl:hidden">
+              <SimilarSpeciesExplorer species={species} isMobile={true} />
+            </div>
 
             {/* References */}
             {species.reference_codes && (
               <section className="rounded-[2rem] sm:rounded-[2.5rem] shadow-sm bg-slate-900 text-slate-300 p-8">
                 <h2 className="text-xl font-bold text-white mb-6 flex items-center gap-3">
-                  <ExternalLink className="w-5 h-5 text-emerald-400" />
-                  {language === 'zh' ? '參考文獻' : 'References'}
+                  <SpeciesSectionIcon icon={ExternalLink} variant="dark" size="sm" />
+                  <span>{language === 'zh' ? '參考文獻' : 'References'}</span>
                 </h2>
                 {refsLoading ? (
                   <div className="flex items-center gap-2 text-xs text-slate-400">
@@ -839,9 +840,15 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
 
           {/* Right Column - Sticky Sidebar */}
           <div className="xl:col-span-3 hidden xl:block">
-            <div className="sticky top-8 space-y-4">
+            <div className="sticky top-8 flex flex-col gap-4 max-h-[calc(100dvh-7.5rem)]">
+              {/* Conservation Status */}
+              <ConservationStatus species={species} className="shrink-0" />
+
               {/* Same-Genus Explorer */}
               <CongenericExplorer species={species} />
+
+              {/* Similar Species Explorer */}
+              <SimilarSpeciesExplorer species={species} />
             </div>
           </div>
 

@@ -2,6 +2,7 @@
 
 import React, { useMemo } from 'react';
 import { Calendar } from 'lucide-react';
+import SpeciesSectionIcon from './SpeciesSectionIcon';
 
 interface FlightPeriodCardProps {
   months: number[];
@@ -77,9 +78,7 @@ export default function FlightPeriodCard({ months, language }: FlightPeriodCardP
       {/* 標題列與摘要膠囊 */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-          <div className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-100/50 bg-emerald-50 text-emerald-600">
-            <Calendar className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-          </div>
+          <SpeciesSectionIcon icon={Calendar} size="sm" />
           <h2 className="text-xl font-black text-slate-800 sm:text-2xl">
             {language === 'zh' ? '飛行期' : 'Flight Period'}
           </h2>

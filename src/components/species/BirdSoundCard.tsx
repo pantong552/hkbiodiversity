@@ -19,6 +19,7 @@ import {
 import { CustomAudioPlayer } from './CustomAudioPlayer';
 import { SpectrogramViewer } from './SpectrogramViewer';
 import { useLanguage } from '@/context/LanguageContext';
+import SpeciesSectionIcon from './SpeciesSectionIcon';
 
 interface SonoObject {
   small?: string | null;
@@ -231,9 +232,7 @@ export default function BirdSoundCard({ scientificName }: BirdSoundCardProps) {
       {/* Header (無下劃分隔線與數字 Badge) */}
       <div>
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-emerald-50 border border-emerald-100/50 flex items-center justify-center text-emerald-600 shrink-0 shadow-xs">
-            <Volume2 className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600" />
-          </div>
+          <SpeciesSectionIcon icon={Volume2} />
           <div>
             <h2 className="text-xl font-black text-slate-900 leading-tight">
               {language === 'zh' ? '鳥類鳴聲' : 'Bird Sounds'}

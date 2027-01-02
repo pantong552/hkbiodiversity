@@ -8,6 +8,7 @@ import { useAuth } from '@/context/AuthContext';
 import { MessageSquare, LogIn, Loader2, AlertCircle } from 'lucide-react';
 import CommentInput from './CommentInput';
 import CommentItem from './CommentItem';
+import SpeciesSectionIcon from '../species/SpeciesSectionIcon';
 
 interface CommentSectionProps {
   taxaId: string;
@@ -169,14 +170,12 @@ export default function CommentSection({ taxaId }: CommentSectionProps) {
   };
 
   return (
-    <div id="comment-section" className="mt-20 pt-20 border-t border-slate-100">
+    <div id="comment-section" className="mt-6 sm:mt-10">
       <div className="max-w-4xl mx-auto">
         {/* Header */}
-        <div className="flex items-center justify-between mb-10">
-          <div className="flex items-center gap-4">
-            <div className="p-3 bg-emerald-50 rounded-2xl">
-              <MessageSquare className="w-6 h-6 text-emerald-600" />
-            </div>
+        <div className="flex items-center justify-between mb-5 sm:mb-8">
+          <div className="flex items-center gap-3.5 sm:gap-4">
+            <SpeciesSectionIcon icon={MessageSquare} />
             <div>
               <h2 className="text-2xl font-black text-slate-800">
                 {language === 'zh' ? '社群討論' : 'Community Discussion'}

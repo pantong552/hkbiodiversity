@@ -11,6 +11,7 @@ import { InatGalleryPhoto, useInaturalistSpeciesPhotos } from '@/hooks/useInatur
 import { AnatomyIllustration, AnatomyMarker, EMPTY_ANATOMY_ILLUSTRATION } from '@/types/anatomy';
 import { clampAnatomyPan, fitAnatomyImage, getAnatomyCoordinates, getAnatomyPanLimits, getAnatomyPanOffset, getAnatomyZoomPan, isAllowedAnatomyImageUrl, mapAnatomyIllustrations, normalizeAnatomyMarkers } from '@/utils/anatomy';
 import CuratorApplicationModal from '@/components/profile/CuratorApplicationModal';
+import SpeciesSectionIcon from './SpeciesSectionIcon';
 
 interface SpeciesAnatomyCardProps {
   tableName: string;
@@ -1470,10 +1471,8 @@ export default function SpeciesAnatomyCard({ tableName, speciesTaxaId, refreshKe
 
   return (
     <section className="rounded-[2rem] sm:rounded-[2.5rem] shadow-sm border border-slate-200 bg-white p-5 sm:p-7">
-      <div className="mb-5 flex items-center gap-2 sm:gap-3">
-        <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-emerald-50 sm:size-10 sm:rounded-2xl">
-          <BookOpen className="size-4 text-emerald-500 sm:size-5" />
-        </div>
+      <div className="mb-5 flex items-center gap-2.5 sm:gap-3">
+        <SpeciesSectionIcon icon={BookOpen} />
         <h2 className="truncate text-xl font-black text-slate-800 sm:text-2xl">{isZh ? '圖鑑' : 'Field Guide'}</h2>
       </div>
 

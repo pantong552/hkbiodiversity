@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { zhTW, enUS } from 'date-fns/locale';
+import SpeciesSectionIcon from './SpeciesSectionIcon';
 
 interface SpeciesContributionCardProps {
   speciesId: string;
@@ -89,9 +90,7 @@ export default function SpeciesContributionCard({ speciesId, refreshTrigger = 0 
         {/* Header */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600 shadow-sm">
-              <Award className="w-5 h-5" />
-            </div>
+            <SpeciesSectionIcon icon={Award} />
             <div>
               <h3 className="font-black text-slate-800 text-lg md:text-xl flex items-center gap-2">
                 <span>{language === 'zh' ? '特約館員修訂與貢獻表揚' : 'Curator Contributions & Revision History'}</span>

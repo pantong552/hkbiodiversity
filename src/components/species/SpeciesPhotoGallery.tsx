@@ -25,6 +25,7 @@ import PhotoUploadModal from './PhotoUploadModal';
 import DeleteConfirmModal from '../ui/DeleteConfirmModal';
 import { Upload } from 'lucide-react';
 import { getSpeciesImageVariantUrl } from '@/utils/formatters';
+import SpeciesSectionIcon from './SpeciesSectionIcon';
 
 
 interface SpeciesPhotoGalleryProps {
@@ -369,10 +370,8 @@ export default function SpeciesPhotoGallery({
   return (
     <section className="space-y-4 sm:space-y-6">
       <div className="flex items-center justify-between gap-2 mb-4 sm:mb-6">
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-emerald-50 flex items-center justify-center shrink-0">
-            <ImageIcon className="w-4 h-4 sm:w-5 h-5 text-emerald-500" />
-          </div>
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <SpeciesSectionIcon icon={ImageIcon} />
           <h2 className="text-xl sm:text-2xl font-black text-slate-800 truncate">
             {language === 'zh' ? '圖庫' : 'Gallery'}
           </h2>

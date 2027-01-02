@@ -11,10 +11,12 @@ import { useInaturalistPhoto } from '@/hooks/useInaturalistPhoto';
 import { useIsHydrated } from '@/hooks/useIsHydrated';
 import { formatScientificName, getSpeciesImageUrl } from '@/utils/formatters';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, Leaf } from 'lucide-react';
+import { Binoculars, Leaf } from 'lucide-react';
+import SpeciesSectionIcon from './SpeciesSectionIcon';
 
 interface SimilarSpeciesExplorerProps {
   species: Species;
+  isMobile?: boolean;
 }
 
 // 橫向卡片 - 用於 Tablet 與 Desktop
@@ -293,7 +295,7 @@ function mapPlantToSpecies(plantData: PlantSpecies): Species {
   } as unknown as Species;
 }
 
-export default function SimilarSpeciesExplorer({ species }: SimilarSpeciesExplorerProps) {
+export default function SimilarSpeciesExplorer({ species, isMobile = false }: SimilarSpeciesExplorerProps) {
   const { language } = useLanguage();
   const supabase = useMemo(() => createClient(), []);
   
@@ -361,25 +363,73 @@ export default function SimilarSpeciesExplorer({ species }: SimilarSpeciesExplor
 
   if (!isLoading && similarSpecies.length === 0) return null;
 
+  // Desktop 右側欄模式：優先保證完整顯示，不因上方同科物種筆數多而被壓縮，多筆時內部捲動
+  if (!isMobile) {
+    return (
+      <div className="rounded-[2rem] sm:rounded-[2.5rem] shadow-sm p-5 bg-white border border-slate-100 flex flex-col shrink-0 max-h-[280px] 2xl:max-h-[340px] overflow-hidden">
+        <div className="flex items-center justify-between mb-3.5 shrink-0">
+          <div className="flex items-center gap-3">
+            <SpeciesSectionIcon icon={Binoculars} size="sm" />
+            <div className="flex flex-col">
+              <h3 className="text-sm md:text-md font-black text-slate-800 leading-tight">
+                {language === 'zh' ? '相似物種' : 'Similar Species'}
+              </h3>
+              <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">
+                Total {similarSpecies.length} Records
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-col min-h-0 flex-1">
+          {isLoading ? (
+            <div className="space-y-2 overflow-hidden">
+              {[1, 2].map((i) => (
+                <div key={i} className="flex items-center gap-3 p-2 rounded-2xl bg-slate-50 animate-pulse border border-slate-100">
+                  <div className="w-16 h-16 rounded-xl bg-slate-200 shrink-0" />
+                  <div className="flex flex-col flex-1 gap-2">
+                    <div className="h-4 w-2/3 bg-slate-200 rounded" />
+                    <div className="h-3 w-1/2 bg-slate-100 rounded" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <AnimatePresence initial={false}>
+              <motion.div
+                key="similar-sidebar-vertical"
+                layout
+                className="flex flex-col gap-2 min-h-0 overflow-y-auto pr-1.5 custom-scrollbar"
+              >
+                {similarSpecies.map((item, idx) => (
+                  <MiniSpeciesCard key={item.taxa_id || item.id} species={item} index={idx} />
+                ))}
+              </motion.div>
+            </AnimatePresence>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // 小螢幕／平板模式（xl:hidden）：平板橫向捲動、手機垂直列表
   return (
-    <div className="rounded-[2rem] sm:rounded-[2.5rem] shadow-sm bg-white p-8 border border-slate-100 w-full mb-12">
-      {/* Tablet & Desktop Title (md以上) */}
-      <div className="hidden md:flex items-center justify-between mb-8">
+    <div className="rounded-[2rem] sm:rounded-[2.5rem] shadow-sm bg-white p-6 sm:p-8 border border-slate-100 w-full mb-8">
+      {/* Tablet Title (md 以上) */}
+      <div className="hidden md:flex items-center justify-between mb-6">
         <h2 className="text-2xl font-black text-slate-800 flex items-center gap-3">
-          <Sparkles className="w-6 h-6 text-emerald-500" />
-          {language === 'zh' ? '相似物種' : 'Similar Species'}
+          <SpeciesSectionIcon icon={Binoculars} />
+          <span>{language === 'zh' ? '相似物種' : 'Similar Species'}</span>
         </h2>
         <span className="text-[10px] font-bold text-slate-400 bg-slate-50 border border-slate-100 px-2.5 py-1 rounded-full uppercase tracking-widest">
           Total {similarSpecies.length} Records
         </span>
       </div>
 
-      {/* Mobile Title (md以下) - 保留使用之前 "Congeneric species" 般的2行顯示方式 */}
+      {/* Mobile Title (md 以下) */}
       <div className="flex md:hidden items-center justify-between mb-6">
         <div className="flex items-center gap-3">
-          <div className="p-2 bg-emerald-100 rounded-xl shadow-sm border border-emerald-200/50 text-emerald-700">
-            <Sparkles className="w-5 h-5" />
-          </div>
+          <SpeciesSectionIcon icon={Binoculars} size="sm" />
           
           <div className="flex flex-col">
             <h3 className="text-sm md:text-md font-black text-slate-800 leading-tight">
@@ -401,7 +451,7 @@ export default function SimilarSpeciesExplorer({ species }: SimilarSpeciesExplor
           </div>
         ) : (
           <AnimatePresence initial={false}>
-            {/* Tablet & Desktop Layout - Horizontal scroll */}
+            {/* Tablet Layout - Horizontal scroll */}
             <motion.div 
               key="similar-desktop-layout"
               layout

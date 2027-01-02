@@ -11,9 +11,10 @@ import { useInaturalistPhoto } from '@/hooks/useInaturalistPhoto';
 import { useIsHydrated } from '@/hooks/useIsHydrated';
 import { formatScientificName, getSpeciesImageUrl } from '@/utils/formatters';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, Leaf, ChevronDown, ChevronUp, Maximize2 } from 'lucide-react';
+import { Network, Leaf, ChevronDown, ChevronUp, Maximize2 } from 'lucide-react';
 import EnrichedLightbox from '../ui/EnrichedLightbox';
 import { InatGalleryPhoto } from '@/hooks/useInaturalistSpeciesPhotos';
+import SpeciesSectionIcon from './SpeciesSectionIcon';
 
 interface CongenericExplorerProps {
   species: Species;
@@ -494,12 +495,10 @@ export default function CongenericExplorer({ species, isMobile = false }: Congen
   }] : [];
 
   return (
-    <div className={`rounded-[2rem] sm:rounded-[2.5rem] shadow-sm p-6 bg-white border border-slate-100 ${isMobile ? 'mt-6 mb-8' : ''}`}>
-      <div className="flex items-center justify-between mb-6">
+    <div className={`rounded-[2rem] sm:rounded-[2.5rem] shadow-sm bg-white border border-slate-100 ${isMobile ? 'p-6 mt-4' : 'p-5 flex flex-col min-h-0 flex-1 overflow-hidden'}`}>
+      <div className={`flex items-center justify-between shrink-0 ${isMobile ? 'mb-5' : 'mb-3.5'}`}>
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-emerald-50 border border-emerald-100/50 flex items-center justify-center text-emerald-600 shrink-0 shadow-xs">
-            <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600" />
-          </div>
+          <SpeciesSectionIcon icon={Network} size="sm" />
           
           <div className="flex flex-col">
             <h3 className="text-sm md:text-md font-black text-slate-800 leading-tight">
@@ -512,19 +511,19 @@ export default function CongenericExplorer({ species, isMobile = false }: Congen
         </div>
       </div>
 
-      <div className="space-y-1">
+      <div className={isMobile ? 'space-y-1' : 'flex flex-col min-h-0 flex-1'}>
         {isLoading ? (
-          <div className="space-y-2">
+          <div className="space-y-2 overflow-hidden">
             {[1, 2, 3, 4, 5].map((i) => <SkeletonCard key={i} />)}
           </div>
         ) : (
           <AnimatePresence initial={false}>
-            {/* Desktop Sidebar Layout - Always Vertical */}
+            {/* Desktop Sidebar Layout - Always Vertical (高度隨瀏覽器可視範圍動態調節) */}
             {!isMobile && (
               <motion.div 
                 key="congeneric-desktop-vertical"
                 layout
-                className="flex flex-col gap-2 h-[460px] overflow-y-auto pr-1.5 custom-scrollbar"
+                className="flex flex-col gap-2 flex-1 min-h-[110px] overflow-y-auto pr-1.5 custom-scrollbar"
               >
                 {congenericSpecies.map((item, idx) => (
                   <MiniSpeciesCard 

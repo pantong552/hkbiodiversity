@@ -8,6 +8,7 @@ import { useSpeciesPanel } from '@/context/SpeciesPanelContext';
 import { formatScientificName, parseAliases } from '@/utils/formatters';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTaxonomy } from '@/context/TaxonomyContext';
+import SpeciesSectionIcon from './SpeciesSectionIcon';
 
 interface TaxonomyDisplayProps {
   species: Species & { category_eng?: string | null };
@@ -163,10 +164,8 @@ export default function TaxonomyDisplay({ species }: TaxonomyDisplayProps) {
     <div className="flex flex-col">
       {/* Header */}
       <div className="flex items-center justify-between gap-2 sm:gap-4 mb-3.5 sm:mb-8">
-        <h2 className="text-lg sm:text-2xl font-black text-slate-800 flex items-center gap-2 sm:gap-3 min-w-0">
-          <div className="w-7 h-7 sm:w-10 sm:h-10 rounded-lg sm:rounded-2xl bg-emerald-50 flex items-center justify-center shrink-0">
-            <BookOpen className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-emerald-600" />
-          </div>
+        <h2 className="text-lg sm:text-2xl font-black text-slate-800 flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <SpeciesSectionIcon icon={BookOpen} />
           <span className="truncate">{language === 'zh' ? '基本資料' : 'Basic Information'}</span>
         </h2>
       </div>

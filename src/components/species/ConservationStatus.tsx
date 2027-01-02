@@ -1,9 +1,10 @@
 import React from 'react';
 import { Species } from '@/types/species';
 import { useLanguage } from '@/context/LanguageContext';
-import { Shield, Info } from 'lucide-react';
+import { Shield } from 'lucide-react';
 import { formatNativeStatus } from '@/utils/formatters';
 import HkbwsCategoryInfoModal from './HkbwsCategoryInfoModal';
+import SpeciesSectionIcon from './SpeciesSectionIcon';
 
 interface ConservationStatusProps {
   species: Species & {
@@ -12,9 +13,43 @@ interface ConservationStatusProps {
     hk_rare_precious_note?: string | null;
     china_red_data_book_note?: string | null;
   };
+  className?: string;
 }
 
-export default function ConservationStatus({ species }: ConservationStatusProps) {
+/**
+ * 依據保育等級回傳純文字語意色
+ */
+function getStatusTextTone(value: string): string {
+  const normalized = value.trim().toUpperCase();
+  if (
+    normalized === 'CR' ||
+    normalized === 'EN' ||
+    normalized === 'EX' ||
+    normalized === 'EW' ||
+    normalized.includes('CRITICALLY ENDANGERED') ||
+    normalized.includes('ENDANGERED') ||
+    normalized.includes('極危') ||
+    normalized.includes('瀕危')
+  ) {
+    return 'text-rose-600';
+  }
+  if (
+    normalized === 'VU' ||
+    normalized === 'NT' ||
+    normalized.includes('VULNERABLE') ||
+    normalized.includes('NEAR THREATENED') ||
+    normalized.includes('易危') ||
+    normalized.includes('近危')
+  ) {
+    return 'text-amber-700';
+  }
+  if (normalized === 'DD' || normalized.includes('DATA DEFICIENT') || normalized.includes('數據缺乏')) {
+    return 'text-slate-500';
+  }
+  return 'text-emerald-700';
+}
+
+export default function ConservationStatus({ species, className = '' }: ConservationStatusProps) {
   const { language } = useLanguage();
 
   const isPlant = species.taxa_group === 'FLORA' || ('is_cap96' in species);
@@ -112,49 +147,56 @@ export default function ConservationStatus({ species }: ConservationStatusProps)
   }
 
   return (
-    <div className="rounded-[2rem] sm:rounded-[2.5rem] shadow-sm bg-white p-5 sm:p-8 border border-slate-100 w-full mb-6 sm:mb-12">
-      <h2 className="text-xl sm:text-2xl font-black text-slate-800 mb-4 sm:mb-8 flex items-center gap-2 sm:gap-3">
-        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-emerald-50 border border-emerald-100/50 flex items-center justify-center text-emerald-600 shrink-0 shadow-xs">
-          <Shield className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600" />
-        </div>
-        <span>{language === 'zh' ? '保育與現況' : 'Conservation Status'}</span>
-      </h2>
-      
-      <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
-        {validStatuses.map((status, idx) => (
-          <div key={idx} className="flex flex-col group h-full">
-            <span className="text-[11px] sm:text-xs font-bold text-slate-500 tracking-tight mb-1.5 sm:mb-3 transition-colors group-hover:text-emerald-600 sm:min-h-[32px] flex items-end">
-              <span className="inline-flex items-center">
-                {language === 'zh' ? status.labelChi : status.labelEng}
-                {status.isHkbws && <HkbwsCategoryInfoModal />}
-              </span>
-            </span>
-            <div className="text-xs sm:text-base font-bold sm:font-black px-3 sm:px-5 py-2 sm:py-3.5 rounded-xl sm:rounded-2xl transition-all flex items-center justify-center gap-1.5 text-center leading-tight bg-emerald-50 text-emerald-700 border border-emerald-200 group-hover:bg-emerald-100 group-hover:border-emerald-300 shadow-sm">
-              <span>{status.value}</span>
-              {'subValue' in status && status.subValue && (
-                <span className="text-[10px] sm:text-xs font-bold text-emerald-600/80">
-                  ({status.subValue})
+    <section className={`rounded-[2rem] sm:rounded-[2.5rem] shadow-sm bg-white p-5 sm:p-6 border border-slate-100 w-full ${className}`}>
+      {/* Header */}
+      <div className="flex items-center gap-3 mb-4">
+        <SpeciesSectionIcon icon={Shield} size="sm" />
+        <h2 className="text-sm md:text-base font-black text-slate-800 leading-tight truncate">
+          {language === 'zh' ? '保育與現況' : 'Conservation Status'}
+        </h2>
+      </div>
+
+      {/* 無分隔線、無外框的極簡純文字清單 */}
+      <dl className="space-y-2.5">
+        {validStatuses.map((status, idx) => {
+          const valStr = String(status.value);
+          const textTone = getStatusTextTone(valStr);
+          return (
+            <div
+              key={idx}
+              className="flex items-baseline justify-between gap-3"
+            >
+              <dt className="inline-flex items-center text-xs font-semibold text-slate-500 leading-snug min-w-0">
+                <span className="break-words">
+                  {language === 'zh' ? status.labelChi : status.labelEng}
                 </span>
-              )}
+                {status.isHkbws && <HkbwsCategoryInfoModal />}
+              </dt>
+              <dd
+                className={`inline-flex items-baseline gap-1 shrink-0 max-w-[52%] text-xs font-black leading-snug text-right ${textTone}`}
+              >
+                <span className="break-words">{valStr}</span>
+                {'subValue' in status && status.subValue && (
+                  <span className="text-[11px] font-semibold opacity-70 whitespace-nowrap">
+                    ({status.subValue})
+                  </span>
+                )}
+              </dd>
             </div>
-          </div>
-        ))}
-        
-        {/* Additional information if present */}
+          );
+        })}
+
         {species.endemic && (
-          <div className="col-span-2 lg:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-6 pt-3 sm:pt-4 border-t border-slate-50 mt-1 sm:mt-2">
-            <div className="group">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1 sm:mb-2 block">
-                {language === 'zh' ? '特有種' : 'Endemicity'}
-              </span>
-              <div className="flex justify-between items-center px-3.5 sm:px-5 py-2.5 sm:py-4 bg-amber-50 rounded-xl sm:rounded-2xl border border-amber-100 group-hover:bg-amber-100 transition-colors">
-                <span className="text-xs sm:text-sm font-bold sm:font-black text-amber-900">{species.endemic}</span>
-                <Info className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400" />
-              </div>
-            </div>
+          <div className="flex items-baseline justify-between gap-3">
+            <dt className="text-xs font-semibold text-slate-500 leading-snug">
+              {language === 'zh' ? '特有種' : 'Endemicity'}
+            </dt>
+            <dd className="text-xs font-black text-amber-700 leading-snug text-right">
+              {species.endemic}
+            </dd>
           </div>
         )}
-      </div>
-    </div>
+      </dl>
+    </section>
   );
 }

@@ -17,6 +17,7 @@ import { fetchEbirdGridSummary, getEbirdObservationStats, EbirdGridSummary } fro
 import BgisAttributionModal from './BgisAttributionModal';
 import { BASEMAPS } from '@/constants/basemaps';
 import { useMobileCooperativeGestures } from '@/hooks/useMobileCooperativeGestures';
+import SpeciesSectionIcon from './SpeciesSectionIcon';
 
 /**
  * 將 iNaturalist 圖片 URL 轉換為 Vercel External Rewrite 相對路徑（反向代理）與指定尺寸
@@ -519,9 +520,7 @@ export function ObservationChart({
       <div className="border-b border-slate-100 bg-gradient-to-r from-slate-50/80 via-white to-emerald-50/30 p-5 sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3 sm:gap-3.5">
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-emerald-50 border border-emerald-100/50 flex items-center justify-center text-emerald-600 shrink-0 shadow-xs">
-              <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600" />
-            </div>
+            <SpeciesSectionIcon icon={TrendingUp} />
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-lg font-black text-slate-900 tracking-tight">
