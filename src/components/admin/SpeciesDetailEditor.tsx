@@ -29,7 +29,9 @@ import {
   Upload,
   Wand2,
   AlertTriangle,
-  CheckCircle2
+  CheckCircle2,
+  Microscope,
+  Sprout
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { getSpeciesImageVariantUrl, renderFormattedText } from '@/utils/formatters';
@@ -2162,6 +2164,48 @@ const fungiFieldGroups = (): FieldGroup[] => [
     ]
   },
   {
+    id: 'morphology',
+    nameChi: '形態與鑑定',
+    nameEng: 'Morphology & ID',
+    icon: <Microscope className="w-4 h-4" />,
+    fields: [
+      { key: 'diagnostic_features_chi', labelChi: '鑑定要點 (中)', labelEng: 'Diagnostic Features (Chi)', type: 'textarea' },
+      { key: 'diagnostic_features_eng', labelChi: '鑑定要點 (英)', labelEng: 'Diagnostic Features (Eng)', type: 'textarea' },
+      { key: 'spore_print_color_chi', labelChi: '孢子印顏色 (中)', labelEng: 'Spore Print Color (Chi)', type: 'text' },
+      { key: 'spore_print_color_eng', labelChi: '孢子印顏色 (英)', labelEng: 'Spore Print Color (Eng)', type: 'text' },
+      { key: 'fruiting_body_chi', labelChi: '子實體整體大小、形狀、質地 (中)', labelEng: 'Fruiting Body (Chi)', type: 'textarea' },
+      { key: 'fruiting_body_eng', labelChi: '子實體整體大小、形狀、質地 (英)', labelEng: 'Fruiting Body (Eng)', type: 'textarea' },
+      { key: 'cap_chi', labelChi: '菌蓋 (中)', labelEng: 'Cap (Chi)', type: 'textarea' },
+      { key: 'cap_eng', labelChi: '菌蓋 (英)', labelEng: 'Cap (Eng)', type: 'textarea' },
+      { key: 'hymenophore_chi', labelChi: '菌褶／菌管／菌孔／菌齒 (中)', labelEng: 'Hymenophore (Chi)', type: 'textarea' },
+      { key: 'hymenophore_eng', labelChi: '菌褶／菌管／菌孔／菌齒 (英)', labelEng: 'Hymenophore (Eng)', type: 'textarea' },
+      { key: 'stipe_chi', labelChi: '菌柄，連菌環、菌托 (中)', labelEng: 'Stipe, Ring & Volva (Chi)', type: 'textarea' },
+      { key: 'stipe_eng', labelChi: '菌柄，連菌環、菌托 (英)', labelEng: 'Stipe, Ring & Volva (Eng)', type: 'textarea' },
+      { key: 'flesh_chi', labelChi: '菌肉顏色、變色反應、氣味、味道 (中)', labelEng: 'Flesh (Chi)', type: 'textarea' },
+      { key: 'flesh_eng', labelChi: '菌肉顏色、變色反應、氣味、味道 (英)', labelEng: 'Flesh (Eng)', type: 'textarea' },
+      { key: 'spores_chi', labelChi: '孢子形狀、大小、紋飾 (中)', labelEng: 'Spores (Chi)', type: 'textarea' },
+      { key: 'spores_eng', labelChi: '孢子形狀、大小、紋飾 (英)', labelEng: 'Spores (Eng)', type: 'textarea' },
+    ]
+  },
+  {
+    id: 'ecology',
+    nameChi: '生態與用途',
+    nameEng: 'Ecology & Usage',
+    icon: <Sprout className="w-4 h-4" />,
+    fields: [
+      { key: 'fruiting_season_chi', labelChi: '子實體出現季節 (中)', labelEng: 'Fruiting Season (Chi)', type: 'text' },
+      { key: 'fruiting_season_eng', labelChi: '子實體出現季節 (英)', labelEng: 'Fruiting Season (Eng)', type: 'text' },
+      { key: 'substrate_chi', labelChi: '生長基質 (中)', labelEng: 'Substrate (Chi)', type: 'textarea' },
+      { key: 'substrate_eng', labelChi: '生長基質 (英)', labelEng: 'Substrate (Eng)', type: 'textarea' },
+      { key: 'growth_habit_chi', labelChi: '生長習性 (中)', labelEng: 'Growth Habit (Chi)', type: 'text' },
+      { key: 'growth_habit_eng', labelChi: '生長習性 (英)', labelEng: 'Growth Habit (Eng)', type: 'text' },
+      { key: 'hk_abundance_chi', labelChi: '香港常見程度 (中)', labelEng: 'HK Abundance (Chi)', type: 'text' },
+      { key: 'hk_abundance_eng', labelChi: '香港常見程度 (英)', labelEng: 'HK Abundance (Eng)', type: 'text' },
+      { key: 'usage_chi', labelChi: '用途 (中)', labelEng: 'Usage (Chi)', type: 'textarea' },
+      { key: 'usage_eng', labelChi: '用途 (英)', labelEng: 'Usage (Eng)', type: 'textarea' },
+    ]
+  },
+  {
     id: 'descriptions',
     nameChi: '描述與分布',
     nameEng: 'Descriptions',
@@ -2169,8 +2213,6 @@ const fungiFieldGroups = (): FieldGroup[] => [
     fields: [
       { key: 'introduction_chi', labelChi: '物種簡介 (中)', labelEng: 'Introduction (Chi)', type: 'textarea' },
       { key: 'introduction_eng', labelChi: '物種簡介 (英)', labelEng: 'Introduction (Eng)', type: 'textarea' },
-      { key: 'description_chi', labelChi: '形態特徵 (中)', labelEng: 'Description (Chi)', type: 'textarea' },
-      { key: 'description_eng', labelChi: '形態特徵 (英)', labelEng: 'Description (Eng)', type: 'textarea' },
       { key: 'habitat_chi', labelChi: '生境 (中)', labelEng: 'Habitat (Chi)', type: 'textarea' },
       { key: 'habitat_eng', labelChi: '生境 (英)', labelEng: 'Habitat (Eng)', type: 'textarea' },
       { key: 'microhabitat_chi', labelChi: '微生境 (中)', labelEng: 'Microhabitat (Chi)', type: 'textarea' },

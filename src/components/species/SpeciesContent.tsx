@@ -27,6 +27,7 @@ import SpeciesContributionCard from './SpeciesContributionCard';
 import HkbihSpeciesCard from './HkbihSpeciesCard';
 import HerbariumSpeciesCard from './HerbariumSpeciesCard';
 import PlantStructuredDetails, { hasPlantStructuredDetails, type PlantStructuredFields } from './PlantStructuredDetails';
+import FungiStructuredDetails, { hasFungiStructuredDetails, type FungiStructuredFields } from './FungiStructuredDetails';
 import { useRouter } from 'next/navigation';
 import { useSpeciesPanel } from '@/context/SpeciesPanelContext';
 import { useTaxonomy } from '@/context/TaxonomyContext';
@@ -41,7 +42,7 @@ interface SpeciesContentProps {
   refreshTrigger?: number;
   anatomyCard?: React.ReactNode;
 }
-type SpeciesWithPlantTaxonomy = Species & Partial<Pick<PlantSpecies, 'family_eng' | 'genus_eng' | 'oid'>> & PlantStructuredFields;
+type SpeciesWithPlantTaxonomy = Species & Partial<Pick<PlantSpecies, 'family_eng' | 'genus_eng' | 'oid'>> & PlantStructuredFields & FungiStructuredFields;
 type SpeciesReference = { code: string; zh: string | null; en: string | null; url: string | null };
 
 const SpeciesHeroBackground = ({ photos, defaultImage, isLoading }: { photos: InatGalleryPhoto[], defaultImage: string, isLoading: boolean }) => {
@@ -227,7 +228,7 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
 
   const plant = species as SpeciesWithPlantTaxonomy;
   const isPlant = species.taxa_group === 'FLORA' || String(species.taxa_id || '').startsWith('flora_');
-  const isFungi = !isPlant && (String(species.taxa_group || '').trim().toUpperCase() === 'FUNGI' || String(species.taxa_id || '').startsWith('fungi_'));
+  const isFungi = !isPlant && (String(species.taxa_group || '').trim().toUpperCase().includes('FUNGI') || String(species.taxa_id || '').startsWith('fungi_'));
   const isAlgae = !isPlant && !isFungi && (String(species.taxa_group || '').trim().toUpperCase() === 'ALGAE' || String(species.taxa_id || '').startsWith('algae_'));
   const isFauna = !isPlant && !isFungi && !isAlgae;
   const taxaType = isPlant ? 'flora' : isFungi ? 'fungi' : isAlgae ? 'algae' : 'fauna';
@@ -326,7 +327,7 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
   }, [photos, hkbihHeroPhoto, species.taxa_id, species.scientific_name]);
 
   const commonName = language === 'zh' ? species.common_name_chi : species.common_name_eng;
-  const description = isPlant ? '' : (language === 'zh' ? species.description_chi : species.description_eng);
+  const description = (isPlant || isFungi) ? '' : (language === 'zh' ? species.description_chi : species.description_eng);
   const habitat = isPlant ? '' : (language === 'zh' ? species.habitat_chi : species.habitat_eng);
   const hostPlants = language === 'zh' ? species.host_plants_chi : species.host_plants_eng;
   const remarks = language === 'zh' ? species.remarks_chi : species.remarks_eng;
@@ -399,7 +400,8 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
   ].filter(section => Boolean(section.content?.trim()));
   const detailContentKey = `${species.id ?? species.taxa_id ?? species.scientific_name}`;
   const hasPlantStructured = isPlant && hasPlantStructuredDetails(plant, language);
-  const hasSupabaseDetails = detailSections.length > 0 || hasPlantStructured;
+  const hasFungiStructured = isFungi && hasFungiStructuredDetails(plant, language);
+  const hasSupabaseDetails = detailSections.length > 0 || hasPlantStructured || hasFungiStructured;
   const hasHerbariumRecord = isPlant && Number.isInteger(plant.oid) && Number(plant.oid) > 0;
   const hasDetailSourceTabs = isFauna || hasHerbariumRecord;
   const defaultDetailTab = hasSupabaseDetails
@@ -653,6 +655,12 @@ export default function SpeciesContent({ species, showBreadcrumb = true, refresh
                             <PlantStructuredDetails
                               plant={plant}
                               speciesKey={detailContentKey}
+                              language={language}
+                            />
+                          )}
+                          {hasFungiStructured && (
+                            <FungiStructuredDetails
+                              fungi={plant}
                               language={language}
                             />
                           )}
